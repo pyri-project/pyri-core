@@ -249,15 +249,9 @@ def get_all_robdef_blockly_factories() -> List[PyriBlocklyPluginFactory]:
     return plugin_util.get_plugin_factories("pyri.plugins.blockly")
 
 def get_all_blockly_blocks() -> Dict[str,PyriBlocklyBlock]:
-    factories = get_all_robdef_blockly_factories()
-    ret = dict()
-    for f in factories:
-        ret.update(f.get_all_blocks())
-    return ret
+    return plugin_util.merge_plugin_dicts(
+        "Blockly block", ((f.get_plugin_name(), f.get_all_blocks()) for f in get_all_robdef_blockly_factories()))
 
 def get_all_blockly_categories() -> Dict[str,PyriBlocklyCategory]:
-    factories = get_all_robdef_blockly_factories()
-    ret = dict()
-    for f in factories:
-        ret.update(f.get_categories())
-    return ret
+    return plugin_util.merge_plugin_dicts(
+        "Blockly category", ((f.get_plugin_name(), f.get_categories()) for f in get_all_robdef_blockly_factories()))

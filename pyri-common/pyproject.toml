@@ -1,10 +1,10 @@
 [project]
 
 name = "pyri-common"
-version = "0.3.0"
+version = "0.4.0"
 description = "PyRI Teach Pendant Common"
 readme = "README.md"
-requires-python = ">=3.8"
+requires-python = ">=3.11"
 license = {file = "LICENSE.txt"}
 keywords = ["pyodide", "pyri-project", "pyri-webui", "pyri-webui-browser-package", "pyri-runtime-package", "robotics"]
 authors = [
@@ -19,19 +19,18 @@ classifiers = [
 dependencies = [
     'RobotRaconteur>=1.2.0',
     'RobotRaconteurCompanion>=0.4.0',
+    'general-robotics-toolbox; sys_platform != "emscripten"',
     'numpy',
     'PyYAML',
     'yamale',
-    'appdirs',
-    'netifaces',
+    'ifaddr; sys_platform != "emscripten"',
     'typedload',
-    'importlib-resources==5.13.0', 
+    'drekar-launch-process>=0.1.3; sys_platform != "emscripten"',
 ]
 
 [project.optional-dependencies]
 test = [
-    "pytest",
-    "pytest-asyncio"
+    "pytest"
 ]
 
 [project.urls]

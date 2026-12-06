@@ -1,9 +1,5 @@
 import RobotRaconteur as RR
 import numpy as np
-try:
-    import netifaces
-except:
-    pass
 import socket
 
 def _numpy_to_plain(d):
@@ -98,12 +94,13 @@ def add_default_ws_origins(tcp_transport, port = -1, localhost=True, local_adapt
 
     if local_adapter_ips:
 
-        inters = netifaces.interfaces()
-        for inter in inters:
-            addrs = netifaces.ifaddresses(inter)
-            addrs2 = addrs.get(netifaces.AF_INET,[])
-            for addr in addrs2:
-                addr = addr["addr"]
+        # Imported here: pyri-common is also used in the browser (Pyodide), which has no network adapters
+        import ifaddr
+        for adapter in ifaddr.get_adapters():
+            for ip in adapter.ips:
+                if not ip.is_IPv4:
+                    continue
+                addr = ip.ip
                 if addr == '127.0.0.1':
                     # Include localhost using the "localhost" option
                     continue

@@ -1,4 +1,5 @@
 from typing import List, Dict, Callable, Any
+import warnings
 from . import util as plugin_util
 
 
@@ -19,6 +20,9 @@ def get_all_webui_server_route_handlers() -> Dict[str,Any]:
     ret = dict()
     factories = get_webui_server_plugin_factories()
     for factory in factories:
-        ret[factory.get_plugin_name()] = factory.get_plugin_route_handler()
+        name = factory.get_plugin_name()
+        if name in ret:
+            warnings.warn(f"Two WebUI server plugins are named {name!r}: using the last one")
+        ret[name] = factory.get_plugin_route_handler()
 
     return ret

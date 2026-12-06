@@ -40,6 +40,9 @@ def get_all_plugin_robdefs() -> Dict[str,str]:
                 robdef_name = robdef_name_match.group(1)
                 if robdef_name not in robdefs:
                     robdefs[robdef_name] = robdef
+                elif robdefs[robdef_name] != robdef:
+                    warnings.warn(f"Plugin {factory.get_plugin_name()!r} provides a different robdef for "
+                                  f"{robdef_name}, which another plugin also provides: using the first one")
                 break
 
     return robdefs
