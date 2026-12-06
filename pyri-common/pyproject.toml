@@ -1,10 +1,10 @@
 [project]
 
 name = "pyri-common"
-version = "0.3.0"
+version = "0.4.0"
 description = "PyRI Teach Pendant Common"
 readme = "README.md"
-requires-python = ">=3.8"
+requires-python = ">=3.11"
 license = {file = "LICENSE.txt"}
 keywords = ["pyodide", "pyri-project", "pyri-webui", "pyri-webui-browser-package", "pyri-runtime-package", "robotics"]
 authors = [
@@ -23,9 +23,8 @@ dependencies = [
     'PyYAML',
     'yamale',
     'appdirs',
-    'netifaces',
+    'ifaddr; sys_platform != "emscripten"',
     'typedload',
-    'importlib-resources==5.13.0', 
 ]
 
 [project.optional-dependencies]

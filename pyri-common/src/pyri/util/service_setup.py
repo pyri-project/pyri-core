@@ -10,7 +10,7 @@ from RobotRaconteurCompanion.Util.GeometryUtil import GeometryUtil
 from pyri.util.robotraconteur import add_default_ws_origins
 from pyri.plugins import robdef as robdef_plugins
 
-import importlib_resources
+import importlib.resources
 import io
 import sys
 import os
@@ -76,7 +76,7 @@ class PyriServiceNodeSetup(RR.RobotRaconteurNodeSetup):
             for d in extra_service_defs:
                 if isinstance(d,tuple):
                     packg,res = d
-                    extra_defs.append(importlib_resources.read_text(packg,res))
+                    extra_defs.append(importlib.resources.files(packg).joinpath(res).read_text(encoding="utf-8"))
                 elif isinstance(d,io.TextIOBase):
                     extra_defs.append(d.read())
                 else:
@@ -91,7 +91,7 @@ class PyriServiceNodeSetup(RR.RobotRaconteurNodeSetup):
             if device_info_arg_res is None:
                 if isinstance(default_info,tuple):
                     info_packg,info_res = default_info
-                    device_info_text = importlib_resources.read_text(info_packg,info_res)
+                    device_info_text = importlib.resources.files(info_packg).joinpath(info_res).read_text(encoding="utf-8")
                 elif isinstance(d,io.TextIOBase):
                    device_info_text = default_info.read()
                 else:
