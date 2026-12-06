@@ -1,3 +1,4 @@
+from . import dialogs
 from typing import Dict, Any
 from .plugins.panel import get_all_webui_browser_panels_infos, get_all_webui_default_browser_panels
 from .plugins.component import register_all_webui_browser_components
@@ -9,10 +10,13 @@ import traceback
 from pyri.util.robotraconteur import robotraconteur_data_to_plain
 import jinja2
 from.js_loader import JsLoader
-import importlib_resources
+import importlib.resources
 from .util import to_js2
 import time
 import asyncio
+
+# The tasks started with PyriWebUIBrowser.create_task that have not finished: see create_task
+_running_tasks = set()
 
 
 def fill_rr_url_template(url):
@@ -21,6 +25,20 @@ def fill_rr_url_template(url):
     url2 = t.render({"HOSTNAME": hostname})
     print(f"Connecting to device_manager service with url: {url2}")
     return url2
+
+def show_load_error(title: str, details: str, message: str = None) -> None:
+    """Show a message box over the page that the WebUI failed, with the details (a stack trace). It is
+    pyriShowLoadError in pyri-webui-server's webui_bootstrap.js, which works before anything else is loaded."""
+    try:
+        if message is None:
+            js.pyriShowLoadError(title, details)
+        else:
+            js.pyriShowLoadError(title, details, message)
+    except Exception:
+        # An older pyri-webui-server without pyriShowLoadError: at least the console has the error
+        traceback.print_exc()
+        print(f"{title}\n{details}")
+
 
 class PyriWebUIBrowser:
 
@@ -37,8 +55,11 @@ class PyriWebUIBrowser:
 
         self._device_infos = dict()
         self._device_infos_update_running = False
+        self._last_device_infos_refresh = 0.0
 
         self.js_loader = JsLoader()
+        # Set when the loading screen is hidden
+        self._loaded = False
 
         self._vue_core = None
         
@@ -63,12 +84,18 @@ class PyriWebUIBrowser:
         return self._loop
 
     def create_task(self, task):
+        """Run a coroutine as a task, printing any exception. The task is kept until it finishes: asyncio holds only
+        weak references to tasks, so an unreferenced task can be garbage collected while it waits, and silently stop
+        (for example the update loop of a panel)."""
         async def create_task_w():
             try:
                 await task
             except:
                 traceback.print_exc()
-        self._loop.create_task(create_task_w())
+        t = self._loop.create_task(create_task_w())
+        _running_tasks.add(t)
+        t.add_done_callback(_running_tasks.discard)
+        return t
 
     @property
     def layout(self):
@@ -118,8 +145,8 @@ class PyriWebUIBrowser:
 
             for i in range(100):
                 if i > 50:
-                    js.window.alert("Could not connect to devices states service")
-                    return
+                    raise Exception("Could not connect to the devices states service (devices_states). Check that "
+                                    "pyri-core is running and that the devices_states service started.")
                 if "devices_states" in self._device_manager.get_device_names():
                     break
                 await asyncio.sleep(0.1)
@@ -140,12 +167,18 @@ class PyriWebUIBrowser:
             
             
             await self.hide_loading_screen()
+            self._loaded = True
 
             while True:
                 await asyncio.sleep(0.1)
                 await self.update()
-        except:
-            traceback.print_exc()
+        except Exception:
+            if not self._loaded:
+                show_load_error("Starting the WebUI failed", traceback.format_exc())
+            else:
+                show_load_error("The WebUI stopped because of an error", traceback.format_exc(),
+                                "The PyRI WebUI stopped updating because of an error. Reload the page to start it "
+                                "again. The details below show where the error happened.")
 
     async def update(self):
         try:
@@ -202,6 +235,11 @@ class PyriWebUIBrowser:
 
             update_devices = []
 
+            # Forget the devices that were removed: a device added later with the same local name may be different
+            for d in list(self._device_infos):
+                if d not in devices_states.devices_states:
+                    del self._device_infos[d]
+
             for d in devices_states.devices_states.keys():
                 if d not in self._device_infos:
                     self._device_infos[d] = dict()
@@ -219,10 +257,20 @@ class PyriWebUIBrowser:
         try:
             self._device_infos_update_running = True
             states_connected, states = self._devices_states_obj_sub.TryGetDefaultClient()
+            refresh_devices = False
             for d in local_device_names:
                 if not "device_info" in self._device_infos[d]:
-                    self._device_infos[d]["device_info"] = self._device_manager.get_device_info(d)
-                if self._devices_states_value.devices_states[d].connected and states_connected:
+                    try:
+                        self._device_infos[d]["device_info"] = self._device_manager.get_device_info(d)
+                    except KeyError:
+                        # The devices states service has the device before the device manager client refreshes its
+                        # list of devices (every 15 seconds): refresh it now
+                        refresh_devices = True
+                        continue
+                # The device may have been removed while this waited for the device infos
+                devices_states = self._devices_states_value
+                state = devices_states.devices_states.get(d) if devices_states is not None else None
+                if state is not None and state.connected and states_connected:
                     if not "standard_info" in self._device_infos[d]:
                         try:
                             self._device_infos[d]["standard_info"] = await states.async_getf_standard_device_info(d,None)
@@ -235,6 +283,9 @@ class PyriWebUIBrowser:
                         except:
                             traceback.print_exc()
 
+            if refresh_devices and time.monotonic() - self._last_device_infos_refresh > 1.0:
+                self._last_device_infos_refresh = time.monotonic()
+                await self._device_manager.async_refresh_devices(1)
         finally:
             self._device_infos_update_running = False
 

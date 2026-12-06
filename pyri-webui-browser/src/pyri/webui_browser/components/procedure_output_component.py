@@ -1,5 +1,5 @@
 from typing import List, Dict, Callable, Any, Union, Tuple
-import importlib_resources
+import importlib.resources
 import js
 import traceback
 import asyncio
@@ -37,6 +37,10 @@ class PyriProcedureOutputComponent(PyriVue):
                         output_type_consts["debug"]: "text-muted"
                     }
 
+                except RR.ConnectionException:
+                    # The sandbox is not connected yet
+                    await asyncio.sleep(2)
+                    continue
                 except Exception:
                     traceback.print_exc()
                     await asyncio.sleep(2)

@@ -1,4 +1,5 @@
-import importlib_resources
+from pyri.webui_browser import dialogs
+import importlib.resources
 from RobotRaconteur.Client import *
 from .. import util
 from ..util import to_js2
@@ -12,7 +13,7 @@ import json
 @VueComponent
 class PyriProcedureListComponent(PyriVue):
 
-    vue_template = importlib_resources.read_text(__package__,"procedure_list_component.html")
+    vue_template = importlib.resources.files(__package__).joinpath("procedure_list_component.html").read_text(encoding="utf-8")
 
     vue_components = {
         "BootstrapTable": js.window.BootstrapTable
@@ -96,11 +97,11 @@ class PyriProcedureListComponent(PyriVue):
             else:
                 raise RR.InvalidArgumentException("Procedure is not a Blockly or PyRI procedure!")
         except:
-            js.alert(f"Open procedure failed:\n\n{traceback.format_exc()}")
+            dialogs.alert(f"Open procedure failed:\n\n{traceback.format_exc()}")
 
     @vue_method
     async def procedure_copy(self,name):
-        copy_name = js.prompt("Procedure copy name")
+        copy_name = await dialogs.prompt("Procedure copy name")
         try:
 
             var_storage = self.core.device_manager.get_device_subscription("variable_storage").GetDefaultClient()
@@ -118,11 +119,11 @@ class PyriProcedureListComponent(PyriVue):
 
     @vue_method
     def procedure_info(self, name):
-        js.window.alert(f"Procedure info: {name}")
+        dialogs.alert(f"Procedure info: {name}")
 
     @vue_method
     async def procedure_delete(self,name):    
-        if not js.window.confirm(f"Delete procedure: {name}?"):
+        if not await dialogs.confirm(f"Delete procedure: {name}?"):
             return
             
         try:
@@ -145,7 +146,7 @@ class PyriProcedureListComponent(PyriVue):
             return
 
         dev_names_text = ", ".join(names)
-        ret = js.confirm(f"Delete procedures {dev_names_text}?")
+        ret = await dialogs.confirm(f"Delete procedures {dev_names_text}?")
         if not ret:
             return
         
@@ -200,7 +201,7 @@ class PyriProcedureListComponent(PyriVue):
     @vue_method
     async def new_blockly_procedure(self, *args):
         try:
-            procedure_name = js.prompt("New procedure name")
+            procedure_name = await dialogs.prompt("New procedure name")
             procedure_json = json.dumps(new_blockly_procedure(procedure_name, ""))
             variable_manager = self.core.device_manager.get_device_subscription("variable_storage").GetDefaultClient()
 
@@ -221,7 +222,7 @@ class PyriProcedureListComponent(PyriVue):
     @vue_method
     async def new_pyri_procedure(self, *args):
         try:
-            procedure_name = js.prompt("New procedure name")
+            procedure_name = await dialogs.prompt("New procedure name")
             pyri_src = f"def {procedure_name}():\n    pass"
             variable_manager = self.core.device_manager.get_device_subscription("variable_storage").GetDefaultClient()
 

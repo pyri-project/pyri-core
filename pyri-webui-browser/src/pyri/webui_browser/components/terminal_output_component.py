@@ -1,5 +1,5 @@
 from typing import List, Dict, Callable, Any, Union, Tuple
-import importlib_resources
+import importlib.resources
 import js
 import traceback
 
@@ -10,7 +10,7 @@ from ..pyri_vue import PyriVue, VueComponent, vue_register_component, vue_data, 
 @VueComponent
 class PyriTerminalOutputComponent(PyriVue):
 
-    vue_template = importlib_resources.read_text(__package__, "terminal_output_component.html")
+    vue_template = importlib.resources.files(__package__).joinpath("terminal_output_component.html").read_text(encoding="utf-8")
 
     output_lines = vue_data([])
 

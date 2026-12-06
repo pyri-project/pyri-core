@@ -1,3 +1,4 @@
+from pyri.webui_browser import dialogs
 import traceback
 import js
 from ..util import to_js2
@@ -17,7 +18,7 @@ async def run_procedure(device_manager, name, vue_py_obj):
         else:
             res_printed = '\n'.join(res.printed)
         if vue_py_obj is None:
-            js.window.alert(f"Run procedure {name} complete:\n\n{res_printed}")
+            dialogs.alert(f"Run procedure {name} complete:\n\n{res_printed}")
         else:
             vue_py_obj.bv_toast.toast(f"Run procedure {name} complete:\n\n{res_printed}",
                 to_js2({
@@ -36,7 +37,7 @@ async def run_procedure(device_manager, name, vue_py_obj):
         if len(msg1) > 14:
             msg = "\n".join(msg1[0:14] + ["..."])
         if vue_py_obj is None:
-            js.window.alert(msg )
+            dialogs.alert(msg )
         else:
             vue_py_obj.bv_toast.toast(msg,
                 to_js2({
@@ -55,7 +56,7 @@ async def stop_all_procedure(device_manager):
        
     except Exception as e:
         
-        js.window.alert(f"Stop all procedures failed:\n\n{traceback.format_exc()}" )
+        dialogs.alert(f"Stop all procedures failed:\n\n{traceback.format_exc()}" )
 
 async def stop_program_master(device_manager):
     try:
@@ -64,7 +65,7 @@ async def stop_program_master(device_manager):
        
     except Exception as e:
         
-        js.window.alert(f"Stop program master failed:\n\n{traceback.format_exc()}" )
+        dialogs.alert(f"Stop program master failed:\n\n{traceback.format_exc()}" )
 
 def do_stop_all(core,device_manager):
     core.create_task(stop_all_procedure(device_manager))

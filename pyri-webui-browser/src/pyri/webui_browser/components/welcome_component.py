@@ -1,12 +1,12 @@
 from typing import List, Dict, Callable, Any
-import importlib_resources
+import importlib.resources
 from RobotRaconteur.Client import *
 from ..pyri_vue import PyriVue, VueComponent, vue_register_component
 
 @VueComponent
 class PyriWelcomePanel(PyriVue):
 
-    vue_template = importlib_resources.read_text(__package__,"welcome_component.html")
+    vue_template = importlib.resources.files(__package__).joinpath("welcome_component.html").read_text(encoding="utf-8")
 
     def __init__(self):
         super().__init__()

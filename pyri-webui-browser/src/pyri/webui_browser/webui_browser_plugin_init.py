@@ -20,11 +20,11 @@ async def plugin_init(core: "PyriWebUIBrowser"):
     await core.js_loader.load_js_src("/deps/bootstrap-vue/dist/bootstrap-vue.js")
     await core.js_loader.load_js_src("/deps/bootstrap-table/dist/bootstrap-table.js")
     await core.js_loader.load_js_src("/deps/bootstrap-table/dist/bootstrap-table-vue.js")
-    await core.js_loader.load_js_src("/deps/cropperjs/dist/cropper.min.js")
-    await core.js_loader.load_js_src("/deps/cropperjs/dist/cropper.min.css")
 
 
-    js.window.Vue.use(js.window.BootstrapVue)
+    # The in-page dialogs (dialogs.py) can open over a b-modal: let them take the focus
+    bv_config = js.JSON.parse('{"BModal": {"ignoreEnforceFocusSelector": ".pyri-dialog"}}')
+    js.window.Vue.use(js.window.BootstrapVue, bv_config)
 
 class PyriBrowserWebUIPluginInitFactory(PyriWebUIPluginInitFactory):
 

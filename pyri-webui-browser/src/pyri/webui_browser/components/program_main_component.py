@@ -1,5 +1,6 @@
+from pyri.webui_browser import dialogs
 from typing import List, Dict, Callable, Any, Union, Tuple
-import importlib_resources
+import importlib.resources
 import js
 import traceback
 
@@ -16,7 +17,7 @@ import asyncio
 @VueComponent
 class PyriProgramMainComponent(PyriVue):
 
-    vue_template = importlib_resources.read_text(__package__, "program_main_component.html")
+    vue_template = importlib.resources.files(__package__).joinpath("program_main_component.html").read_text(encoding="utf-8")
 
     program_name = vue_data("main")
     current_program = vue_data(None)
@@ -61,7 +62,7 @@ class PyriProgramMainComponent(PyriVue):
                     None, variable_protection_level["read_write"], \
                     [], "test state machine program", False, None)
         except:
-            js.alert(f"Run failed :\n\n{traceback.format_exc()}")
+            dialogs.alert(f"Run failed :\n\n{traceback.format_exc()}")
 
 
     def _op_code_to_class(self,opcode):
@@ -125,7 +126,7 @@ class PyriProgramMainComponent(PyriVue):
             self.current_program = program.data
         except:
             if show_error:
-                js.alert(f"Program main load failed:\n\n{traceback.format_exc()}")
+                dialogs.alert(f"Program main load failed:\n\n{traceback.format_exc()}")
             else:
                 traceback.print_exc()
 
@@ -133,7 +134,7 @@ class PyriProgramMainComponent(PyriVue):
         try:
             await self._get_client().async_run(None)
         except:
-            js.alert(f"Run failed :\n\n{traceback.format_exc()}")
+            dialogs.alert(f"Run failed :\n\n{traceback.format_exc()}")
 
     @vue_method
     def run_btn(self, evt):
@@ -143,7 +144,7 @@ class PyriProgramMainComponent(PyriVue):
         try:
             await self._get_client().async_step_one(None)
         except:
-            js.alert(f"Step one failed :\n\n{traceback.format_exc()}")
+            dialogs.alert(f"Step one failed :\n\n{traceback.format_exc()}")
 
     @vue_method
     def step_one(self, evt):
@@ -154,7 +155,7 @@ class PyriProgramMainComponent(PyriVue):
         try:
             await self._get_client().async_pause(None)
         except:
-            js.alert(f"Pause failed :\n\n{traceback.format_exc()}")
+            dialogs.alert(f"Pause failed :\n\n{traceback.format_exc()}")
 
     @vue_method
     def stop_all(self, evt):
@@ -174,21 +175,21 @@ class PyriProgramMainComponent(PyriVue):
             step_id = self.current_program.steps[index].step_id
             await self._get_client().async_setf_step_pointer(step_id,None)
         except:
-            js.alert(f"Move cursor to step failed :\n\n{traceback.format_exc()}")
+            dialogs.alert(f"Move cursor to step failed :\n\n{traceback.format_exc()}")
 
     @vue_method
     async def clear_error(self, evt):
         try:
             await self._get_client().async_clear_errors(None)
         except:
-            js.alert(f"Clear errors failed :\n\n{traceback.format_exc()}")
+            dialogs.alert(f"Clear errors failed :\n\n{traceback.format_exc()}")
 
     @vue_method
     async def clear_pointer(self, evt):
         try:
             await self._get_client().async_clear_step_pointer(None)
         except:
-            js.alert(f"Clear step pointer failed :\n\n{traceback.format_exc()}")
+            dialogs.alert(f"Clear step pointer failed :\n\n{traceback.format_exc()}")
 
     @vue_method
     def move_step_up(self, index):
@@ -204,7 +205,7 @@ class PyriProgramMainComponent(PyriVue):
             self.current_program = program
 
         except:
-            js.alert(f"Move step up failed :\n\n{traceback.format_exc()}")
+            dialogs.alert(f"Move step up failed :\n\n{traceback.format_exc()}")
 
     @vue_method
     def move_step_down(self, index):
@@ -219,7 +220,7 @@ class PyriProgramMainComponent(PyriVue):
             self.current_program = program
 
         except:
-            js.alert(f"Move step down failed :\n\n{traceback.format_exc()}")
+            dialogs.alert(f"Move step down failed :\n\n{traceback.format_exc()}")
 
     @vue_method
     def delete_step(self, index):
@@ -231,7 +232,7 @@ class PyriProgramMainComponent(PyriVue):
             self.current_program = program
 
         except:
-            js.alert(f"Move step down failed :\n\n{traceback.format_exc()}")
+            dialogs.alert(f"Move step down failed :\n\n{traceback.format_exc()}")
 
     @vue_method
     def configure_step(self, index):
@@ -292,21 +293,21 @@ class PyriProgramMainComponent(PyriVue):
             step_name = self.edit_step_name.strip()
             m = re.match(name_regex, step_name)
             if m is None:
-                js.alert(f"Invalid step name: {step_name}")
+                dialogs.alert(f"Invalid step name: {step_name}")
                 evt.preventDefault()
                 return
 
             procedure_name = self.edit_step_procedure_name.strip()
             m = re.match(name_regex, procedure_name)
             if m is None:
-                js.alert(f"Invalid procedure name: {procedure_name}")
+                dialogs.alert(f"Invalid procedure name: {procedure_name}")
                 evt.preventDefault()
                 return
 
             procedure_args = self.edit_step_procedure_args.strip().splitlines()
             procedure_args = [s.strip() for s in procedure_args]
             if "" in procedure_args:
-                js.alert(f"Invalid procedure args: {', '.join(procedure_args)}")
+                dialogs.alert(f"Invalid procedure args: {', '.join(procedure_args)}")
                 evt.preventDefault()
                 return
 
@@ -314,7 +315,7 @@ class PyriProgramMainComponent(PyriVue):
             for p in next_steps:
                 m = re.match(step_regex, p)
                 if m is None:
-                    js.alert(f"Invalid next steps: {', '.join(next_steps)}")
+                    dialogs.alert(f"Invalid next steps: {', '.join(next_steps)}")
                     evt.preventDefault()
                     return
                 if m.group(5) is not None:
@@ -324,7 +325,7 @@ class PyriProgramMainComponent(PyriVue):
                         if s1.step_name == jump_target_name:
                             jump_target_found = True
                     if not jump_target_found:
-                        js.alert(f"Invalid jump target: {jump_target_name}")
+                        dialogs.alert(f"Invalid jump target: {jump_target_name}")
                         evt.preventDefault()
                         return
 
@@ -384,7 +385,7 @@ class PyriProgramMainComponent(PyriVue):
             self.highlighted_step_uuid = None
 
         except:
-            js.alert(f"Error applying changes:\n\n{traceback.format_exc()}")
+            dialogs.alert(f"Error applying changes:\n\n{traceback.format_exc()}")
 
     def fill_edit_step(self, index):
         step = None
