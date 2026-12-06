@@ -83,3 +83,75 @@
 #loading_spinner {
     padding: 15px;
 }
+/* The message box that webui_bootstrap.js shows when the WebUI could not start (pyriShowLoadError) */
+#pyri-load-error {
+    z-index: 1000001;
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: min(60rem, 92vw);
+    max-height: 90vh;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    padding: 1.25rem 1.5rem;
+    background-color: #fff;
+    border: 1px solid #dc3545;
+    border-top: 0.5rem solid #dc3545;
+    border-radius: 0.3rem;
+    /* The large shadow dims the page behind the box */
+    box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.3), 0 0 0 100vmax rgba(255, 255, 255, 0.85);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: #212529;
+}
+
+#pyri-load-error h2 {
+    margin: 0 0 0.5rem 0;
+    font-size: 1.4rem;
+    font-weight: 600;
+    line-height: 1.2;
+    color: #b02a37;
+}
+
+#pyri-load-error p {
+    margin: 0 0 0.75rem 0;
+}
+
+#pyri-load-error .pyri-load-error-details {
+    flex: 1 1 auto;
+    min-height: 6rem;
+    overflow: auto;
+    margin: 0 0 1rem 0;
+    padding: 0.75rem;
+    background-color: #f8f9fa;
+    border: 1px solid #dee2e6;
+    border-radius: 0.25rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    font-size: 0.85rem;
+    line-height: 1.4;
+    /* Wrap long lines: the exception message at the end of a traceback is often long */
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+#pyri-load-error .pyri-load-error-buttons {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+}
+
+#pyri-load-error button {
+    padding: 0.4rem 1rem;
+    font-size: 1rem;
+    border-radius: 0.25rem;
+    border: 1px solid #6c757d;
+    background-color: #fff;
+    cursor: pointer;
+}
+
+#pyri-load-error button:last-child {
+    border-color: #932faf;
+    background-color: #932faf;
+    color: #fff;
+}

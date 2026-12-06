@@ -2,7 +2,7 @@ import sanic.response as res
 from sanic.exceptions import NotFound
 import re
 from pyri.plugins.blockly import get_all_blockly_blocks, get_all_blockly_categories, blockly_block_to_json
-import importlib_resources
+import importlib.resources
 import json
 
 class PryiWebUIBlocklyBlocksRouteHandler:
@@ -25,7 +25,7 @@ class PryiWebUIBlocklyBlocksRouteHandler:
             else:
                 blocks_by_category[b.category].append(b)
 
-        toolbox_json_text = importlib_resources.files(__package__).joinpath('blockly_standard_toolbox.json').read_text()
+        toolbox_json_text = importlib.resources.files(__package__).joinpath('blockly_standard_toolbox.json').read_text()
         toolbox_json = json.loads(toolbox_json_text)
 
         cat = get_all_blockly_categories()

@@ -1,7 +1,7 @@
 import sanic.response as res
 import re
 from pyri.plugins.sandbox_functions import get_all_plugin_sandbox_functions
-import importlib_resources
+import importlib.resources
 import json
 import inspect
 from sanic.exceptions import NotFound
