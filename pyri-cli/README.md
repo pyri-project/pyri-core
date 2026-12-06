@@ -33,7 +33,7 @@ options:
 ### pyri-cli webui-install
 
 `pyri-cli webui-install` is the same command as `pyri-webui-install` from
-[pyri-webui-resources](https://github.com/pyri-project/pyri-webui-resources), and takes the same arguments. It installs
+[pyri-webui-resources](https://github.com/pyri-project/pyri-core/tree/master/pyri-webui-resources), and takes the same arguments. It installs
 what the WebUI loads in the browser into the WebUI static data directory, which `pyri-webui-server` serves:
 
 - the Pyodide runtime and the JavaScript packages (Vue, Bootstrap, Blockly, Monaco, ...), downloaded from npm
@@ -55,7 +55,7 @@ after `--` are passed to pip.
 The static data directory is `%LOCALAPPDATA%\pyri-project\pyri-webui-server` on Windows and
 `$HOME/.local/share/pyri-webui-server` on Linux. Use the `--static-data-dir` option or the `PYRI_WEBUI_STATIC_DATA_DIR`
 environment variable to use another directory; the environment variable must also be set when PyRI runs. See the
-[pyri-webui-resources README](https://github.com/pyri-project/pyri-webui-resources) for the details, and for
+[pyri-webui-resources README](https://github.com/pyri-project/pyri-core/tree/master/pyri-webui-resources) for the details, and for
 installing on a computer without internet access (`--offline`).
 
 ### pyri-cli dev
@@ -72,8 +72,10 @@ options:
   --dev-install-webui   Install the WebUI with the browser packages of the workspace
 ```
 
-The `dev` subcommand reads the `pyproject.toml` file of each subfolder, and uses the keywords `pyri-runtime-package`
-and `pyri-webui-browser-package` to find the runtime and browser packages:
+The `dev` subcommand runs in the workspace folder, which holds the PyRI repositories. It reads the `pyproject.toml`
+file of each repository, or of each folder of a repository with several packages (such as `pyri-core/pyri-common`),
+and uses the keywords `pyri-runtime-package` and `pyri-webui-browser-package` to find the runtime and browser
+packages:
 
 - `--dev-install-runtime` installs the runtime packages in the current environment, as editable installs.
 - `--dev-install-webui` runs `pyri-webui-install` with the browser packages of the workspace, which are built into
@@ -89,12 +91,13 @@ python -m pip install --upgrade pip
 python -m pip install vcstool
 vcs import --input https://raw.githubusercontent.com/pyri-project/pyri-core/master/pyri.repos
 
-python -m pip install -e pyri-common -e pyri-webui-resources -e pyri-cli
+python -m pip install -e pyri-core/pyri-common -e pyri-core/pyri-webui-resources -e pyri-core/pyri-cli
 
 pyri-cli dev --dev-install-runtime --dev-install-webui
 ```
 
-On Windows, activate the environment with `venv\Scripts\activate` instead.
+On Windows, activate the environment with `venv\Scripts\activate` instead, or run
+`scripts/setup_pyri_workspace.ps1` of the pyri-core repository, which does all of this.
 
 Because the runtime packages are editable installs, changes to them apply at once. Run
 `pyri-cli dev --dev-install-runtime` again after changing a `pyproject.toml` file (dependencies or entry points). The

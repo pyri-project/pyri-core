@@ -33,7 +33,7 @@ test = [
 
 [project.urls]
 homepage="http://pyri.tech"
-repository="https://github.com/pyri-project/pyri-cli"
+repository="https://github.com/pyri-project/pyri-core/tree/master/pyri-cli"
 
 [project.scripts]
 pyri-cli = "pyri.cli.__main__:main"
