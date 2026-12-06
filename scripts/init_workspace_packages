@@ -9,9 +9,9 @@ set -e
 SCRIPT=$(readlink -f "$0")
 SCRIPTPATH=$(dirname "$SCRIPT")
 
-cd $SCRIPTPATH/..
+cd $SCRIPTPATH/../..
 
-./venv/bin/python -m pip install -e pyri-common -e pyri-webui-resources -e pyri-cli
+./venv/bin/python -m pip install -e pyri-core/pyri-common -e pyri-core/pyri-webui-resources -e pyri-core/pyri-cli
 
 # pyri-cli dev finds the packages in the subfolders of the current directory, by their pyproject.toml keywords
 ./venv/bin/pyri-cli dev --dev-install-runtime --dev-install-webui

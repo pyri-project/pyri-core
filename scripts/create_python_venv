@@ -5,7 +5,7 @@ set -e
 SCRIPT=$(readlink -f "$0")
 SCRIPTPATH=$(dirname "$SCRIPT")
 
-cd $SCRIPTPATH/..
+cd $SCRIPTPATH/../..
 
 if [ -f venv/bin/python ]; then
     echo Python virtual environment already created, exiting

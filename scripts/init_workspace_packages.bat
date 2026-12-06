@@ -6,9 +6,9 @@ rem changing a pyproject.toml file or a browser package.
 
 setlocal
 
-cd %~dp0\..
+cd %~dp0\..\..
 
-venv\Scripts\python -m pip install -e pyri-common -e pyri-webui-resources -e pyri-cli
+venv\Scripts\python -m pip install -e pyri-core/pyri-common -e pyri-core/pyri-webui-resources -e pyri-core/pyri-cli
 if %errorlevel% neq 0 exit /b %errorlevel%
 
 rem pyri-cli dev finds the packages in the subfolders of the current directory, by their pyproject.toml keywords

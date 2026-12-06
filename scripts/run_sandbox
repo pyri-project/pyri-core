@@ -8,7 +8,7 @@ export ROBOTRACONTEUR_PYTHON_TRACEBACK_PRINT_EXC=1
 SCRIPT=$(readlink -f "$0")
 SCRIPTPATH=$(dirname "$SCRIPT")
 
-cd $SCRIPTPATH/..
+cd $SCRIPTPATH/../..
 
 source ./venv/bin/activate
 

@@ -19,7 +19,7 @@ Download and run it on Windows:
 
   mkdir C:\pyri
   cd C:\pyri
-  Invoke-WebRequest https://raw.githubusercontent.com/johnwason/pyri-scripts/modernize/setup_pyri_workspace.ps1 -OutFile setup_pyri_workspace.ps1
+  Invoke-WebRequest https://raw.githubusercontent.com/pyri-project/pyri-core/master/scripts/setup_pyri_workspace.ps1 -OutFile setup_pyri_workspace.ps1
   powershell -ExecutionPolicy Bypass -File .\setup_pyri_workspace.ps1
 
 .PARAMETER Workspace
@@ -50,24 +50,11 @@ $ErrorActionPreference = "Stop"
 
 # The repositories and their development branches
 $Repos = @(
-    @{ Name = "pyri-common";            Url = "https://github.com/pyri-project/pyri-common.git";            Branch = "master" },
-    @{ Name = "pyri-variable-storage";  Url = "https://github.com/pyri-project/pyri-variable-storage.git";  Branch = "master" },
-    @{ Name = "pyri-device-manager";    Url = "https://github.com/pyri-project/pyri-device-manager.git";    Branch = "master" },
-    @{ Name = "pyri-devices-states";    Url = "https://github.com/pyri-project/pyri-devices-states.git";    Branch = "master" },
-    @{ Name = "pyri-sandbox";           Url = "https://github.com/pyri-project/pyri-sandbox.git";           Branch = "master" },
-    @{ Name = "pyri-program-master";    Url = "https://github.com/pyri-project/pyri-program-master.git";    Branch = "master" },
     @{ Name = "pyri-core";              Url = "https://github.com/pyri-project/pyri-core.git";              Branch = "master" },
-    @{ Name = "pyri-cli";               Url = "https://github.com/pyri-project/pyri-cli.git";               Branch = "master" },
-    @{ Name = "pyri-webui-resources";   Url = "https://github.com/pyri-project/pyri-webui-resources.git";   Branch = "master" },
-    @{ Name = "pyri-webui-server";      Url = "https://github.com/pyri-project/pyri-webui-server.git";      Branch = "master" },
-    @{ Name = "pyri-webui-browser";     Url = "https://github.com/pyri-project/pyri-webui-browser.git";     Branch = "master" },
     @{ Name = "pyri-robotics";          Url = "https://github.com/pyri-project/pyri-robotics.git";          Branch = "master" },
-    @{ Name = "pyri-robotics-browser";  Url = "https://github.com/pyri-project/pyri-robotics-browser.git";  Branch = "master" },
     @{ Name = "pyri-vision";            Url = "https://github.com/pyri-project/pyri-vision.git";            Branch = "master" },
-    @{ Name = "pyri-vision-browser";    Url = "https://github.com/pyri-project/pyri-vision-browser.git";    Branch = "master" },
     @{ Name = "pyri-example-plugin";    Url = "https://github.com/pyri-project/pyri-example-plugin.git";    Branch = "master" },
-    @{ Name = "pyri-integration-tests"; Url = "https://github.com/pyri-project/pyri-integration-tests.git"; Branch = "main"    },
-    @{ Name = "pyri-scripts";           Url = "https://github.com/johnwason/pyri-scripts.git";           Branch = "modernize" }
+    @{ Name = "pyri-integration-tests"; Url = "https://github.com/pyri-project/pyri-integration-tests.git"; Branch = "main" }
 )
 $SimulatorRepo = @{ Name = "robotraconteur-mini-training-sim"
                     Url = "https://github.com/johnwason/robotraconteur-mini-training-sim.git"; Branch = "headless-mode" }
@@ -168,6 +155,18 @@ Write-Host "Workspace: $Workspace"
 
 # -------- Clone
 
+# Repositories that were merged into pyri-core, pyri-robotics and pyri-vision. An old clone of one would make pyri-cli
+# dev find its package twice.
+$MergedRepos = @("pyri-common", "pyri-variable-storage", "pyri-device-manager", "pyri-devices-states", "pyri-sandbox",
+                 "pyri-program-master", "pyri-cli", "pyri-webui-resources", "pyri-webui-server", "pyri-webui-browser",
+                 "pyri-robotics-browser", "pyri-vision-browser", "pyri-scripts")
+$oldClones = @($MergedRepos | Where-Object { Test-Path (Join-Path (Join-Path $Workspace $_) ".git") })
+if ($oldClones.Count -gt 0) {
+    throw ("The workspace has clones of repositories that were merged into pyri-core, pyri-robotics and " +
+           "pyri-vision: $($oldClones -join ', '). Move them out of the workspace (after saving any changes), then " +
+           "run this script again.")
+}
+
 foreach ($repo in $Repos) {
     Update-Repo $repo
 }
@@ -206,9 +205,9 @@ Invoke-Native $VenvPython @("-m", "pip", "install", "--upgrade", "pip")
 Push-Location $Workspace
 try {
     Write-Host "== Installing pyri-common, pyri-webui-resources and pyri-cli" -ForegroundColor Cyan
-    Invoke-Native $VenvPython @("-m", "pip", "install", "-e", "pyri-common", "-e", "pyri-webui-resources",
-                                "-e", "pyri-cli")
-    # pyri-cli dev finds the packages in the subfolders of the current folder, by their pyproject.toml keywords
+    Invoke-Native $VenvPython @("-m", "pip", "install", "-e", "pyri-core/pyri-common", "-e", "pyri-core/pyri-webui-resources",
+                                "-e", "pyri-core/pyri-cli")
+    # pyri-cli dev finds the packages in the repositories in the current folder, by their pyproject.toml keywords
     Write-Host "== Installing the PyRI packages and setting up the WebUI" -ForegroundColor Cyan
     Invoke-Native $PyriCli @("dev", "--dev-install-runtime", "--dev-install-webui")
     if (-not $NoSimulator) {

@@ -2,7 +2,7 @@
 
 setlocal
 
-cd %~dp0\..
+cd %~dp0\..\..
 
 if exist venv\Scripts\python.exe (
     echo Python virtual environment already created, exiting
