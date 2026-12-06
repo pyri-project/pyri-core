@@ -51,7 +51,7 @@ Each service can be started individually for debugging purposes.
 
 ## Debugging with VS Code
 
-PyRI can be debugged with VS Code. Be sure to select the Python interpreter of the `venv` directory using the `Select Python Interpreter` task https://code.visualstudio.com/docs/python/environments Use the `launch.json` file in the `scripts` directory to configure the launch profiles for the PyRI service nodes.
+PyRI can be debugged with VS Code. Be sure to select the Python interpreter of the `venv` directory using the `Select Python Interpreter` task https://code.visualstudio.com/docs/python/environments Use the [`launch.json`](https://github.com/johnwason/pyri-scripts/blob/master/launch.json) file from the [pyri-scripts](https://github.com/johnwason/pyri-scripts) repository to configure the launch profiles for the PyRI service nodes: copy it to the `.vscode` directory of the workspace folder.
 
 ## Updating
 
