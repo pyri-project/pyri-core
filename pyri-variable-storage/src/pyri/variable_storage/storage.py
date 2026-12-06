@@ -415,3 +415,7 @@ class VariableStorageDB(object):
         with self._lock:
             if self._session is not None:
                 self._session.close()
+                self._session = None
+            # Close the pooled database connections too, so the database file is not left open (on Windows, an
+            # open file cannot be deleted)
+            self._engine.dispose()
