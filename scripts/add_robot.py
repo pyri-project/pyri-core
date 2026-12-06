@@ -7,4 +7,4 @@ detected_devices=c.getf_detected_devices()
 
 ident_util = IdentifierUtil(RRN, c)
 
-c.add_device(ident_util.CreateIdentifierFromName("sawyer_robot"), "robot",None)
+c.add_device(ident_util.CreateIdentifierFromName("ur5e_robot"), "robot",None)

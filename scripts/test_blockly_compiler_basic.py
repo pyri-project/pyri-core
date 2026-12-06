@@ -1,21 +1,42 @@
 from pyri.sandbox.blockly_compiler import BlocklyCompiler
 
+# Blockly procedures are stored in the Blockly JSON format (Blockly.serialization.workspaces.save)
 script_src = """
-<xml xmlns="https://developers.google.com/blockly/xml">
-  <block type="procedures_defnoreturn" id="ig-@O/ylKy_@*tL~m@X|" x="138" y="88">
-    <field name="NAME">hello_world_blockly</field>
-    <comment pinned="false" h="80" w="160">Describe this function...</comment>
-    <statement name="STACK">
-      <block type="text_print" id="leNnyydaklEu0$|E4fU~">
-        <value name="TEXT">
-          <shadow type="text" id="wWggJq|t$BAzKbOf`dtu">
-            <field name="TEXT">Hello World from Blockly!</field>
-          </shadow>
-        </value>
-      </block>
-    </statement>
-  </block>
-</xml>
+{
+  "blocks": {
+    "languageVersion": 0,
+    "blocks": [
+      {
+        "type": "procedures_defnoreturn",
+        "id": "proc",
+        "x": 138,
+        "y": 88,
+        "fields": {
+          "NAME": "hello_world_blockly"
+        },
+        "inputs": {
+          "STACK": {
+            "block": {
+              "type": "text_print",
+              "id": "print",
+              "inputs": {
+                "TEXT": {
+                  "shadow": {
+                    "type": "text",
+                    "id": "text",
+                    "fields": {
+                      "TEXT": "Hello World from Blockly!"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  }
+}
 """
 
 c = BlocklyCompiler()

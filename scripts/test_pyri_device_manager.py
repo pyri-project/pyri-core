@@ -23,9 +23,10 @@ for d in active_devices:
 
 #c.add_device(robot_device_info.device,"robot",[])
 
-variable_storage_info = c.getf_detected_device_info(ident_util.CreateIdentifierFromName("pyri_variable_storage"))
-
-c.add_device(variable_storage_info.device,"variable_storage",[])
+# pyri-core adds variable_storage with the other default devices
+if "variable_storage" not in [d.local_device_name for d in active_devices]:
+    variable_storage_info = c.getf_detected_device_info(ident_util.CreateIdentifierFromName("pyri_variable_storage"))
+    c.add_device(variable_storage_info.device,"variable_storage",[])
 
 
 c.device_detected += lambda d: print(f"Device detected: {d.name}")

@@ -11,9 +11,9 @@ d = DeviceManagerClient('rr+tcp://localhost:59902?service=device_manager',autoco
 
 d.refresh_devices(1)
 
-d.connect_device('joint_jog')
+d.connect_device('robotics_jog')
 
-jog_sub = d.get_device_subscription("jog_joint")
+jog_sub = d.get_device_subscription("robotics_jog")
 
 i = 0
 dir = 0
@@ -31,8 +31,9 @@ while True:
     try:
         jog_host = jog_sub.GetDefaultClient()
         jog = jog_host.get_jog('robot')
+        jog.setf_jog_mode()
         
-        jog.jog_joints3(1,dir)        
+        jog.jog_joints(1,dir,50)        
     except:
         traceback.print_exc()
     time.sleep(0.1)

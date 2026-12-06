@@ -66,6 +66,14 @@ step3.next = [jump,fill_next()[1]]
 program.steps.append(step3)
 
 
+# The procedures the program runs
+for i in (1, 2, 3):
+    # filter_variables takes a regex, so print2 would also match print2_blockly
+    if f"print{i}" not in var_storage.filter_variables("procedure", f"print{i}", []):
+        src = f"def print{i}():\n    print(\"print{i}\")\n"
+        var_storage.add_variable2("procedure", f"print{i}", "string", RR.VarValue(src, "string"), ["pyri"], {},
+            variable_persistence["const"], None, variable_protection_level["read_write"], [], "", False)
+
 try:
   var_storage.delete_variable("program", "main")
 except:

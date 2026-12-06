@@ -6,17 +6,16 @@ d = DeviceManagerClient('rr+tcp://localhost:59902?service=device_manager', autoc
 
 d.refresh_devices(1)
 
-d.connect_device('jog_joint')
+d.connect_device('robotics_jog')
 
-jog_service = d.get_device_client("jog_joint",1)
+jog_service = d.get_device_client("robotics_jog",1)
 
 print(jog_service.device_info.device.name)
 
 tool = jog_service.get_tool("tool")
 
-while(True):
+for _ in range(5):
     tool.open()
     time.sleep(0.5)
     tool.close()
     time.sleep(0.5)
-

@@ -5,18 +5,27 @@ import cv2
 from RobotRaconteurCompanion.Util.ImageUtil import ImageUtil
 from pathlib import Path
 
-seq_name = "imported_img_seq0"
-source_dir = Path(r"C:\Users\wasonj\Documents\pyri\rpi\TeachPendant-Sawyer\RR-plugins\src\plugin-cameraCalibration\calibration_imgs_backup_kinect_lab3")
+import argparse
 
-img_name_prefix="images"
-img_name_ext = ".png"
-img_count = 50
+parser = argparse.ArgumentParser(description="Import a sequence of images from a directory into PyRI globals")
+parser.add_argument("source_dir", help="Directory containing the images")
+parser.add_argument("--seq-name", default="imported_img_seq0", help="Name of the image sequence global")
+parser.add_argument("--prefix", default="images", help="Image file name prefix")
+parser.add_argument("--ext", default=".png", help="Image file name extension")
+parser.add_argument("--count", type=int, default=50, help="Number of images (<prefix>0<ext> to <prefix><count-1><ext>)")
+args = parser.parse_args()
+
+seq_name = args.seq_name
+source_dir = Path(args.source_dir)
 
 imgs = []
 
-for i in range(img_count):
-    p = source_dir.joinpath(f"{img_name_prefix}{i}{img_name_ext}")
-    imgs.append(cv2.imread(str(p)))
+for i in range(args.count):
+    p = source_dir.joinpath(f"{args.prefix}{i}{args.ext}")
+    img = cv2.imread(str(p))
+    if img is None:
+        raise Exception(f"Could not read image {p}")
+    imgs.append(img)
 
 # for img in imgs:
 #     cv2.imshow("",img)

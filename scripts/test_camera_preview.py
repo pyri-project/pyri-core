@@ -15,7 +15,15 @@ print(viewer_service.device_info.device.name)
 
 camera_viewer = viewer_service.get_camera_viewer("camera")
 
-compressed_img = camera_viewer.capture_frame_preview()
+# The viewer has no image until the camera sends the first frame
+for _ in range(50):
+    try:
+        compressed_img = camera_viewer.capture_frame_preview()
+        break
+    except RR.InvalidOperationException:
+        time.sleep(0.1)
+else:
+    raise Exception("No image from the camera")
 
 img = cv2.imdecode(compressed_img.data,1)
 
