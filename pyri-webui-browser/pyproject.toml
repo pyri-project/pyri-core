@@ -17,7 +17,8 @@ classifiers = [
 ]
 
 dependencies = [
-    'pyri-common',        
+    'pyri-common',
+    'Jinja2',
 ]
 
 [project.urls]
