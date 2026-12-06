@@ -171,7 +171,12 @@ class DeviceManagerClient:
 
     def get_device_client(self, local_device_name,timeout = 0,force_create=False):
         with self._lock:
-            sub = self._device_connector.GetDevice(local_device_name, force_create=force_create)             
+            known = local_device_name in self._device_connector.DeviceNicknames
+        if not known and not force_create:
+            # The device may have been added since the last refresh, for example just after the services start
+            self.refresh_devices(timeout)
+        with self._lock:
+            sub = self._device_connector.GetDevice(local_device_name, force_create=force_create)
         return sub.GetDefaultClientWait(timeout)
 
     def get_device_subscription(self, local_device_name, force_create=False):
