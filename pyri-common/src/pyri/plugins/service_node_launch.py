@@ -30,7 +30,7 @@ def _default_prepare_args(arg_results):
     args = []
     if arg_results.device_manager_url is not None:
         args.append(f"--device-manager-url={arg_results.device_manager_url}")
-    if arg_results.variable_storage_identifier is not None:
+    if arg_results.device_manager_identifier is not None:
         args.append(f"--device-manager-identifier={arg_results.device_manager_identifier}")
     return args
 
