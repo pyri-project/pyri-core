@@ -1,6 +1,6 @@
 from pyri.plugins.blockly import get_all_blockly_blocks, get_all_blockly_categories, blockly_block_to_json
 import json
-import importlib_resources
+import importlib.resources
 import typedload
 
 def get_toolbox_json(blocks):
@@ -12,7 +12,7 @@ def get_toolbox_json(blocks):
         else:
             blocks_by_category[b.category].append(b)
 
-    toolbox_json_text = importlib_resources.files("pyri.webui_server").joinpath('blockly_standard_toolbox.json').read_text()
+    toolbox_json_text = importlib.resources.files("pyri.webui_server").joinpath('blockly_standard_toolbox.json').read_text()
     toolbox_json = json.loads(toolbox_json_text)
 
     cat = get_all_blockly_categories()

@@ -8,7 +8,7 @@ import re
 from pathlib import Path
 import argparse
 import json
-import importlib_resources
+import importlib.resources
 import sys
 import os
 import struct
@@ -23,7 +23,7 @@ if sys.platform == "win32":
 class BlocklyCompiler:    
     def __init__(self,compiler_dir = None):
         self._p_lock = threading.Lock()
-        with importlib_resources.path(__package__,"blockly_compile.js") as p:
+        with importlib.resources.as_file(importlib.resources.files(__package__) / "blockly_compile.js") as p:
             compiler_node_script_default = p
         if compiler_dir is None:
             compiler_node_script = compiler_node_script_default

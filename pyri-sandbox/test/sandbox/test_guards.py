@@ -20,7 +20,7 @@ def _get_test_module(module_name, sandbox_globals = None, print_collector = None
 
     sandbox_globals["_print_"] = print_collector
 
-    module_src = resources.read_text(guards_data, module_name)
+    module_src = resources.files(guards_data).joinpath(module_name).read_text(encoding="utf-8")
     byte_code = compile_restricted(module_src, '<robotraconteur_sandbox>', 'exec', policy = _policy)
 
     loc = dict()
