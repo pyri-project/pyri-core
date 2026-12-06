@@ -18,7 +18,6 @@ classifiers = [
 
 dependencies = [
     'pyri-common',
-    'appdirs',
     'RobotRaconteur>=1.2.0',
     'RobotRaconteurCompanion>=0.4.0',
     'RestrictedPython',
