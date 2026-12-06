@@ -51,7 +51,10 @@ def get_devices_with_type(core, device_types):
             device_infos = core.device_infos[local_name]
         except KeyError:
             continue
-        try:                
+        if "device_info" not in device_infos:
+            # The device's info has not been read yet (the device is not connected)
+            continue
+        try:
             root_object_type = device_infos["device_info"].root_object_type
             if root_object_type in device_types:
                 robot_device_names.append(local_name)

@@ -37,6 +37,10 @@ class PyriProcedureOutputComponent(PyriVue):
                         output_type_consts["debug"]: "text-muted"
                     }
 
+                except RR.ConnectionException:
+                    # The sandbox is not connected yet
+                    await asyncio.sleep(2)
+                    continue
                 except Exception:
                     traceback.print_exc()
                     await asyncio.sleep(2)
