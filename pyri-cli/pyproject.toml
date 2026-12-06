@@ -1,0 +1,46 @@
+[project]
+
+name = "pyri-cli"
+version = "0.4.0"
+description = "PyRI Teach Pendant CLI"
+readme = "README.md"
+requires-python = ">=3.11"
+license = {file = "LICENSE.txt"}
+keywords = ["pyodide", "pyri-project", "pyri-util-package", "robotics"]
+authors = [
+    {name = "John Wason", email = "wason@wasontech.com"}
+]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: Apache Software License",
+    "Topic :: Scientific/Engineering"
+]
+
+dependencies = [
+    'pyri-common',
+    'pyri-webui-resources',
+    'RobotRaconteur',
+    'setuptools',
+    'pip',
+    'pyyaml',
+    'platformdirs',
+]
+
+[project.optional-dependencies]
+test = [
+    "pytest"
+]
+
+[project.urls]
+homepage="http://pyri.tech"
+repository="https://github.com/pyri-project/pyri-cli"
+
+[project.scripts]
+pyri-cli = "pyri.cli.__main__:main"
+
+[build-system]
+build-backend = 'setuptools.build_meta'
+requires = [
+    'setuptools',
+    'toml',
+]
