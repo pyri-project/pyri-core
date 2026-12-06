@@ -17,18 +17,20 @@ REGISTRY = "https://registry.npmjs.org"
 PYODIDE = {"name": "pyodide", "version": "314.0.8", "files": ["*"],
            "exclude": ["*.d.ts", "*.map", "console*.html", "README.md"]}
 
-# name, version, and the files to install (globs relative to the package)
+# name, version, and the files to install (globs relative to the package). The WebUI uses Vue 2, BootstrapVue 2 and Bootstrap 4,
+# so these are the newest releases that work with them: vue 2.7 is the last Vue 2, bootstrap 4.6 the last Bootstrap 4
+# (BootstrapVue 2.23 needs ^4.6.1), and bootstrap-table 1.22 the last with a Vue 2 component (1.23 is Vue 3 only).
 NPM_PACKAGES = [
-    {"name": "@fortawesome/fontawesome-free", "version": "5.15.3", "files": ["css/**/*", "webfonts/**/*"]},
+    {"name": "@fortawesome/fontawesome-free", "version": "5.15.4", "files": ["css/**/*", "webfonts/**/*"]},
     {"name": "blockly", "version": "13.5.0", "files": ["blockly.min.js", "media/**/*"]},
     {"name": "bootstrap", "version": "4.6.2", "files": ["dist/**/*"]},
-    {"name": "bootstrap-table", "version": "1.21.2", "files": ["dist/*", "dist/extensions/**/*"]},
+    {"name": "bootstrap-table", "version": "1.22.6", "files": ["dist/*", "dist/extensions/**/*"]},
     {"name": "bootstrap-vue", "version": "2.23.1", "files": ["dist/*"]},
     {"name": "cropperjs", "version": "1.5.11", "files": ["dist/**/*"]},
     {"name": "golden-layout", "version": "2.6.0", "files": ["dist/**/*"]},
-    {"name": "jquery", "version": "3.7.1", "files": ["dist/*"]},
+    {"name": "jquery", "version": "3.8.0", "files": ["dist/*"]},
     {"name": "monaco-editor", "version": "0.34.1", "files": ["dev/**/*"]},
-    {"name": "vue", "version": "2.6.14", "files": ["dist/*"]},
+    {"name": "vue", "version": "2.7.16", "files": ["dist/*"]},
 ]
 
 
