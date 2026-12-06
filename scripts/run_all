@@ -1,0 +1,14 @@
+#!/bin/bash
+
+# Run each PyRI service in its own gnome-terminal tab, for debugging. pyri-core runs them all in one terminal.
+
+SCRIPT=$(readlink -f "$0")
+SCRIPTPATH=$(dirname "$SCRIPT")
+
+cd $SCRIPTPATH
+
+for s in variable_storage device_manager devices_states sandbox webui_server robotics_jog vision_camera_viewer \
+    vision_calibration vision_robot_calibration vision_template_matching vision_aruco_detection robotics_motion \
+    program_master; do
+    gnome-terminal --tab --title="$s" -- ./run_$s
+done

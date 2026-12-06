@@ -1,0 +1,237 @@
+// VS Code launch configurations for debugging the PyRI services.
+// Copy this file to the .vscode directory of the workspace folder (the folder containing the PyRI repositories and
+// the venv directory), and select the venv Python interpreter. The "PyRI Runtime" compound starts the core services,
+// each in its own debugger session; "Python: PyRI Core" starts them all with pyri-core instead.
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Python: pyri-variable-storage",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "pyri.variable_storage",
+            "args": [
+                "--db-file=test3.db"
+            ],
+            "env": {
+                "ROBOTRACONTEUR_PYTHON_TRACEBACK_PRINT_EXC": "1",
+                "ROBOTRACONTEUR_LOG_LEVEL": "INFO",
+                "ROBOTRACONTEUR_PYTHON_ENABLE_DEBUGPY": "TRUE"
+            }
+        },
+        {
+            "name": "Python: pyri-device-manager",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "pyri.device_manager",
+            "args": [
+                "--variable-storage-url=rr+tcp://localhost:59901?service=variable_storage"
+            ],
+            "env": {
+                "ROBOTRACONTEUR_PYTHON_TRACEBACK_PRINT_EXC": "1",
+                "ROBOTRACONTEUR_LOG_LEVEL": "INFO",
+                "ROBOTRACONTEUR_PYTHON_ENABLE_DEBUGPY": "TRUE"
+            }
+        },
+        {
+            "name": "Python: pyri-devices-states",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "pyri.devices_states",
+            "env": {
+                "ROBOTRACONTEUR_PYTHON_TRACEBACK_PRINT_EXC": "1",
+                "ROBOTRACONTEUR_LOG_LEVEL": "WARNING",
+                "ROBOTRACONTEUR_PYTHON_ENABLE_DEBUGPY": "TRUE"
+            }
+        },
+        {
+            "name": "Python: pyri-sandbox",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "pyri.sandbox",
+            "env": {
+                "ROBOTRACONTEUR_PYTHON_TRACEBACK_PRINT_EXC": "1",
+                "ROBOTRACONTEUR_LOG_LEVEL": "WARNING",
+                "ROBOTRACONTEUR_PYTHON_ENABLE_DEBUGPY": "TRUE"
+            }
+        },
+        {
+            "name": "Python: pyri-program-master",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "pyri.program_master",
+            "env": {
+                "ROBOTRACONTEUR_PYTHON_TRACEBACK_PRINT_EXC": "1",
+                "ROBOTRACONTEUR_LOG_LEVEL": "WARNING",
+                "ROBOTRACONTEUR_PYTHON_ENABLE_DEBUGPY": "TRUE"
+            }
+        },
+        {
+            "name": "Python: pyri-webui-server",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "pyri.webui_server",
+            "args": [
+                "--device-manager-url=rr+tcp://localhost:59902?service=device_manager"
+            ],
+            "env": {
+                "ROBOTRACONTEUR_PYTHON_TRACEBACK_PRINT_EXC": "1",
+                "ROBOTRACONTEUR_LOG_LEVEL": "WARNING",
+                "ROBOTRACONTEUR_PYTHON_ENABLE_DEBUGPY": "TRUE"
+            }
+        },
+        {
+            "name": "Python: pyri-robotics-jog-service",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "pyri.robotics.robotics_jog_service",
+            "env": {
+                "ROBOTRACONTEUR_PYTHON_TRACEBACK_PRINT_EXC": "1",
+                "ROBOTRACONTEUR_LOG_LEVEL": "INFO",
+                "ROBOTRACONTEUR_PYTHON_ENABLE_DEBUGPY": "TRUE"
+            }
+        },
+        {
+            "name": "Python: pyri-robotics-motion-service",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "pyri.robotics.robotics_motion_service",
+            "env": {
+                "ROBOTRACONTEUR_PYTHON_TRACEBACK_PRINT_EXC": "1",
+                "ROBOTRACONTEUR_LOG_LEVEL": "INFO",
+                "ROBOTRACONTEUR_PYTHON_ENABLE_DEBUGPY": "TRUE"
+            }
+        },
+        {
+            "name": "Python: pyri-vision-camera-viewer-service",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "pyri.vision.camera_viewer_service",
+            "env": {
+                "ROBOTRACONTEUR_PYTHON_TRACEBACK_PRINT_EXC": "1",
+                "ROBOTRACONTEUR_LOG_LEVEL": "INFO",
+                "ROBOTRACONTEUR_PYTHON_ENABLE_DEBUGPY": "TRUE"
+            },
+            "justMyCode": false
+        },
+        {
+            "name": "Python: pyri-vision-camera-calibration-service",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "pyri.vision.camera_calibration_service",
+            "env": {
+                "ROBOTRACONTEUR_PYTHON_TRACEBACK_PRINT_EXC": "1",
+                "ROBOTRACONTEUR_LOG_LEVEL": "INFO",
+                "ROBOTRACONTEUR_PYTHON_ENABLE_DEBUGPY": "TRUE"
+            }
+        },
+        {
+            "name": "Python: pyri-vision-robot-calibration-service",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "pyri.vision.robot_calibration_service",
+            "env": {
+                "ROBOTRACONTEUR_PYTHON_TRACEBACK_PRINT_EXC": "1",
+                "ROBOTRACONTEUR_LOG_LEVEL": "INFO",
+                "ROBOTRACONTEUR_PYTHON_ENABLE_DEBUGPY": "TRUE"
+            }
+        },
+        {
+            "name": "Python: pyri-vision-aruco-detection-service",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "pyri.vision.aruco_detection_service",
+            "env": {
+                "ROBOTRACONTEUR_PYTHON_TRACEBACK_PRINT_EXC": "1",
+                "ROBOTRACONTEUR_LOG_LEVEL": "INFO",
+                "ROBOTRACONTEUR_PYTHON_ENABLE_DEBUGPY": "TRUE"
+            }
+        },
+        {
+            "name": "Python: pyri-vision-template-matching-service",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "pyri.vision.template_matching",
+            "env": {
+                "ROBOTRACONTEUR_PYTHON_TRACEBACK_PRINT_EXC": "1",
+                "ROBOTRACONTEUR_LOG_LEVEL": "INFO",
+                "ROBOTRACONTEUR_PYTHON_ENABLE_DEBUGPY": "TRUE"
+            }
+        },
+        {
+            "name": "Python: Current File",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${file}",
+            "console": "integratedTerminal",
+            "env": {
+                "ROBOTRACONTEUR_PYTHON_TRACEBACK_PRINT_EXC": "1",
+                "ROBOTRACONTEUR_LOG_LEVEL": "WARNING",
+                "ROBOTRACONTEUR_PYTHON_ENABLE_DEBUGPY": "TRUE"
+            }
+        },
+        {
+            "name": "Python: run pytest",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "pytest",
+            "args": [
+                "pyri-variable-storage",
+                "-s"
+            ],
+            "console": "integratedTerminal",
+            "justMyCode": true
+        },
+        {
+            "name": "Python: PyRI Core",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "pyri.core",
+            "args": [
+                "--db-file=test3.db"
+            ],
+            "console": "integratedTerminal",
+            "env": {
+                "ROBOTRACONTEUR_LOG_LEVEL": "WARNING",
+                "ROBOTRACONTEUR_PYTHON_ENABLE_DEBUGPY": "TRUE"
+            }
+        },
+        {
+            "name": "Python: Attach using Process Id",
+            "type": "debugpy",
+            "request": "attach",
+            "processId": "${command:pickProcess}"
+        }
+    ],
+    "compounds": [
+        {
+            "name": "PyRI Runtime",
+            "configurations": [
+                "Python: pyri-variable-storage",
+                "Python: pyri-device-manager",
+                "Python: pyri-devices-states",
+                "Python: pyri-sandbox",
+                "Python: pyri-program-master",
+                "Python: pyri-webui-server"
+            ]
+        },
+        {
+            "name": "PyRI Runtime with robotics and vision",
+            "configurations": [
+                "Python: pyri-variable-storage",
+                "Python: pyri-device-manager",
+                "Python: pyri-devices-states",
+                "Python: pyri-sandbox",
+                "Python: pyri-program-master",
+                "Python: pyri-webui-server",
+                "Python: pyri-robotics-jog-service",
+                "Python: pyri-robotics-motion-service",
+                "Python: pyri-vision-camera-viewer-service",
+                "Python: pyri-vision-camera-calibration-service",
+                "Python: pyri-vision-robot-calibration-service",
+                "Python: pyri-vision-aruco-detection-service",
+                "Python: pyri-vision-template-matching-service"
+            ]
+        }
+    ]
+}

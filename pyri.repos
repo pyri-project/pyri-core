@@ -1,73 +1,31 @@
-# This file will clone all PyRI repositories
-# Use vcstool with command:
+# The PyRI repositories of a development workspace. Clone them with vcstool, in the workspace folder:
 #
-#    vcs import < pyri.repos
+#    vcs import --input https://raw.githubusercontent.com/pyri-project/pyri-core/master/pyri.repos
+#
+# On Windows, setup_pyri_workspace.ps1 in the scripts folder clones them and sets up the venv.
 
 repositories:
-  pyri-common:
-    type: git
-    url: https://github.com/pyri-project/pyri-common
-
-  pyri-variable-storage:
-    type: git
-    url: https://github.com/pyri-project/pyri-variable-storage
-
-  pyri-device-manager:
-    type: git
-    url: https://github.com/pyri-project/pyri-device-manager
-
-  pyri-devices-states:
-    type: git
-    url: https://github.com/pyri-project/pyri-devices-states
-
-  pyri-sandbox:
-    type: git
-    url: https://github.com/pyri-project/pyri-sandbox
-
-  pyri-webui-server:
-    type: git
-    url: https://github.com/pyri-project/pyri-webui-server
-
-  pyri-webui-browser:
-    type: git
-    url: https://github.com/pyri-project/pyri-webui-browser
-
   pyri-core:
     type: git
     url: https://github.com/pyri-project/pyri-core
+    version: master
 
   pyri-robotics:
     type: git
     url: https://github.com/pyri-project/pyri-robotics
-
-  pyri-robotics-browser:
-    type: git
-    url: https://github.com/pyri-project/pyri-robotics-browser
+    version: master
 
   pyri-vision:
     type: git
     url: https://github.com/pyri-project/pyri-vision
-
-  pyri-vision-browser:
-    type: git
-    url: https://github.com/pyri-project/pyri-vision-browser
-
-  pyri-program-master:
-    type: git
-    url: https://github.com/pyri-project/pyri-program-master
+    version: master
 
   pyri-example-plugin:
     type: git
     url: https://github.com/pyri-project/pyri-example-plugin
+    version: master
 
-  pyri-cli:
-    type: git
-    url: https://github.com/pyri-project/pyri-cli
-
-  pyri-webui-resources:
-    type: git
-    url: https://github.com/pyri-project/pyri-webui-resources
-    
   pyri-integration-tests:
     type: git
     url: https://github.com/pyri-project/pyri-integration-tests
+    version: main
