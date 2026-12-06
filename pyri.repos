@@ -68,3 +68,6 @@ repositories:
     type: git
     url: https://github.com/pyri-project/pyri-webui-resources
     
+  pyri-integration-tests:
+    type: git
+    url: https://github.com/pyri-project/pyri-integration-tests
