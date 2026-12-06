@@ -1,0 +1,54 @@
+# Generated for all PyRI packages: keep the workflows of the packages the same
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ['3.11', '3.12', '3.13', '3.14']
+    runs-on: ${{ matrix.os }}
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        path: pyri-program-master
+    - uses: actions/setup-python@v5
+      with:
+        python-version: ${{ matrix.python-version }}
+    - name: Check out the PyRI packages this one needs
+      shell: bash
+      env:
+        OWNER: ${{ github.repository_owner }}
+        BRANCH: ${{ github.head_ref || github.ref_name }}
+      run: |
+        # The same branch from the same owner if it exists (so a branch is tested with the matching branches of the
+        # other packages), otherwise the default branch of pyri-project
+        for dep in pyri-common pyri-device-manager pyri-sandbox; do
+          git clone -q --depth 1 --branch "$BRANCH" "https://github.com/$OWNER/$dep" "$dep" 2>/dev/null \
+            || git clone -q --depth 1 --branch "$BRANCH" "https://github.com/pyri-project/$dep" "$dep" 2>/dev/null \
+            || git clone -q --depth 1 "https://github.com/pyri-project/$dep" "$dep"
+          echo "$dep: $(git -C "$dep" rev-parse --abbrev-ref HEAD) $(git -C "$dep" log -1 --format='%h %s')"
+        done
+    - name: Install
+      shell: bash
+      run: python -m pip install ./pyri-common ./pyri-device-manager ./pyri-sandbox "./pyri-program-master[test]" pytest
+    - name: Import all modules
+      shell: bash
+      working-directory: pyri-program-master
+      run: |
+        python - <<'EOF'
+        import importlib, pkgutil
+        from pathlib import Path
+        # Every module of the packages in src/pyri
+        for d in sorted(Path("src/pyri").iterdir()):
+            if (d / "__init__.py").is_file():
+                pkg = importlib.import_module(f"pyri.{d.name}")
+                for m in pkgutil.walk_packages(pkg.__path__, f"pyri.{d.name}."):
+                    importlib.import_module(m.name)
+                    print("imported", m.name)
+        EOF

@@ -378,7 +378,34 @@ class PyriProgramMaster:
 
 
     def load_program(self, program_name):
-        raise NotImplemented()
+        """Make program_name (a variable in the "program" device of the variable storage) the active program, and
+        clear the step pointer"""
+        with self._lock:
+            if self._running or self._stepping:
+                raise RR.InvalidOperationException("Cannot load program while running or stepping")
+            prev_program = self._current_program
+            self._current_program = program_name
+            try:
+                self._read_program()
+            except Exception as e:
+                self._current_program = prev_program
+                raise RR.InvalidArgumentException(f"Could not load program \"{program_name}\": {e}")
+            self._clear_current_step()
+            self._stopped = True
+            self._paused = False
+            self._pause_requested = False
+            self._error = False
+
+    def reload_program(self):
+        """Check that the active program can be read after it was changed. The step pointer is cleared if its step
+        is no longer in the program."""
+        with self._lock:
+            if self._running or self._stepping:
+                raise RR.InvalidOperationException("Cannot reload program while running or stepping")
+            program = self._read_program()
+            current = self._uuid_util.UuidToPyUuid(self._current_step_id)
+            if not any(current == self._uuid_util.UuidToPyUuid(s.step_id) for s in program.steps):
+                self._clear_current_step()
 
     def clear_step_pointer(self):
         with self._lock:
