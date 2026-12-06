@@ -1,333 +1,156 @@
+"""pyri-core: start the PyRI services and add the default devices.
+
+The services come from the installed plugins (the pyri.plugins.service_node_launch entry points). drekar-launch runs
+them: it restarts them as configured, sends them a shutdown request on exit (they wait for it with
+drekar-launch-process), and keeps them in a Windows job object or Linux cgroup so they do not outlive pyri-core.
+"""
+
 import argparse
-from ctypes import ArgumentError
 import asyncio
-import yaml
-from typing import NamedTuple, List
-from enum import Enum
-import threading
-import traceback
-import platformdirs
-from pathlib import Path
-import sys
-from datetime import datetime
 import os
-import time
-import signal
-from . import subprocess_impl
-from pyri.util.wait_exit import wait_exit
-from pyri.plugins.service_node_launch import get_all_service_node_launches
-from pyri.device_manager_client import _DeviceManagerConnectFilter
-from RobotRaconteur.Client import *
+import sys
+import traceback
+from datetime import datetime
+from pathlib import Path
+
+import drekar_launch
+import drekar_launch_process
+import platformdirs
+from RobotRaconteur.Client import RRN
 from RobotRaconteurCompanion.Util.IdentifierUtil import IdentifierUtil
 
-# Based on MS Windows service states
-class ProcessState(Enum):
-    STOPPED = 0x1
-    START_PENDING = 0x2
-    STOP_PENDING = 0x3
-    RUNNING = 0x4
-    CONTINUE_PENDING = 0x5
-    PAUSE_PENDING = 0x6
-    PAUSED = 0x7
+from pyri.device_manager_client import _DeviceManagerConnectFilter
+from pyri.plugins.service_node_launch import get_all_service_node_launches
 
-#TODO: Don't hard code services to start
-# service_node_launch = [
-#     ServiceNodeLaunch("variable_storage", "pyri.variable_storage",["--db-file=test3.db"],[]),
-#     ServiceNodeLaunch("device_manager","pyri.device_manager",[],["variable_storage"]),
-#     ServiceNodeLaunch("devices_states","pyri.devices_states",[],["device_manager"]),
-#     ServiceNodeLaunch("sandbox","pyri.sandbox", [],["device_manager"]),
-#     ServiceNodeLaunch("program_master","pyri.program_master",[],["device_manager"]),
-#     ServiceNodeLaunch("robotics_jog","pyri.robotics.robotics_jog_service",[],["device_manager"]),
-#     ServiceNodeLaunch("robotics_motion","pyri.robotics.robotics_motion_service",[],["device_manager"]),
-#     ServiceNodeLaunch("webui_server","pyri.webui_server", ["--device-manager-url=rr+tcp://{{ HOSTNAME }}:59902?service=device_manager"],["device_manager"])
-# ]
 
-class PyriProcess:
-    def __init__(self, parent, service_node_launch, parser_results, log_dir, loop):
-        self.parent = parent
-        self.service_node_launch = service_node_launch
-        self.parser_results = parser_results
-        self.log_dir = log_dir
-        self.loop = loop
-        self._keep_going = True
-        self._process = None
-    
-    async def run(self):
-        s = self.service_node_launch
-        stdout_log_fname = self.log_dir.joinpath(f"{s.name}.txt")
-        stderr_log_fname = self.log_dir.joinpath(f"{s.name}.stderr.txt")
-        with open(stdout_log_fname,"w") as stdout_log, open(stderr_log_fname,"w") as stderr_log:
-            while self._keep_going:
-                try:
-                    self.parent.process_state_changed(s.name,ProcessState.START_PENDING)
-                    stderr_log.write(f"Starting process {s.name}...\n")
-                    args = s.prepare_service_args(self.parser_results)
-                    python_exe = sys.executable
-                    self._process = await subprocess_impl.create_subprocess_exec(python_exe,(["-m", s.module_main] + args))
-                    # print(f"process pid: {self._process.pid}")
-                    stderr_log.write(f"Process {s.name} started\n\n")                   
-                    self.parent.process_state_changed(s.name,ProcessState.RUNNING)
-                    stdout_read_task = asyncio.ensure_future(self._process.stdout.readline())
-                    stderr_read_task = asyncio.ensure_future(self._process.stderr.readline())
-                    while self._keep_going:
-                        wait_tasks = list(filter(lambda x: x is not None, [stdout_read_task, stderr_read_task]))
-                        if len(wait_tasks) == 0:
-                            break
-                        done, pending = await asyncio.wait(wait_tasks,return_when=asyncio.FIRST_COMPLETED)
-                        if stderr_read_task in done:
-                            stderr_line = await stderr_read_task
-                            if len(stderr_line) == 0:
-                                stderr_read_task = None
-                            else:
-                                stderr_log.write(stderr_line.decode("utf-8")) 
-                                stderr_log.flush()
-                                stderr_read_task = asyncio.ensure_future(self._process.stderr.readline())
-                        if stdout_read_task in done:
-                            stdout_line = await stdout_read_task
-                            if len(stdout_line) == 0:
-                                stdout_read_task = None
-                            else:
-                                stdout_log.write(stdout_line.decode("utf-8"))
-                                stdout_log.flush()
-                                stdout_read_task = asyncio.ensure_future(self._process.stdout.readline())
-                    await self._process.wait()
-                    self.parent.process_state_changed(s.name,ProcessState.STOPPED)
-                except:
-                    self._process = None
-                    self.parent.process_state_changed(s.name,ProcessState.STOPPED)
-                    traceback.print_exc()
-                    stderr_log.write(f"\nProcess {s.name} error:\n")
-                    stderr_log.write(traceback.format_exc())
-                self._process = None
-                if not s.restart:
-                    break
-                if self._keep_going:
-                    await asyncio.sleep(s.restart_backoff)
+def service_node_launch_to_task(launch, parser_results):
+    """The drekar-launch task that runs a service: python -m <module_main> <args>"""
+    env = os.environ.copy()
+    # The service logs are written as the output arrives
+    env["PYTHONUNBUFFERED"] = "1"
+    return drekar_launch.DrekarTask(
+        name=launch.name,
+        program=sys.executable,
+        cwd=os.getcwd(),
+        args=["-m", launch.module_main] + list(launch.prepare_service_args(parser_results)),
+        restart=launch.restart,
+        restart_backoff=launch.restart_backoff,
+        tags=[],
+        environment=env,
+        start_delay=0,
+        quit_on_terminate=False,
+    )
 
-    @property
-    def process_state(self):
-        pass
 
-    @property
-    def stopped(self):
-        return self._process == None
+async def add_default_devices(default_devices, exit_event, delay_seconds=5):
+    """Add the default devices (identifier name, local device name) to the device manager, retrying until all are
+    added"""
+    if len(default_devices) == 0:
+        return
 
-    def close(self):
-        self._keep_going = False
-        if self._process:
-            self._process.send_term()
-    
-    def kill(self):
-        p = self._process
-        if p is None:
-            return
-        try:
-            self._process.kill()
-        except:
-            traceback.print_exc()
-
-class PyriCore:
-    def __init__(self, device_info, service_node_launches, parser_results, log_dir, loop):
-        self.device_info = device_info
-        self.service_node_launches = dict()
-        self._closed = False
-        for s in service_node_launches:
-            self.service_node_launches[s.name] = s
-        self.log_dir = log_dir
-        self._loop = loop
-        self._parser_results = parser_results
-
-        self._subprocesses = dict()
-        self._lock = threading.RLock()
-
-    def _do_start(self,s):
-        p = PyriProcess(self, s, self._parser_results, self.log_dir, self._loop)
-        self._subprocesses[s.name] = p
-        self._loop.create_task(p.run())
-
-    def start_all(self):
-        with self._lock:
-            for name,s in self.service_node_launches.items():
-                if name not in self._subprocesses:
-                    self._do_start(s)
-
-    def start(self, name):
-        with self._lock:
-            if self._closed:
-                assert False, "Already closed"
-            try:
-                s = self.service_node_launches[name]
-            except KeyError:
-                raise ArgumentError(f"Invalid service requested: {name}")
-            if name not in self._subprocesses:
-                self._do_start(s)
-
-    def process_state_changed(self, process_name, state):
-        print(f"Process changed {process_name} {state}")
-        if self._closed:
-            if state == ProcessState.STOPPED:
-                with self._lock:
-                    if process_name in self._subprocesses:
-                        del self._subprocesses[process_name]
-
-    def check_deps_status(self, deps):
-        return True
-
-    def close(self):
-        with self._lock:
-            if self._closed:
+    connect_filter = _DeviceManagerConnectFilter(RRN, "pyri_device_manager")
+    device_manager_sub = RRN.SubscribeServiceByType("tech.pyri.device_manager.DeviceManager",
+                                                    connect_filter.get_filter())
+    try:
+        await asyncio.sleep(delay_seconds)
+        while not exit_event.is_set():
+            failed = await _try_add_default_devices(default_devices, device_manager_sub)
+            if failed is not None and len(failed) == 0:
                 return
-            self._closed = True
-
-            for p in self._subprocesses.values():
-                try:
-                    p.close()
-                except Exception:
-                    traceback.print_exc()
-                    pass
-
-        self._wait_all_closed()
-    
-    def _wait_all_closed(self):
-        try:
-            t1 = time.time()
-            t_last_sent_close = 0
-            while True:
-                t_diff = time.time() - t1
-                if t_diff > 15:
-                    break
-                running_count = 0
-                with self._lock:
-                    for p in self._subprocesses.values():
-                        if not p.stopped:
-                            running_count += 1
-                if running_count == 0:
-                    break
-                time.sleep(0.1)
-                if t_diff > t_last_sent_close + 1:
-                    t_last_sent_close = t_diff
-                    with self._lock:
-                        for p in self._subprocesses.values():
-                            if not p.stopped:
-                                try:
-                                    p.close()
-                                except Exception:
-                                    traceback.print_exc()
-                                    pass
-            
-            running_count = 0
-            with self._lock:
-                for p in self._subprocesses.values():
-                    if not p.stopped:
-                        running_count += 1
-                        try:
-                            p.kill()
-                        except Exception:
-                            traceback.print_exc()
-                        
-            if running_count != 0:
-                print("Sending processes still running SIGKILL")                
-                time.sleep(2)               
-
-            self._loop.stop()
-        except:
-            traceback.print_exc()
-
-    def add_default_devices(self, delay_seconds=5):
-        self._loop.create_task(self._do_add_default_devices(delay_seconds))
-    
-    async def _do_add_default_devices(self, delay_seconds):
-
-        default_devices = []
-        for l in self.service_node_launches.values():
-            if l.default_devices is not None and len(l.default_devices) > 0:
-                default_devices.extend(l.default_devices)
-        if len(default_devices) == 0:
-            return
-
-        filter = _DeviceManagerConnectFilter(RRN, "pyri_device_manager")
-        device_manager_sub = RRN.SubscribeServiceByType("tech.pyri.device_manager.DeviceManager", filter.get_filter())
-        if delay_seconds > 0:            
-            await asyncio.sleep(delay_seconds)
-
-        a, f = await self._do_add_default_devices2(default_devices, device_manager_sub)
-
-        while f is None or len(f) > 0:
             print("Retrying add default devices...")
             await asyncio.sleep(5)
-            a, f = await self._do_add_default_devices2(default_devices, device_manager_sub)
+    finally:
+        device_manager_sub.Close()
 
-    async def _do_add_default_devices2(self, default_devices, device_manager_sub):
 
-        res, c = device_manager_sub.TryGetDefaultClient()
-        if not res:
-            print("Warning: could not connect to device manager to add default devices")
-            return None, None
+async def _try_add_default_devices(default_devices, device_manager_sub):
+    """Returns the local names of the devices that could not be added, or None if the device manager is not
+    connected"""
+    res, c = device_manager_sub.TryGetDefaultClient()
+    if not res:
+        print("Warning: could not connect to device manager to add default devices")
+        return None
 
-        active_devices = await c.async_getf_active_devices(None)
-        active_device_names = [a.local_device_name for a in active_devices]
+    active_devices = await c.async_getf_active_devices(None)
+    active_device_names = [a.local_device_name for a in active_devices]
 
-        ident_util = IdentifierUtil(client_obj = c)
+    ident_util = IdentifierUtil(client_obj=c)
 
-        added_devices = []
-        failed_devices = []
+    added_devices = []
+    failed_devices = []
+    for ident_name, local_name in default_devices:
+        if local_name in active_device_names:
+            continue
+        try:
+            d_ident = ident_util.CreateIdentifierFromName(ident_name)
+            await c.async_add_device(d_ident, local_name, [], None)
+            added_devices.append(local_name)
+        except Exception as e:
+            print(f"Warning: could not add default device {local_name}: {str(e)}")
+            failed_devices.append(local_name)
+    if len(added_devices) > 0:
+        print(f"Added default devices: {added_devices}")
+    return failed_devices
 
-        for d in default_devices:
-            try:
-                if d[1] not in active_device_names:
-                    d_ident = ident_util.CreateIdentifierFromName(d[0])
-                    await c.async_add_device(d_ident,d[1],[],None)
-                    added_devices.append(d[1])
-            except Exception as e:
-                print(f"Warning: could not add default device {d[1]}: {str(e)}")
-                failed_devices.append(d[1])
-        if len(added_devices) > 0:
-            print(f"Added default devices: {added_devices}")
-
-        return added_devices, failed_devices
 
 def main():
+    core = None
     try:
-        
-        service_node_launch_dict = get_all_service_node_launches()
-        service_node_launch = []
-        for l in service_node_launch_dict.values():
-            service_node_launch.extend(l)
+        service_node_launches = []
+        for launches in get_all_service_node_launches().values():
+            service_node_launches.extend(launches)
+
         parser = argparse.ArgumentParser("PyRI Core Launcher")
-        parser.add_argument("--no-add-default-devices",action='store_true',default=False,help="Don't add default devices")
-        for l in service_node_launch:
-            if l.add_arg_parser_options is not None:
-                l.add_arg_parser_options(parser)
+        parser.add_argument("--no-add-default-devices", action='store_true', default=False,
+                            help="Don't add default devices")
+        parser.add_argument("--quiet", action="store_true", help="Do not echo the services' output to the terminal")
+        parser.add_argument("--gui", action="store_true", help="Show a window with a button to stop PyRI")
+        for launch in service_node_launches:
+            if launch.add_arg_parser_options is not None:
+                launch.add_arg_parser_options(parser)
 
         parser_results, _ = parser.parse_known_args()
+
+        tasks = [service_node_launch_to_task(launch, parser_results) for launch in service_node_launches]
 
         timestamp = datetime.now().strftime("pyri-core-%Y-%m-%d--%H-%M-%S")
         log_dir = Path(platformdirs.user_log_dir(appname="pyri-project")).joinpath(timestamp)
         log_dir.mkdir(parents=True, exist_ok=True)
-        def loop_in_thread(loop):
-            asyncio.set_event_loop(loop)
-            loop.run_forever()
-            print("Exited loop!")
+        print(f"Service logs: {log_dir}")
+
         loop = asyncio.new_event_loop()
-        t = threading.Thread(target=loop_in_thread, args=(loop,), daemon=True)
-        t.start()
-                
-        core = PyriCore(None, service_node_launch, parser_results, log_dir, loop)
-        loop.call_soon_threadsafe(lambda: core.start_all())
+        asyncio.set_event_loop(loop)
+        exit_event = asyncio.Event()
+
+        core = drekar_launch.DrekarCore("pyri-core", tasks, exit_event, log_dir, not parser_results.quiet, loop)
+        gui = None
+        if parser_results.gui:
+            gui = drekar_launch.DrekarGui("PyRI", core, exit_event)
+            gui.start()
+
+        loop.call_soon(core.start_all)
         if not parser_results.no_add_default_devices:
-            loop.call_soon_threadsafe(lambda: core.add_default_devices())
-        def ctrl_c_pressed(signum, frame):
-            loop.call_soon_threadsafe(lambda: core.close())
-        signal.signal(signal.SIGINT, ctrl_c_pressed)
-        signal.signal(signal.SIGTERM, ctrl_c_pressed)
-        #loop.run_forever()
-        wait_exit()
-        core.close()
-        
+            default_devices = []
+            for launch in service_node_launches:
+                if launch.default_devices:
+                    default_devices.extend(launch.default_devices)
+            loop.create_task(add_default_devices(default_devices, exit_event))
+
+        drekar_launch_process.wait_exit_callback(lambda: loop.call_soon_threadsafe(exit_event.set))
+        print("Press Ctrl-C to exit")
+        loop.run_until_complete(exit_event.wait())
+        print("Exit received, stopping the services")
+        core.stop_all()
+        loop.run_until_complete(core.wait_all_stopped())
+        if gui is not None:
+            gui.close()
         print("Done")
     except Exception:
         traceback.print_exc()
-    
+        sys.exit(1)
+    finally:
+        if core is not None:
+            core.close()
 
 
 if __name__ == "__main__":

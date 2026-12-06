@@ -67,6 +67,8 @@ Development Reference:
 
 The `pyri-core` package contained in this repository contains the `pyri-core` service. This service is used to launch the other microservices that make up the teach pendant runtime. See [pyri_software_architecture.md](doc/pyri_software_architecture.md) for more information on how this works.
 
+`pyri-core` runs the services with [drekar-launch](https://github.com/johnwason/drekar-launch), and the services wait for the shutdown request with [drekar-launch-process](https://github.com/johnwason/drekar-launch-process). Each service's output is echoed to the terminal (unless `--quiet` is given) and saved in a log directory, which `pyri-core` prints when it starts.
+
 Command line example:
 
     pyri-core --db-file=my_project.db
@@ -78,6 +80,8 @@ Command line arguments:
 | `--db-file=` | File | Either `--db-file` or `--db-url` | The file to store the user database in using SQLite format |
 | `--db-url=`  | SQLAlchemy URL | Either `--db-file` or `--db-url` | The SQLAlchemy URL of the database to use |
 | `--no-add-default-devices` | Flag | No | Disable adding default devices to a new project database |
+| `--quiet` | Flag | No | Do not echo the services' output to the terminal |
+| `--gui` | Flag | No | Show a small window with a button to stop PyRI |
 
 The database file to store the user program must be specified as `--db-file` or `--db-url`. The `--db-url` option can use an arbitrary database supported by SQLAlchemy. Other extension packages may add additional command line options to `pyri-core`. Check the documentation for each package for more information.
 

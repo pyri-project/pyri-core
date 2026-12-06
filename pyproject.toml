@@ -21,7 +21,9 @@ dependencies = [
     'RobotRaconteur',
     'numpy',
     'PyYAML',
-    'platformdirs'    
+    'platformdirs',
+    'drekar-launch>=0.1.4',
+    'drekar-launch-process>=0.1.3',
 ]
 
 [project.optional-dependencies]
