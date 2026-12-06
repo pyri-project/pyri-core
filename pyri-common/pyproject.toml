@@ -22,7 +22,6 @@ dependencies = [
     'numpy',
     'PyYAML',
     'yamale',
-    'appdirs',
     'ifaddr; sys_platform != "emscripten"',
     'typedload',
 ]
