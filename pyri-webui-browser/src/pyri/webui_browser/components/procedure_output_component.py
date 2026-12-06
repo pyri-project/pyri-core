@@ -1,5 +1,5 @@
 from typing import List, Dict, Callable, Any, Union, Tuple
-import importlib_resources
+import importlib.resources
 import js
 import traceback
 import asyncio

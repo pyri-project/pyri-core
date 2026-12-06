@@ -1,5 +1,5 @@
 from typing import List, Dict, Callable, Any, Union, Tuple
-import importlib_resources
+import importlib.resources
 import js
 import traceback
 import asyncio
@@ -16,7 +16,7 @@ import json
 @VueComponent
 class PyriBlocklyEditorComponent(PyriVue):
 
-    vue_template = importlib_resources.read_text(__package__,"procedure_blockly_component.html")
+    vue_template = importlib.resources.files(__package__).joinpath("procedure_blockly_component.html").read_text(encoding="utf-8")
 
     procedure_name = vue_prop()
 

@@ -1,4 +1,4 @@
-import importlib_resources
+import importlib.resources
 from RobotRaconteur.Client import *
 from .. import util
 from ..util import to_js2
@@ -12,7 +12,7 @@ import json
 @VueComponent
 class PyriProcedureListComponent(PyriVue):
 
-    vue_template = importlib_resources.read_text(__package__,"procedure_list_component.html")
+    vue_template = importlib.resources.files(__package__).joinpath("procedure_list_component.html").read_text(encoding="utf-8")
 
     vue_components = {
         "BootstrapTable": js.window.BootstrapTable

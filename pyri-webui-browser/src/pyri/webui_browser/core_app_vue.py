@@ -1,6 +1,6 @@
 from .pyri_vue import PyriVue, vue_data, vue_method
 import time
-import importlib_resources
+import importlib.resources
 from .util import to_js2
 import js
 import traceback
@@ -9,7 +9,7 @@ class PyriWebUICoreAppVue(PyriVue):
     def __init__(self, core ,el, *args, **kwargs):
         super().__init__(core, el, *args, **kwargs)
 
-    vue_template = importlib_resources.read_text(__package__,"pyri_core_app.html")
+    vue_template = importlib.resources.files(__package__).joinpath("pyri_core_app.html").read_text(encoding="utf-8")
 
     core_components = vue_data([])
 

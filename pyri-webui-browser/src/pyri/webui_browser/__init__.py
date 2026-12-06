@@ -9,7 +9,7 @@ import traceback
 from pyri.util.robotraconteur import robotraconteur_data_to_plain
 import jinja2
 from.js_loader import JsLoader
-import importlib_resources
+import importlib.resources
 from .util import to_js2
 import time
 import asyncio

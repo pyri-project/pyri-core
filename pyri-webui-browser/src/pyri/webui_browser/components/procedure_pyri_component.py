@@ -1,5 +1,5 @@
 from typing import List, Dict, Callable, Any, Union, Tuple
-import importlib_resources
+import importlib.resources
 import js
 import traceback
 
@@ -16,7 +16,7 @@ import asyncio
 @VueComponent
 class PyriEditorComponent(PyriVue):
 
-    vue_template = importlib_resources.read_text(__package__,"procedure_pyri_component.html")
+    vue_template = importlib.resources.files(__package__).joinpath("procedure_pyri_component.html").read_text(encoding="utf-8")
 
     procedure_name = vue_prop()
 

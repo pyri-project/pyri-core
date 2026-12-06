@@ -1,5 +1,5 @@
 from typing import List, Dict, Callable, Any, Union, Tuple
-import importlib_resources
+import importlib.resources
 import js
 import traceback
 
@@ -16,7 +16,7 @@ import asyncio
 @VueComponent
 class PyriProgramMainComponent(PyriVue):
 
-    vue_template = importlib_resources.read_text(__package__, "program_main_component.html")
+    vue_template = importlib.resources.files(__package__).joinpath("program_main_component.html").read_text(encoding="utf-8")
 
     program_name = vue_data("main")
     current_program = vue_data(None)

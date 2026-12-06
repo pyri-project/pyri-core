@@ -1,5 +1,5 @@
 from typing import List, Dict, Callable, Any
-import importlib_resources
+import importlib.resources
 import js
 import traceback
 from RobotRaconteurCompanion.Util.IdentifierUtil import IdentifierUtil
@@ -16,7 +16,7 @@ import asyncio
 @VueComponent
 class PyriDevicesComponent(PyriVue):
 
-    vue_template = importlib_resources.read_text(__package__,"devices_component.html")
+    vue_template = importlib.resources.files(__package__).joinpath("devices_component.html").read_text(encoding="utf-8")
 
     vue_components = {
         "BootstrapTable": js.window.BootstrapTable
