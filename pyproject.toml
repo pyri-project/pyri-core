@@ -22,7 +22,7 @@ dependencies = [
     'numpy',
     'PyYAML',
     'platformdirs',
-    'drekar-launch>=0.1.4',
+    'drekar-launch>=0.1.5',
     'drekar-launch-process>=0.1.3',
 ]
 
