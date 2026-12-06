@@ -1,0 +1,112 @@
+{
+  "pyodide": {
+    "name": "pyodide",
+    "version": "314.0.8",
+    "files": [
+      "*"
+    ],
+    "exclude": [
+      "*.d.ts",
+      "*.map",
+      "console*.html",
+      "README.md"
+    ],
+    "tarball": "https://registry.npmjs.org/pyodide/-/pyodide-314.0.8.tgz",
+    "integrity": "sha512-74Wq1kXOC+CCEzAfxuRAO701nAcCMLjf8NrwvWpu8S41dVMXwXmLQ05dYB+F4e46AdnGo0oq7YHSVUpHsoarLQ=="
+  },
+  "npm": [
+    {
+      "name": "@fortawesome/fontawesome-free",
+      "version": "5.15.3",
+      "files": [
+        "css/**/*",
+        "webfonts/**/*"
+      ],
+      "tarball": "https://registry.npmjs.org/@fortawesome/fontawesome-free/-/fontawesome-free-5.15.3.tgz",
+      "integrity": "sha512-rFnSUN/QOtnOAgqFRooTA3H57JLDm0QEG/jPdk+tLQNL/eWd+Aok8g3qCI+Q1xuDPWpGW/i9JySpJVsq8Q0s9w=="
+    },
+    {
+      "name": "blockly",
+      "version": "13.5.0",
+      "files": [
+        "blockly.min.js",
+        "media/**/*"
+      ],
+      "tarball": "https://registry.npmjs.org/blockly/-/blockly-13.5.0.tgz",
+      "integrity": "sha512-naWZHTzwnFHI8XZBLRGwTHODb71KDH+U79dCPaohKsEYnWUgFL3Cq6AaZzDAMHtAj5NdtTuUnKJ982saalVfhQ=="
+    },
+    {
+      "name": "bootstrap",
+      "version": "4.6.2",
+      "files": [
+        "dist/**/*"
+      ],
+      "tarball": "https://registry.npmjs.org/bootstrap/-/bootstrap-4.6.2.tgz",
+      "integrity": "sha512-51Bbp/Uxr9aTuy6ca/8FbFloBUJZLHwnhTcnjIeRn2suQWsWzcuJhGjKDB5eppVte/8oCdOL3VuwxvZDUggwGQ=="
+    },
+    {
+      "name": "bootstrap-table",
+      "version": "1.21.2",
+      "files": [
+        "dist/*",
+        "dist/extensions/**/*"
+      ],
+      "tarball": "https://registry.npmjs.org/bootstrap-table/-/bootstrap-table-1.21.2.tgz",
+      "integrity": "sha512-VVXiVI19PwR0Taq0N9jOaNCBnxIKsfnlcdaK8/jJBmK23cqor9NhtqH8MJ/UysSEt1sFv+p8yi1DZWHadtVdoQ=="
+    },
+    {
+      "name": "bootstrap-vue",
+      "version": "2.23.1",
+      "files": [
+        "dist/*"
+      ],
+      "tarball": "https://registry.npmjs.org/bootstrap-vue/-/bootstrap-vue-2.23.1.tgz",
+      "integrity": "sha512-SEWkG4LzmMuWjQdSYmAQk1G/oOKm37dtNfjB5kxq0YafnL2W6qUAmeDTcIZVbPiQd2OQlIkWOMPBRGySk/zGsg=="
+    },
+    {
+      "name": "cropperjs",
+      "version": "1.5.11",
+      "files": [
+        "dist/**/*"
+      ],
+      "tarball": "https://registry.npmjs.org/cropperjs/-/cropperjs-1.5.11.tgz",
+      "integrity": "sha512-SJUeBBhtNBnnn+UrLKluhFRIXLJn7XFPv8QN1j49X5t+BIMwkgvDev541f96bmu8Xe0TgCx3gON22KmY/VddaA=="
+    },
+    {
+      "name": "golden-layout",
+      "version": "2.6.0",
+      "files": [
+        "dist/**/*"
+      ],
+      "tarball": "https://registry.npmjs.org/golden-layout/-/golden-layout-2.6.0.tgz",
+      "integrity": "sha512-sIVQCiRWOymHbVD1Aw/T9/ijbPYAVGBlgGYd1N9MRKfcyBNSpjr87Vg9nSHm+RCT8ELrvK8IJYJV0QRJuVUkCQ=="
+    },
+    {
+      "name": "jquery",
+      "version": "3.7.1",
+      "files": [
+        "dist/*"
+      ],
+      "tarball": "https://registry.npmjs.org/jquery/-/jquery-3.7.1.tgz",
+      "integrity": "sha512-m4avr8yL8kmFN8psrbFFFmB/If14iN5o9nw/NgnnM+kybDJpRsAynV2BsfpTYrTRysYUdADVD7CkUUizgkpLfg=="
+    },
+    {
+      "name": "monaco-editor",
+      "version": "0.34.1",
+      "files": [
+        "dev/**/*"
+      ],
+      "tarball": "https://registry.npmjs.org/monaco-editor/-/monaco-editor-0.34.1.tgz",
+      "integrity": "sha512-FKc80TyiMaruhJKKPz5SpJPIjL+dflGvz4CpuThaPMc94AyN7SeC9HQ8hrvaxX7EyHdJcUY5i4D0gNyJj1vSZQ=="
+    },
+    {
+      "name": "vue",
+      "version": "2.6.14",
+      "files": [
+        "dist/*"
+      ],
+      "tarball": "https://registry.npmjs.org/vue/-/vue-2.6.14.tgz",
+      "integrity": "sha512-x2284lgYvjOMj3Za7kqzRcUSxBboHqtgRE2zlos1qWaOye5yUmHn42LB1250NJBLRwEcdrB0JRwyPTEPhfQjiQ=="
+    }
+  ]
+}
