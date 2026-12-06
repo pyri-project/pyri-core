@@ -1,0 +1,43 @@
+[project]
+
+name = "pyri-webui-resources"
+version = "0.4.0"
+description = "PyRI Teach Pendant WebUI Resources: installs the Pyodide runtime, JavaScript packages and browser wheels"
+readme = "README.md"
+requires-python = ">=3.11"
+license = {file = "LICENSE.txt"}
+keywords = ["pyodide", "pyri-project", "pyri-runtime-package", "robotics"]
+authors = [
+    {name = "John Wason", email = "wason@wasontech.com"}
+]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: Apache Software License",
+    "Topic :: Scientific/Engineering"
+]
+
+dependencies = [
+    "platformdirs",
+    "pip>=23.0",
+]
+
+[project.optional-dependencies]
+test = [
+    "pytest"
+]
+
+[project.urls]
+homepage="http://pyri.tech"
+repository="https://github.com/pyri-project/pyri-webui-resources"
+
+[project.scripts]
+pyri-webui-install = "pyri.webui_resources.install:main"
+
+[tool.setuptools.package-data]
+'pyri.webui_resources' = ['files/*']
+
+[build-system]
+build-backend = 'setuptools.build_meta'
+requires = [
+    'setuptools',
+]
