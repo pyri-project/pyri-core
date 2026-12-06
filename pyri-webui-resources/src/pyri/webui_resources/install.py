@@ -248,9 +248,11 @@ def resolve_wheels(packages, info, pip_args, work_dir: Path, index_url=None, ext
     sdist_dir.mkdir(parents=True, exist_ok=True)
     built = set()
     report = work_dir / "report.json"
+    # The packages pip cannot find are read from its output, so it must not be quiet
+    resolve_args = [a for a in pip_args if a not in ("-q", "--quiet", "-qq", "-qqq")]
     while True:
         cmd = _pip_cmd(["install", "--dry-run", "--ignore-installed", "--report", str(report)]
-                       + target_args + index_args + ["--find-links", str(sdist_dir)] + pip_args + reqs, markers)
+                       + target_args + index_args + ["--find-links", str(sdist_dir)] + resolve_args + reqs, markers)
         res = subprocess.run(cmd, capture_output=True, text=True)
         if res.returncode == 0:
             return json.loads(report.read_text(encoding="utf-8"))["install"]
