@@ -9,7 +9,7 @@ In most cases, an extension will only need to add "sandbox functions" and corres
 
 All extension packages require a properly formatted `setup.py` file. See https://packaging.python.org/tutorials/packaging-projects/ . The `entry_points` field in the `setup.py` file is used to discover plugins. See https://packaging.python.org/guides/creating-and-discovering-plugins/ . When developing packages, they must be installed for the `entry_points` to work properly. The best method to install packages under development is to use a `pip` "editable" install. See https://brandonrozek.com/blog/pipeditable/ .
 
-It is highly recommended that Conda be used for development. Install `pyri-robotics-superpack` package, and use `pip install -e path/to/my/package` to install a symlink for your package to the conda environment. See https://github.com/pyri-project/pyri-core/blob/master/README.md#conda-install for conda install instructions.
+It is highly recommended that Conda be used for development. Install `pyri-robotics-superpack` package, and use `pip install -e path/to/my/package` to install a symlink for your package to the conda environment. See https://github.com/pyri-project/pyri-core/blob/master/pyri-core/README.md#conda-install for conda install instructions.
 
 ## Example Extension Packages
 
@@ -83,7 +83,7 @@ class PyriDeviceTypeAdapterPluginFactory:
 
 The entry point `pyri.plugins.device_type_adapter` is used for this plugin type.
 
-An example of the device type adapter plugin used by the `pyri-robotics` package is here: https://github.com/pyri-project/pyri-robotics/blob/master/src/pyri/robotics/device_type_adapter.py . The plugin `entry_points` specification can be found here: https://github.com/pyri-project/pyri-robotics/blob/9adbf3f7ba807b827ecab0e78bc6923cfbee6b39/setup.py#L30 .
+An example of the device type adapter plugin used by the `pyri-robotics` package is here: https://github.com/pyri-project/pyri-robotics/blob/master/pyri-robotics/src/pyri/robotics/device_type_adapter.py . The plugin `entry_points` specification can be found here: https://github.com/pyri-project/pyri-robotics/blob/9adbf3f7ba807b827ecab0e78bc6923cfbee6b39/setup.py#L30 .
 
 ### Sandbox Plugins
 
@@ -126,7 +126,7 @@ class PyriSandboxFunctionsPluginFactory:
 
 The entry point `pyri.plugins.sandbox_functions` is used for this plugin type.
 
-See https://github.com/pyri-project/pyri-example-plugin/blob/master/src/pyri_example_plugin/sandbox_functions.py for a simple example of a sandbox function plugin. See https://github.com/pyri-project/pyri-robotics/blob/master/src/pyri/robotics/sandbox_functions.py for a more complicated example of sandbox functions, used for robotics. See https://github.com/pyri-project/pyri-example-plugin/blob/master/setup.py#L22 for an example of the `entry_points` specification in `setup.py`.
+See https://github.com/pyri-project/pyri-example-plugin/blob/master/src/pyri_example_plugin/sandbox_functions.py for a simple example of a sandbox function plugin. See https://github.com/pyri-project/pyri-robotics/blob/master/pyri-robotics/src/pyri/robotics/sandbox_functions.py for a more complicated example of sandbox functions, used for robotics. See https://github.com/pyri-project/pyri-example-plugin/blob/master/setup.py#L22 for an example of the `entry_points` specification in `setup.py`.
 
 #### Blockly Plugins
 
@@ -181,7 +181,7 @@ class PyriBlocklyPluginFactory:
 
 The entry point `pyri.plugins.blockly` is used for this plugin type.
 
-See https://github.com/pyri-project/pyri-example-plugin/blob/master/src/pyri_example_plugin/blockly.py for a simple example of a Blockly plugin. See https://github.com/pyri-project/pyri-robotics/blob/master/src/pyri/robotics/blockly.py for a more complicated example of sandbox functions, used for robotics. See https://github.com/pyri-project/pyri-example-plugin/blob/master/setup.py#L23 for an example of the `entry_points` specification in `setup.py`.
+See https://github.com/pyri-project/pyri-example-plugin/blob/master/src/pyri_example_plugin/blockly.py for a simple example of a Blockly plugin. See https://github.com/pyri-project/pyri-robotics/blob/master/pyri-robotics/src/pyri/robotics/blockly.py for a more complicated example of sandbox functions, used for robotics. See https://github.com/pyri-project/pyri-example-plugin/blob/master/setup.py#L23 for an example of the `entry_points` specification in `setup.py`.
 
 ### RobDef Plugins
 
@@ -208,16 +208,16 @@ The function `get_robdefs()` is expected to return a list of strings containing 
 
 The entry point `pyri.plugins.blockly` is used for this plugin type.
 
-See https://github.com/pyri-project/pyri-program-master/blob/master/src/pyri/program_master/robdef.py for an example of a robdef plugin. See https://github.com/pyri-project/pyri-program-master/blob/0c9be2eb9804bd9a572428cbe1e10feb0502ba98/setup.py#L28 for an example of the `entry_points` specification in `setup.py`.
+See https://github.com/pyri-project/pyri-core/blob/master/pyri-program-master/src/pyri/program_master/robdef.py for an example of a robdef plugin. See https://github.com/pyri-project/pyri-program-master/blob/0c9be2eb9804bd9a572428cbe1e10feb0502ba98/setup.py#L28 for an example of the `entry_points` specification in `setup.py`.
 
 
 ### Devices States Plugins
 
-The devices states service is used to aggregate and distribute state information. Adapter plugins are used to add new state and info types to the service. The `PyriDeviceTypeAdapterPluginFactory` is used for this plugin type. It is expected to instantiate `PyriDeviceTypeAdapter` adapters. See https://github.com/pyri-project/pyri-common/blob/master/src/pyri/plugins/device_type_adapter.py for the definitions of these types.
+The devices states service is used to aggregate and distribute state information. Adapter plugins are used to add new state and info types to the service. The `PyriDeviceTypeAdapterPluginFactory` is used for this plugin type. It is expected to instantiate `PyriDeviceTypeAdapter` adapters. See https://github.com/pyri-project/pyri-core/blob/master/pyri-common/src/pyri/plugins/device_type_adapter.py for the definitions of these types.
 
 The entry point `pyri.plugins.device_type_adapter` is used for this plugin type.
 
-See https://github.com/pyri-project/pyri-robotics/blob/master/src/pyri/robotics/device_type_adapter.py for an example of a devices states plugin. See https://github.com/pyri-project/pyri-robotics/blob/9adbf3f7ba807b827ecab0e78bc6923cfbee6b39/setup.py#L30 for an example of the `entry_points` specification in `setup.py`.
+See https://github.com/pyri-project/pyri-robotics/blob/master/pyri-robotics/src/pyri/robotics/device_type_adapter.py for an example of a devices states plugin. See https://github.com/pyri-project/pyri-robotics/blob/9adbf3f7ba807b827ecab0e78bc6923cfbee6b39/setup.py#L30 for an example of the `entry_points` specification in `setup.py`.
 
 Developing devices states adapters is a rarely required and potentially challenging task. Please request assistance at https://github.com/pyri-project/pyri-core/discussions if necessary.
 
@@ -249,7 +249,7 @@ See https://github.com/pyri-project/pyri-example-plugin/blob/master/src/pyri_exa
 
 ### Service Launch Plugins
 
-Extension packages can contain services that need to be launched when the teach pendant software is started. `pyri-core` starts services, and manages their lifecycle. Services should use the `PyriServiceNodeSetup` class to start and configure the service for use by the teach pendant system. It has a `wait_exit()` function, that listens for the shutdown signal from `pyri-core` so the service is stopped appropriately. See https://github.com/pyri-project/pyri-robotics/blob/master/src/pyri/robotics/robotics_motion_service/__main__.py for an example of a service designed to be executed by `pyri-core`. Note that the service definition is stored in the package as a resource file, and loaded by the node setup class.
+Extension packages can contain services that need to be launched when the teach pendant software is started. `pyri-core` starts services, and manages their lifecycle. Services should use the `PyriServiceNodeSetup` class to start and configure the service for use by the teach pendant system. It has a `wait_exit()` function, that listens for the shutdown signal from `pyri-core` so the service is stopped appropriately. See https://github.com/pyri-project/pyri-robotics/blob/master/pyri-robotics/src/pyri/robotics/robotics_motion_service/__main__.py for an example of a service designed to be executed by `pyri-core`. Note that the service definition is stored in the package as a resource file, and loaded by the node setup class.
 
 `pyri-core` uses the `PyriServiceNodeLaunchFactory` plugin factory type to understand which services to launch. This plugin type returns `ServiceNodeLaunch` named tuples which contain instructions to launch the service. `ServiceNodeLaunch` has the following definition:
 
@@ -298,7 +298,7 @@ class PyriServiceNodeLaunchFactory:
 
 The entry point `pyri.plugins.service_node_launch` is used for this plugin type.
 
-See https://github.com/pyri-project/pyri-robotics/blob/master/src/pyri/robotics/service_node_launch.py for an example of a server plugin. https://github.com/pyri-project/pyri-robotics/blob/9adbf3f7ba807b827ecab0e78bc6923cfbee6b39/setup.py#L34 for an example of the `entry_points` specification in `setup.py`.
+See https://github.com/pyri-project/pyri-robotics/blob/master/pyri-robotics/src/pyri/robotics/service_node_launch.py for an example of a server plugin. https://github.com/pyri-project/pyri-robotics/blob/9adbf3f7ba807b827ecab0e78bc6923cfbee6b39/setup.py#L34 for an example of the `entry_points` specification in `setup.py`.
 
 ## WebUI Plugins
 
@@ -341,7 +341,7 @@ Vue.js, Bootstrap, and BootstrapVue are commonly used for panels. See the exampl
 
 The entry point `pyri.plugins.webui_browser_panel` is used for this plugin type.
 
-See https://github.com/pyri-project/pyri-webui-browser/blob/master/src/pyri/webui_browser/panels/jog_panel.py, https://github.com/pyri-project/pyri-webui-browser/blob/master/src/pyri/webui_browser/panels/jog_panel.html, and https://github.com/pyri-project/pyri-robotics-browser/blob/master/src/pyri/robotics_browser/panels/robotics_panels.py for an example of adding panels to the WebUI.
+See https://github.com/pyri-project/pyri-core/blob/master/pyri-webui-browser/src/pyri/webui_browser/panels/jog_panel.py, https://github.com/pyri-project/pyri-core/blob/master/pyri-webui-browser/src/pyri/webui_browser/panels/jog_panel.html, and https://github.com/pyri-project/pyri-robotics/blob/master/pyri-robotics-browser/src/pyri/robotics_browser/panels/robotics_panels.py for an example of adding panels to the WebUI.
 
 ### WebUI Variable Editors
 
@@ -349,7 +349,7 @@ Variable editors are used to create and edit new data types. These are accessed 
 
 The entry point `pyri.plugins.webui_browser_variable_dialog` is used for this plugin type.
 
-See https://github.com/pyri-project/pyri-vision-browser/blob/master/src/pyri/vision_browser/dialogs/new_image_template_dialog.py, https://github.com/pyri-project/pyri-vision-browser/blob/master/src/pyri/vision_browser/dialogs/new_image_template_dialog.html, and https://github.com/pyri-project/pyri-vision-browser/blob/master/src/pyri/vision_browser/dialogs/vision_variable_dialogs.py for an example of a server plugin. See https://github.com/pyri-project/pyri-vision-browser/blob/af23af3b2dc0e2868d985c506646fcfbcaaa7082/setup.py#L24 for an example of the `entry_points` specification in `setup.py`.
+See https://github.com/pyri-project/pyri-vision/blob/master/pyri-vision-browser/src/pyri/vision_browser/dialogs/new_image_template_dialog.py, https://github.com/pyri-project/pyri-vision/blob/master/pyri-vision-browser/src/pyri/vision_browser/dialogs/new_image_template_dialog.html, and https://github.com/pyri-project/pyri-vision/blob/master/pyri-vision-browser/src/pyri/vision_browser/dialogs/vision_variable_dialogs.py for an example of a server plugin. See https://github.com/pyri-project/pyri-vision-browser/blob/af23af3b2dc0e2868d985c506646fcfbcaaa7082/setup.py#L24 for an example of the `entry_points` specification in `setup.py`.
 
 ## Conda Package Distribution
 

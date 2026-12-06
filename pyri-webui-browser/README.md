@@ -8,7 +8,7 @@ This package is part of the PyRI project. See https://github.com/pyri-project/py
 
 The `pyri-webui-browser` package contains the core WebUI Pyodide software, and the core WebUI panels. 
 
-**This package is not installed using `pip` or used on the host machine**. It must be installed into the WebUI server `wheels` directory. See https://github.com/pyri-project/pyri-webui-server#static-data-directory
+**This package is not installed using `pip` or used on the host machine**. It must be installed into the WebUI server `wheels` directory. See https://github.com/pyri-project/pyri-core/tree/master/pyri-webui-server#static-data-directory
 
 ## WebUI Panels
 

@@ -8,7 +8,7 @@ This package is part of the PyRI project. See https://github.com/pyri-project/py
 
 The `pyri-webui-server` package contains code that is shared by all services and the WebUI browser.
 
-**This package is installed both using `pip` and installed into the WebUI server `wheels` directory**. See https://github.com/pyri-project/pyri-webui-server#static-data-directory
+**This package is installed both using `pip` and installed into the WebUI server `wheels` directory**. See https://github.com/pyri-project/pyri-core/tree/master/pyri-webui-server#static-data-directory
 
 ## Package Contents
 

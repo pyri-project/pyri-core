@@ -18,7 +18,7 @@ Standalone service command line example:
 pyri-device-manager-service
 ```
 
-The `pyri-variable-storage` service must be running before use. See https://github.com/pyri-project/pyri-variable-storage
+The `pyri-variable-storage` service must be running before use. See https://github.com/pyri-project/pyri-core/tree/master/pyri-variable-storage
 
 Command line options:
 

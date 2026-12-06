@@ -66,7 +66,7 @@ The static data directory has three subdirectories:
 | deps | JavaScript dependencies, contained in a `node_modules` NPM directory format |
 | wheels | WebUI Python Wheels installed into the WebUI Pyodide environment during startup |
 
-Configuring the static data is done automatically by the `init_workspace_packages` script in the developers script repo. See https://github.com/pyri-project/pyri-core/blob/master/doc/development_env_setup.md#clone-and-initialize . Wheels can be installed using the `install_webui_browser_wheels.py` script.
+Configuring the static data is done automatically by the `init_workspace_packages` script in the developers script repo. See https://github.com/pyri-project/pyri-core/blob/master/pyri-core/doc/development_env_setup.md#clone-and-initialize . Wheels can be installed using the `install_webui_browser_wheels.py` script.
 
 ## Acknowledgment
 

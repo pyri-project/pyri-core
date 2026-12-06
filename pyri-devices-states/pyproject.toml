@@ -30,7 +30,7 @@ test = [
 
 [project.urls]
 homepage="http://pyri.tech"
-repository="https://github.com/pyri-project/pyri-devices-states"
+repository="https://github.com/pyri-project/pyri-core/tree/master/pyri-devices-states"
 
 [project.scripts]
 pyri-devices-states-service = "pyri.devices_states.__main__:main"

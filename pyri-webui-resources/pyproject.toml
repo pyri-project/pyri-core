@@ -28,7 +28,7 @@ test = [
 
 [project.urls]
 homepage="http://pyri.tech"
-repository="https://github.com/pyri-project/pyri-webui-resources"
+repository="https://github.com/pyri-project/pyri-core/tree/master/pyri-webui-resources"
 
 [project.scripts]
 pyri-webui-install = "pyri.webui_resources.install:main"

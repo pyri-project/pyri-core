@@ -23,7 +23,7 @@ dependencies = [
 
 [project.urls]
 homepage="http://pyri.tech"
-repository="https://github.com/pyri-project/pyri-webui-browser"
+repository="https://github.com/pyri-project/pyri-core/tree/master/pyri-webui-browser"
 
 [project.entry-points."pyri.plugins.webui_browser_panel"]
 pyri-webui-browser = "pyri.webui_browser.panels.standard_panels:get_webui_browser_panel_factory"

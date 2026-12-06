@@ -419,7 +419,7 @@ of the relevant microservices. This is implemented using the
 * Conda package: `pyri-robotics-superpack`
 * Service: `pyri-variable-storage-service`
 * robdef: `tech.pyri.variable_storage`
-* Repo: https://github.com/pyri-project/pyri-variable-storage
+* Repo: https://github.com/pyri-project/pyri-core/tree/master/pyri-variable-storage
 
 All data for the active program including, but not limited to,
 added devices, procedures, global variables, state machines,
@@ -512,7 +512,7 @@ these relationships.
 * Conda package: `pyri-robotics-superpack`
 * Service: `pyri-device-manager-service`
 * robdef: `tech.pyri.device_manager`
-* Repo: https://github.com/pyri-project/pyri-device-manager
+* Repo: https://github.com/pyri-project/pyri-core/tree/master/pyri-device-manager
 
 The teach pendant software is organized around the concept of
 "devices". This concept is based on the [Robot Raconteur standard
@@ -687,7 +687,7 @@ plugin type. The command name is `pyri-device-manager-service`
 * Conda package: `pyri-robotics-superpack`
 * Service: `pyri-devices-states-service`
 * robdef: `tech.pyri.devices_states`
-* Repo: https://github.com/pyri-project/pyri-devices-states
+* Repo: https://github.com/pyri-project/pyri-core/tree/master/pyri-devices-states
 
 The teach pendant software needs to track and display the status
 and state of the devices in the system. The `devices_states`
@@ -783,7 +783,7 @@ plugin type. The command name is `pyri-devices-states-service`.
 * Conda package: `pyri-robotics-superpack`
 * Service: `pyri-sandbox-service`
 * robdef: `tech.pyri.sandbox`
-* Repo: https://github.com/pyri-project/pyri-sandbox
+* Repo: https://github.com/pyri-project/pyri-core/tree/master/pyri-sandbox
 
 The sandbox is responsible for executing user developed
 procedures in the Python Restricted Industrial (PyRI)
@@ -1038,7 +1038,7 @@ plugin type. The command name is `pyri-sandbox-service`
 * Conda package: `pyri-robotics-superpack`
 * Service: `pyri-program-master-service`
 * robdef: `tech.pyri.program_master`
-* Repo: https://github.com/pyri-project/pyri-program-master
+* Repo: https://github.com/pyri-project/pyri-core/tree/master/pyri-program-master
 
 The program master is a simple state machine that executes
 procedures, selecting the next procedure to run based
@@ -1146,7 +1146,7 @@ plugin type. The command name is `pyri-program-master-service`
 * Python Package: `pyri-webui-server`
 * Conda Package: `pyri-robotics-superpack`
 * Service: `pyri-webui-server`
-* Repo: https://github.com/pyri-project/pyri-webui-server
+* Repo: https://github.com/pyri-project/pyri-core/tree/master/pyri-webui-server
 
 The WebUI server is an HTTP server that the browser
 connects to run the WebUI interface. The server
@@ -1231,7 +1231,7 @@ The following runtime plugin types are available:
 
 * Python Package: `pyri-webui-browser`
 * Conda Package: `pyri-robotics-superpack` WebUI Wheel
-* Repo: https://github.com/pyri-project/pyri-webui-browser
+* Repo: https://github.com/pyri-project/pyri-core/tree/master/pyri-webui-browser
 
 The WebUI is a powerful user interface, that runs inside
 a web browser as a normal web application. Only a modern

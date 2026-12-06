@@ -249,5 +249,5 @@ See [Examples](#examples) for examples of Blockly procedures.
 
 The commonly used `pyri-robotics` and `pyri-vision` packages provide the following categories:
 
-* Robotics: [robot_blocks_functions.md](https://github.com/pyri-project/pyri-robotics/blob/master/doc/robot_blocks_functions.md)
-* Vision: [vision_blocks_functions.md](https://github.com/pyri-project/pyri-vision/blob/master/doc/vision_blocks_functions.md)
+* Robotics: [robot_blocks_functions.md](https://github.com/pyri-project/pyri-robotics/blob/master/pyri-robotics/doc/robot_blocks_functions.md)
+* Vision: [vision_blocks_functions.md](https://github.com/pyri-project/pyri-vision/blob/master/pyri-vision/doc/vision_blocks_functions.md)

@@ -35,7 +35,7 @@ test = [
 
 [project.urls]
 homepage="http://pyri.tech"
-repository="https://github.com/pyri-project/pyri-common"
+repository="https://github.com/pyri-project/pyri-core/tree/master/pyri-common"
 
 [project.entry-points."pyri.plugins.sandbox_functions"]
 pyri-common-sandbox-functions = "pyri.sandbox_functions.sandbox_functions:get_sandbox_functions_factory"

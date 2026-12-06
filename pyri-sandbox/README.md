@@ -12,7 +12,7 @@ The `pyri-sandbox` package contains the sandbox service which executes user proc
 
 This service is started automatically by `pyri-core`, and does not normally need to be started manually.
 
-The `pyri-variable-storage` service must be running before use. See https://github.com/pyri-project/pyri-variable-storage
+The `pyri-variable-storage` service must be running before use. See https://github.com/pyri-project/pyri-core/tree/master/pyri-variable-storage
 
 Standalone service command line example:
 

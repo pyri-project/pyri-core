@@ -26,12 +26,23 @@ python -m pip install --upgrade pip
 python -m pip install vcstool
 vcs import --input https://raw.githubusercontent.com/pyri-project/pyri-core/master/pyri.repos
 
-python -m pip install -e pyri-common -e pyri-webui-resources -e pyri-cli
+python -m pip install -e pyri-core/pyri-common -e pyri-core/pyri-webui-resources -e pyri-core/pyri-cli
 
 pyri-cli dev --dev-install-runtime --dev-install-webui
 ```
 
 On Windows, use `py -m venv venv` and `venv\Scripts\activate` instead of the first two commands.
+
+`pyri.repos` lists the PyRI repositories: `pyri-core` (the services, the WebUI and the tools, each package in its own
+folder), `pyri-robotics`, `pyri-vision`, `pyri-example-plugin` and `pyri-integration-tests`.
+
+On Windows, `scripts/setup_pyri_workspace.ps1` of the pyri-core repository does all of this: it clones the
+repositories, creates the venv, and installs the packages. In an empty folder, in PowerShell:
+
+```
+Invoke-WebRequest https://raw.githubusercontent.com/pyri-project/pyri-core/master/scripts/setup_pyri_workspace.ps1 -OutFile setup_pyri_workspace.ps1
+powershell -ExecutionPolicy Bypass -File .\setup_pyri_workspace.ps1
+```
 
 `--dev-install-runtime` installs the runtime packages of the workspace as editable installs. `--dev-install-webui` runs `pyri-webui-install` with the browser packages of the workspace: it downloads the Pyodide runtime and the JavaScript packages the installed packages declare, and builds the browser packages into wheels for the browser.
 
@@ -51,7 +62,7 @@ Each service can be started individually for debugging purposes.
 
 ## Debugging with VS Code
 
-PyRI can be debugged with VS Code. Be sure to select the Python interpreter of the `venv` directory using the `Select Python Interpreter` task https://code.visualstudio.com/docs/python/environments Use the [`launch.json`](https://github.com/johnwason/pyri-scripts/blob/master/launch.json) file from the [pyri-scripts](https://github.com/johnwason/pyri-scripts) repository to configure the launch profiles for the PyRI service nodes: copy it to the `.vscode` directory of the workspace folder.
+PyRI can be debugged with VS Code. Be sure to select the Python interpreter of the `venv` directory using the `Select Python Interpreter` task https://code.visualstudio.com/docs/python/environments Use the [`launch.json`](https://github.com/pyri-project/pyri-core/blob/master/scripts/launch.json) file from the [scripts](https://github.com/pyri-project/pyri-core/tree/master/scripts) folder of pyri-core to configure the launch profiles for the PyRI service nodes: copy it to the `.vscode` directory of the workspace folder.
 
 ## Updating
 

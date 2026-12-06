@@ -29,7 +29,7 @@ test = [
 
 [project.urls]
 homepage="http://pyri.tech"
-repository="https://github.com/pyri-project/pyri-device-manager"
+repository="https://github.com/pyri-project/pyri-core/tree/master/pyri-device-manager"
 
 [project.scripts]
 pyri-device-manager-service = "pyri.device_manager.__main__:main"

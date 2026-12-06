@@ -30,7 +30,7 @@ test = [
 
 [project.urls]
 homepage="http://pyri.tech"
-repository="https://github.com/pyri-project/pyri-webui-server"
+repository="https://github.com/pyri-project/pyri-core/tree/master/pyri-webui-server"
 
 [project.scripts]
 pyri-webui-server = "pyri.webui_server.__main__:main"

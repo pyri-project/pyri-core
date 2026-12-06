@@ -30,7 +30,7 @@ test = [
 
 [project.urls]
 homepage="http://pyri.tech"
-repository="https://github.com/pyri-project/pyri-variable-storage"
+repository="https://github.com/pyri-project/pyri-core/tree/master/pyri-variable-storage"
 
 [project.scripts]
 pyri-variable-storage-service = "pyri.variable_storage.__main__:main"

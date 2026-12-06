@@ -31,7 +31,7 @@ test = [
 
 [project.urls]
 homepage="http://pyri.tech"
-repository="https://github.com/pyri-project/pyri-program-master"
+repository="https://github.com/pyri-project/pyri-core/tree/master/pyri-program-master"
 
 [project.scripts]
 pyri-program-master-service = "pyri.program_master.__main__:main"

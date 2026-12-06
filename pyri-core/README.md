@@ -28,7 +28,7 @@ On Windows, use `py -m venv venv` and `venv\Scripts\activate` instead of the fir
 
 `pyri-robotics` and `pyri-vision` are optional: leave out the ones you don't need.
 
-`pyri-webui-install` sets up the files the WebUI loads in the browser: it downloads the Pyodide runtime and the JavaScript packages, and the browser packages (`pyri-webui-browser`, `pyri-robotics-browser`, `pyri-vision-browser`) that match the installed PyRI packages. Run it again after installing, removing or upgrading a PyRI package. It needs internet access; see [pyri-webui-resources](https://github.com/pyri-project/pyri-webui-resources) for installing on a computer without internet access.
+`pyri-webui-install` sets up the files the WebUI loads in the browser: it downloads the Pyodide runtime and the JavaScript packages, and the browser packages (`pyri-webui-browser`, `pyri-robotics-browser`, `pyri-vision-browser`) that match the installed PyRI packages. Run it again after installing, removing or upgrading a PyRI package. It needs internet access; see [pyri-webui-resources](https://github.com/pyri-project/pyri-core/tree/master/pyri-webui-resources) for installing on a computer without internet access.
 
 PyRI is now installed. To run, execute:
 
@@ -65,8 +65,8 @@ Blocks and Functions Reference:
 * Time: [time_blocks_functions.md](doc/time_blocks_functions.md)
 * Linalg: [linalg_blocks_functions.md](doc/linalg_blocks_functions.md)
 * Geometry: [geometry_blocks_functions.md](doc/geometry_blocks_functions.md)
-* Robotics: [robot_blocks_functions.md](https://github.com/pyri-project/pyri-robotics/blob/master/doc/robot_blocks_functions.md)
-* Vision: [vision_blocks_functions.md](https://github.com/pyri-project/pyri-vision/blob/master/doc/vision_blocks_functions.md)
+* Robotics: [robot_blocks_functions.md](https://github.com/pyri-project/pyri-robotics/blob/master/pyri-robotics/doc/robot_blocks_functions.md)
+* Vision: [vision_blocks_functions.md](https://github.com/pyri-project/pyri-vision/blob/master/pyri-vision/doc/vision_blocks_functions.md)
 * Tesseract: [tesseract_blocks_functions.md](https://github.com/pyri-project/pyri-tesseract-planning/blob/master/doc/tesseract_blocks_functions.md)
 
 Development Reference:
@@ -100,33 +100,42 @@ The database file to store the user program must be specified as `--db-file` or 
 
 ## PyRI Packages
 
-PyRI currently consists of the following packages:
+PyRI's packages are in three repositories. Each package is in its own folder, and is released on PyPI on its own.
 
-* `pyri-common`: https://github.com/pyri-project/pyri-common
-* `pyri-variable-storage`: https://github.com/pyri-project/pyri-variable-storage
-* `pyri-device-manager`: https://github.com/pyri-project/pyri-device-manager
-* `pyri-devices-states`: https://github.com/pyri-project/pyri-devices-states
-* `pyri-sandbox`: https://github.com/pyri-project/pyri-sandbox
-* `pyri-webui-server`: https://github.com/pyri-project/pyri-webui-server
-* `pyri-webui-browser`: https://github.com/pyri-project/pyri-webui-browser
-* `pyri-webui-resources`: https://github.com/pyri-project/pyri-webui-resources
-* `pyri-core`: https://github.com/pyri-project/pyri-core
-* `pyri-program-master`: https://github.com/pyri-project/pyri-program-master
+[pyri-core](https://github.com/pyri-project/pyri-core): the services, the WebUI, and the tools
 
-Optional packages
+* `pyri-common`: [pyri-common](https://github.com/pyri-project/pyri-core/tree/master/pyri-common)
+* `pyri-variable-storage`: [pyri-variable-storage](https://github.com/pyri-project/pyri-core/tree/master/pyri-variable-storage)
+* `pyri-device-manager`: [pyri-device-manager](https://github.com/pyri-project/pyri-core/tree/master/pyri-device-manager)
+* `pyri-devices-states`: [pyri-devices-states](https://github.com/pyri-project/pyri-core/tree/master/pyri-devices-states)
+* `pyri-sandbox`: [pyri-sandbox](https://github.com/pyri-project/pyri-core/tree/master/pyri-sandbox)
+* `pyri-program-master`: [pyri-program-master](https://github.com/pyri-project/pyri-core/tree/master/pyri-program-master)
+* `pyri-webui-server`: [pyri-webui-server](https://github.com/pyri-project/pyri-core/tree/master/pyri-webui-server)
+* `pyri-webui-browser`: [pyri-webui-browser](https://github.com/pyri-project/pyri-core/tree/master/pyri-webui-browser)
+* `pyri-webui-resources`: [pyri-webui-resources](https://github.com/pyri-project/pyri-core/tree/master/pyri-webui-resources)
+* `pyri-core`: [pyri-core](https://github.com/pyri-project/pyri-core/tree/master/pyri-core)
+* `pyri-cli`: [pyri-cli](https://github.com/pyri-project/pyri-core/tree/master/pyri-cli) (command line tool, including the development workspace commands)
+* Development scripts and examples to try out the services: [scripts](https://github.com/pyri-project/pyri-core/tree/master/scripts)
 
-* `pyri-robotics`: https://github.com/pyri-project/pyri-robotics
-* `pyri-robotics-browser`: https://github.com/pyri-project/pyri-robotics-browser
-* `pyri-vision`: https://github.com/pyri-project/pyri-vision
-* `pyri-vision-browser`: https://github.com/pyri-project/pyri-vision-browser
+[pyri-robotics](https://github.com/pyri-project/pyri-robotics) (optional): robots and tools
+
+* `pyri-robotics`: [pyri-robotics](https://github.com/pyri-project/pyri-robotics/tree/master/pyri-robotics)
+* `pyri-robotics-browser`: [pyri-robotics-browser](https://github.com/pyri-project/pyri-robotics/tree/master/pyri-robotics-browser)
+
+[pyri-vision](https://github.com/pyri-project/pyri-vision) (optional): cameras and computer vision
+
+* `pyri-vision`: [pyri-vision](https://github.com/pyri-project/pyri-vision/tree/master/pyri-vision)
+* `pyri-vision-browser`: [pyri-vision-browser](https://github.com/pyri-project/pyri-vision/tree/master/pyri-vision-browser)
+
+Other optional packages, not yet updated for PyRI 0.4:
+
 * `pyri-tesseract-planning`: https://github.com/pyri-project/pyri-tesseract-planning
 * `pyri-tesseract-planning-browser`: https://github.com/pyri-project/pyri-tesseract-planning-browser
 
-Additional developer tools:
+Development:
 
-* `pyri-cli`: https://github.com/pyri-project/pyri-cli (command line tool, including the development workspace commands)
 * `pyri-example-plugin`: https://github.com/pyri-project/pyri-example-plugin
-* `pyri-scripts`: https://github.com/johnwason/pyri-scripts (development scripts and examples to trial components)
+* Integration and browser tests: https://github.com/pyri-project/pyri-integration-tests
 
 Teach Pendant Device:
 
