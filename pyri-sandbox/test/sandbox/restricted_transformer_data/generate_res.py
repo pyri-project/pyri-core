@@ -2,7 +2,6 @@ from pyri.sandbox.restricting_transformer import PyriRestrictingNodeTransformer
 import os
 import ast
 import sys
-import astor
 import pathlib
 
 fname = sys.argv[1]
@@ -23,5 +22,5 @@ if (len(collected_errors) > 0):
     raise Exception("Got errors")
 
 with open(fname + ".res","w") as f:
-    f.write(astor.to_source(c_ast))
+    f.write(ast.unparse(c_ast) + "\n")
 

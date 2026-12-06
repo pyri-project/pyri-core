@@ -7,8 +7,6 @@ import importlib.resources as resources
 
 import restricted_transformer_data
 import ast
-from astdiff import astdiff
-import astor
 
 # Check that the node transformer policy is working as expected
 # Assume that the transformer provided by RestrictedPython is working properly
@@ -23,8 +21,9 @@ def make_function(py_src):
     return f + '\n'.join(["    " + x for x in py_src.split("\n")])
 
 def check_transformer_output(src_fname):
-    src = resources.read_text(restricted_transformer_data, src_fname)
-    expected_src = resources.read_text(restricted_transformer_data, src_fname + ".res")
+    data = resources.files(restricted_transformer_data)
+    src = data.joinpath(src_fname).read_text(encoding="utf-8")
+    expected_src = data.joinpath(src_fname + ".res").read_text(encoding="utf-8")
 
     c_ast = ast.parse(src, "<file>", "exec")
 
@@ -43,9 +42,9 @@ def check_transformer_output(src_fname):
     expected_c_ast = ast.parse(expected_src, "<file>", "exec")
 
     # Run c_ast through the decompiler to have matching formats
-    c_ast2 = ast.parse(astor.to_source(c_ast),"<file 2>", "exec")
-    
-    astdiff.compare_ast(c_ast2,expected_c_ast)
+    c_ast2 = ast.parse(ast.unparse(c_ast),"<file 2>", "exec")
+
+    assert ast.dump(c_ast2) == ast.dump(expected_c_ast)
     
 def test_Name():
     src1 = ("def myfunc():\n"

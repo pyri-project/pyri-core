@@ -1,0 +1,89 @@
+"""Tests of the QuickJS Blockly compiler that the expected-output tests in test_blockly_compiler.py do not cover"""
+
+import json
+import threading
+
+import pytest
+
+from pyri.plugins.blockly import add_blockly_block, get_all_blockly_blocks
+from pyri.sandbox.blockly_compiler import BlocklyCompiler
+
+
+def _procedure(statement_block):
+    return json.dumps({
+        "blocks": {
+            "languageVersion": 0,
+            "blocks": [{
+                "type": "procedures_defnoreturn",
+                "id": "proc",
+                "fields": {"NAME": "my_procedure"},
+                "inputs": {"STACK": {"block": statement_block}},
+            }]
+        }
+    })
+
+
+def _print_procedure(text):
+    return _procedure({
+        "type": "text_print", "id": "print",
+        "inputs": {"TEXT": {"shadow": {"type": "text", "id": "text", "fields": {"TEXT": text}}}},
+    })
+
+
+def test_python_generator_blockly8_style():
+    """A block whose generator is JavaScript written for Blockly 8 (Blockly.Python[...], ORDER_* constants)"""
+    blocks = dict(get_all_blockly_blocks())
+    add_blockly_block(blocks, category="Test", blockly_json={
+        "type": "test_legacy_beep",
+        "message0": "beep %1",
+        "args0": [{"type": "input_value", "name": "TIMES"}],
+        "previousStatement": None,
+        "nextStatement": None,
+    }, python_generator="""(function(block) {
+        var times = Blockly.Python.valueToCode(block, 'TIMES', Blockly.Python.ORDER_ATOMIC) || '1';
+        return 'beep(' + times + ')\\n';
+    })""")
+
+    src = _procedure({
+        "type": "test_legacy_beep", "id": "beep",
+        "inputs": {"TIMES": {"block": {"type": "math_number", "id": "n", "fields": {"NUM": 3}}}},
+    })
+    compiler = BlocklyCompiler()
+    try:
+        assert compiler.compile("my_procedure", src, blocks) == "def my_procedure():\n  beep(3)\n"
+    finally:
+        compiler.close()
+
+
+def test_compile_error_names_procedure():
+    compiler = BlocklyCompiler()
+    try:
+        with pytest.raises(Exception, match="my_procedure"):
+            compiler.compile("my_procedure", _procedure({"type": "no_such_block", "id": "x"}))
+    finally:
+        compiler.close()
+
+
+def test_compiler_reused_and_thread_safe():
+    """One compiler, many compiles from several threads: each result must match its own procedure"""
+    compiler = BlocklyCompiler()
+    errors = []
+
+    def work(i):
+        try:
+            for j in range(5):
+                text = f"thread {i} compile {j}"
+                assert compiler.compile("my_procedure", _print_procedure(text)) == \
+                    f"def my_procedure():\n  print('{text}')\n"
+        except Exception as e:
+            errors.append(e)
+
+    try:
+        threads = [threading.Thread(target=work, args=(i,)) for i in range(4)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+    finally:
+        compiler.close()
+    assert not errors, errors

@@ -14,7 +14,7 @@ import os
 def main():
 
     parser = argparse.ArgumentParser(description="PyRI Procedure Sandbox Service Node")    
-    parser.add_argument("--blockly-compiler-dir",type=str,default=None,help="Directory containing blockly compiler NodeJS files")
+    parser.add_argument("--blockly-compiler-dir",type=str,default=None,help="Directory with the Blockly compiler JavaScript files to use instead of the installed ones (development)")
     
     with PyriServiceNodeSetup("tech.pyri.sandbox",59903,argv=sys.argv, \
         default_info = (__package__,"pyri_sandbox_default_info.yml"), \
