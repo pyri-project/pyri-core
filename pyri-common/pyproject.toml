@@ -28,8 +28,7 @@ dependencies = [
 
 [project.optional-dependencies]
 test = [
-    "pytest",
-    "pytest-asyncio"
+    "pytest"
 ]
 
 [project.urls]
