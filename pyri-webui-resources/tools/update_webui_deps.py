@@ -29,6 +29,7 @@ NPM_PACKAGES = [
     {"name": "cropperjs", "version": "1.5.11", "files": ["dist/**/*"]},
     {"name": "golden-layout", "version": "2.6.0", "files": ["dist/**/*"]},
     {"name": "jquery", "version": "3.8.0", "files": ["dist/*"]},
+    {"name": "pixi.js", "version": "8.23.0", "files": ["dist/pixi.min.js"]},
     {"name": "monaco-editor", "version": "0.34.1", "files": ["dev/**/*"]},
     {"name": "vue", "version": "2.7.16", "files": ["dist/*"]},
 ]
