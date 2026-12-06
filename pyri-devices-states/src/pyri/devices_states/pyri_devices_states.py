@@ -31,6 +31,8 @@ class PyriDevicesStatesService:
 
         self._devices = dict()
         self._seqno = 0
+        # The rate devices_states is sent at, in Hz (isoch_info)
+        self._fps = 10.0
 
         self._date_time_util = DateTimeUtil(self._node)
         self._date_time_utc_type = self._node.GetPodDType('com.robotraconteur.datetime.DateTimeUTC')
@@ -149,7 +151,7 @@ class PyriDevicesStatesService:
             except:
                 traceback.print_exc()
 
-            await asyncio.sleep(0.1)
+            await asyncio.sleep(1.0 / self._fps)
 
             #print(self._seqno)
 
@@ -176,6 +178,7 @@ class PyriDevicesStatesService:
         ret.update_rate = self._fps
         ret.max_downsample = 100
         ret.isoch_epoch = np.zeros((1,),dtype=self._date_time_utc_type)
+        return ret
         
 class PyriDevicesStatesActiveDevice:
     def __init__(self, local_device_name, device_ident, sub, node = None):
