@@ -44,13 +44,13 @@ class VariableStorageDB(object):
     #TODO: Don't read all columns when not needed
     def getf_device_names(self) -> List[str]:
         with self._lock:
-            query = self._session.query(models.Variable.device.distinct().label("device_name"))
+            query = self._session.query(models.Variable.device.label("device_name")).distinct()
             device_names = [row.device_name for row in query.all()]
             return device_names
 
     def getf_variable_names(self, device: str) -> List[str]:
         with self._lock:
-            query = self._session.query(models.Variable.name.distinct().label("variable_name")).filter(models.Variable.device == device)
+            query = self._session.query(models.Variable.name.label("variable_name")).distinct().filter(models.Variable.device == device)
             variable_names = [row.variable_name for row in query.all()]
             return variable_names
 
@@ -239,7 +239,7 @@ class VariableStorageDB(object):
 
     def filter_variables(self, device: str, name_regex: str, tags: List[str]) -> List[str]:
         with self._lock:
-            query : Query = self._session.query(models.Variable.name.distinct().label("name")).outerjoin(models.VariableTag).filter(models.Variable.device == device)
+            query : Query = self._session.query(models.Variable.name.label("name")).distinct().outerjoin(models.VariableTag).filter(models.Variable.device == device)
             assert device is not None and len(device) > 0
 
             if name_regex is not None and len(name_regex) > 0:
@@ -258,7 +258,7 @@ class VariableStorageDB(object):
 
     def getf_variable_tags(self, device: str, name: str):
         with self._lock:
-            query = self._session.query(models.VariableTag.tag.distinct().label("tag")).outerjoin(models.Variable).filter(models.Variable.device == device,models.Variable.name == name)
+            query = self._session.query(models.VariableTag.tag.label("tag")).distinct().outerjoin(models.Variable).filter(models.Variable.device == device,models.Variable.name == name)
             all_tags = query.all()
             res = []
             for tag in all_tags:
@@ -292,7 +292,7 @@ class VariableStorageDB(object):
 
     def list_all_tags(self):
         with self._lock:
-            query = self._session.query(models.VariableTag.tag.distinct().label("tag"))
+            query = self._session.query(models.VariableTag.tag.label("tag")).distinct()
             all_tags = query.all()
             res = []
             for tag in all_tags:
@@ -415,3 +415,7 @@ class VariableStorageDB(object):
         with self._lock:
             if self._session is not None:
                 self._session.close()
+                self._session = None
+            # Close the pooled database connections too, so the database file is not left open (on Windows, an
+            # open file cannot be deleted)
+            self._engine.dispose()
