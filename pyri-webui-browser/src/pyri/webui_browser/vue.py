@@ -12,6 +12,9 @@ import time
 def to_js2(val):
     return to_js(val,dict_converter=js.Object.fromEntries)
 
+# The tasks started by the async Vue methods that have not finished: see _vue_create_task
+_running_tasks = set()
+
 _wrap_js_this = js.Function.new("fn", "return (function (...args) { return fn(this,...args); })")
 
 def vue_method(fn = None, *, vue_method_name = None):
@@ -221,8 +224,12 @@ class Vue:
         return setattr(getattr(self.vue, "$props"),prop_name,value)
 
     def _vue_create_task(self, task):
+        # Keep the task until it finishes: asyncio holds only weak references to tasks
         loop = asyncio.get_event_loop()
-        return loop.create_task(task)
+        t = loop.create_task(task)
+        _running_tasks.add(t)
+        t.add_done_callback(_running_tasks.discard)
+        return t
 
     def _vue_handle_async_exception(self, exp):
         print(f"Uncaught exception in async task: {traceback.format_exception(exp)}", file=sys.stderr)

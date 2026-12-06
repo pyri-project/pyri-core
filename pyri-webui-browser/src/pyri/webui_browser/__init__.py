@@ -15,6 +15,9 @@ from .util import to_js2
 import time
 import asyncio
 
+# The tasks started with PyriWebUIBrowser.create_task that have not finished: see create_task
+_running_tasks = set()
+
 
 def fill_rr_url_template(url):
     hostname = js.window.location.hostname
@@ -80,12 +83,18 @@ class PyriWebUIBrowser:
         return self._loop
 
     def create_task(self, task):
+        """Run a coroutine as a task, printing any exception. The task is kept until it finishes: asyncio holds only
+        weak references to tasks, so an unreferenced task can be garbage collected while it waits, and silently stop
+        (for example the update loop of a panel)."""
         async def create_task_w():
             try:
                 await task
             except:
                 traceback.print_exc()
-        self._loop.create_task(create_task_w())
+        t = self._loop.create_task(create_task_w())
+        _running_tasks.add(t)
+        t.add_done_callback(_running_tasks.discard)
+        return t
 
     @property
     def layout(self):
