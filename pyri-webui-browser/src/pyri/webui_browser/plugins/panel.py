@@ -1,5 +1,6 @@
 from typing import List, Dict, Callable, Any, NamedTuple, TYPE_CHECKING, Tuple
 from pyri.plugins import util as plugin_util
+import warnings
 
 if TYPE_CHECKING:
     from ..golden_layout import PyriGoldenLayoutPanelConfig
@@ -32,7 +33,10 @@ def get_all_webui_browser_panels_infos() -> Dict[str,Any]:
     ret = dict()
     factories = get_webui_browser_panel_factories()
     for factory in factories:
-        ret[factory.get_plugin_name()] = factory.get_panels_infos()
+        name = factory.get_plugin_name()
+        if name in ret:
+            warnings.warn(f"Two WebUI panel plugins are named {name!r}: using the last one")
+        ret[name] = factory.get_panels_infos()
     return ret
 
 def get_all_webui_default_browser_panels(layout_config = "default") -> List[Tuple[PyriWebUIBrowserPanelInfo,"PyriGoldenLayoutPanelConfig"]]:

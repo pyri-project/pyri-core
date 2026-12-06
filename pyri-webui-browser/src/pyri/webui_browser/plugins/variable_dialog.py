@@ -1,5 +1,6 @@
 from typing import List, Dict, Callable, Any, NamedTuple, Tuple, TYPE_CHECKING
 from pyri.plugins import util as plugin_util
+import warnings
 
 if TYPE_CHECKING:
     from .. import PyriWebUIBrowser
@@ -37,13 +38,16 @@ def get_all_webui_browser_variable_dialog_infos() -> Dict[str,Any]:
     ret = dict()
     factories = get_webui_browser_variable_dialog_factories()
     for factory in factories:
-        ret[factory.get_plugin_name()] = factory.get_variable_dialog_infos()
+        name = factory.get_plugin_name()
+        if name in ret:
+            warnings.warn(f"Two WebUI variable dialog plugins are named {name!r}: using the last one")
+        ret[name] = factory.get_variable_dialog_infos()
     return ret
 
 def get_all_webui_variable_new_options() -> Dict[str,str]:
     infos = get_all_webui_browser_variable_dialog_infos()
     ret = dict()
-    for i in infos:
+    for i in infos.values():
         for i2 in i.values():
             ret[i2.display_name] = (i2.variable_type,i2.variable_tags)
     return ret
