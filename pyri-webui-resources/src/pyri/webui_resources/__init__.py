@@ -4,6 +4,8 @@ Python packages that run in the browser.
 pyri-webui-install (pyri.webui_resources.install) puts them in the static data directory, and pyri-webui-server
 serves them from there. The directory is self-contained, so it can be copied to a computer with no internet access.
 
+What to install is declared by the installed packages, in webui_resources.json files: see pyri.webui_resources.plugins.
+
 Layout of the static data directory:
 
     pyodide/            the Pyodide runtime (the npm package)
@@ -38,14 +40,10 @@ def read_install_manifest(static_data_dir=None):
     pyodide_version, python_version, platform_tag: the Pyodide runtime and the wheel platform it needs
     deps: {npm package name: version}
     wheels: the wheel file names in the wheels directory, for the browser to load
+    plugins: what the installed packages declared ({package: {version, resources}}), to see when it changes
     """
     p = get_static_data_dir(static_data_dir) / INSTALL_MANIFEST
     if not p.is_file():
         return None
     return json.loads(p.read_text(encoding="utf-8"))
 
-
-def read_webui_deps():
-    """The pinned Pyodide runtime and JavaScript packages (webui_deps.json)"""
-    import importlib.resources
-    return json.loads(importlib.resources.files(__package__).joinpath("webui_deps.json").read_text(encoding="utf-8"))

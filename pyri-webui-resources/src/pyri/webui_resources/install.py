@@ -2,10 +2,16 @@
 data directory.
 
     pyri-webui-install [options] [packages ...] [-- pip options]
+    pyri-webui-install --update-deps webui_resources.json
 
-packages: the Python packages that run in the browser, as pip requirements or local directories (default:
-pyri-webui-browser, pyri-robotics-browser and pyri-vision-browser). Their dependencies are included. Local directories
-are built into wheels. Options after -- are passed to pip, for example --find-links.
+What to install comes from the installed packages: each declares the browser packages and the npm packages it needs in
+a webui_resources.json file (see pyri.webui_resources.plugins). The browser packages are installed at the version of
+the package that declares them.
+
+packages: more Python packages for the browser, as pip requirements or local directories. They replace a declared
+browser package with the same name, for example a local directory of pyri-vision-browser during development. Their
+dependencies are included. Local directories are built into wheels. Options after -- are passed to pip, for example
+--find-links.
 
 The wheels are resolved by pip for Pyodide's Python version and platform. The Pyodide builds of packages with
 compiled code (numpy, PyYAML, ...) come from Pyodide's package index on anaconda.org; Robot Raconteur and the pure
@@ -28,12 +34,12 @@ import urllib.parse
 import urllib.request
 from pathlib import Path, PurePosixPath
 
-from . import INSTALL_MANIFEST, get_static_data_dir, read_webui_deps
+from . import INSTALL_MANIFEST, get_static_data_dir
+from .plugins import (canonical_name, declarations_summary, find_declarations, merge_declarations,
+                      validate_resources)
 
 PYODIDE_INDEX_URL = "https://pypi.anaconda.org/pyodide/simple"
 PYPI_INDEX_URL = "https://pypi.org/simple"
-
-DEFAULT_PACKAGES = ["pyri-webui-browser", "pyri-robotics-browser", "pyri-vision-browser"]
 
 # pip evaluates environment markers (sys_platform == "emscripten", ...) for the computer it runs on, even with
 # --platform. This runs pip with the markers of the Pyodide runtime instead (argv[1]: the marker environment, JSON).
@@ -91,8 +97,15 @@ def _match(path, globs):
     return any(fnmatch.fnmatchcase(path, g) or fnmatch.fnmatchcase(path, g.replace("**/", "")) for g in globs)
 
 
+def _selected(pkg, path):
+    """Whether a file of the npm package is installed. pkg has files and exclude, or (merged from several declarations)
+    select: a list of {files, exclude}, of which any may select the file."""
+    selections = pkg.get("select") or [{"files": pkg["files"], "exclude": pkg.get("exclude", [])}]
+    return any(_match(path, s["files"]) and not _match(path, s.get("exclude", [])) for s in selections)
+
+
 def _extract_npm_package(pkg, data, dest: Path):
-    """Extract the package's selected files (pkg["files"], minus pkg["exclude"]) to dest, replacing it"""
+    """Extract the package's selected files (see _selected) to dest, replacing it"""
     if dest.exists():
         shutil.rmtree(dest)
     dest.mkdir(parents=True)
@@ -108,7 +121,7 @@ def _extract_npm_package(pkg, data, dest: Path):
             if rel is None or ".." in rel.parts:
                 continue
             rel_s = str(rel)
-            if not _match(rel_s, pkg["files"]) or _match(rel_s, pkg.get("exclude", [])):
+            if not _selected(pkg, rel_s):
                 continue
             target = dest.joinpath(*rel.parts)
             assert target.resolve().is_relative_to(dest_resolved), f"Invalid path in {pkg['name']}: {m.name}"
@@ -120,9 +133,9 @@ def _extract_npm_package(pkg, data, dest: Path):
     return count
 
 
-def install_runtime(static_dir: Path, offline=False):
-    """Install the Pyodide runtime and the JavaScript packages. Returns (pyodide lock info, {name: version})."""
-    deps = read_webui_deps()
+def install_runtime(static_dir: Path, deps, offline=False):
+    """Install the Pyodide runtime and the JavaScript packages (deps: merge_declarations()). Returns (pyodide lock info,
+    {name: version})."""
     downloads = static_dir / "downloads"
 
     pyodide = deps["pyodide"]
@@ -134,14 +147,28 @@ def install_runtime(static_dir: Path, offline=False):
         n = _extract_npm_package(pkg, _download_npm_tarball(pkg, downloads, offline),
                                  static_dir.joinpath("deps", *pkg["name"].split("/")))
         installed[pkg["name"]] = pkg["version"]
-        _log(f"Installed {pkg['name']} {pkg['version']} ({n} files)")
+        _log(f"Installed {pkg['name']} {pkg['version']} ({n} files, for {', '.join(pkg['declared_by'])})")
 
-    # golden-layout 2.6.0 has no UMD bundle on npm, so the package has one
-    import importlib.resources
-    gl = importlib.resources.files(__package__).joinpath("files", "golden-layout.js").read_bytes()
-    gl_dest = static_dir / "deps" / "golden-layout" / "dist" / "bundle" / "umd" / "golden-layout.js"
-    gl_dest.parent.mkdir(parents=True, exist_ok=True)
-    gl_dest.write_bytes(gl)
+    # The JavaScript packages that are no longer declared
+    deps_dir = static_dir / "deps"
+    if deps_dir.is_dir():
+        wanted = {tuple(name.split("/")) for name in installed}
+        for d in sorted(deps_dir.iterdir()):
+            names = [(d.name,)] if not d.name.startswith("@") else [(d.name, s.name) for s in d.iterdir()]
+            for name in names:
+                if name not in wanted:
+                    shutil.rmtree(deps_dir.joinpath(*name))
+                    _log(f"Removed {'/'.join(name)}")
+            if d.name.startswith("@") and not any(d.iterdir()):
+                d.rmdir()
+
+    # golden-layout 2.6.0 has no UMD bundle on npm, so this package has one
+    if "golden-layout" in installed:
+        import importlib.resources
+        gl = importlib.resources.files(__package__).joinpath("files", "golden-layout.js").read_bytes()
+        gl_dest = static_dir / "deps" / "golden-layout" / "dist" / "bundle" / "umd" / "golden-layout.js"
+        gl_dest.parent.mkdir(parents=True, exist_ok=True)
+        gl_dest.write_bytes(gl)
 
     return read_pyodide_info(static_dir), installed
 
@@ -220,11 +247,19 @@ def _build_local_wheels(dirs, out_dir: Path, pip_args):
     return ret
 
 
-def resolve_wheels(packages, info, pip_args, work_dir: Path, index_url=None, extra_index_urls=None):
-    """Resolve packages and their dependencies for the Pyodide runtime. Returns pip's install report entries."""
+def _requirement_name(req):
+    m = re.match(r"\s*([A-Za-z0-9][A-Za-z0-9._-]*)", req)
+    return canonical_name(m.group(1)) if m else None
+
+
+def resolve_wheels(packages, info, pip_args, work_dir: Path, index_url=None, extra_index_urls=None, declared=None):
+    """Resolve packages and their dependencies for the Pyodide runtime. declared: {canonical name: requirement} of
+    the declared browser packages; a package in packages with the same name replaces the declared one. Returns pip's
+    install report entries."""
     target_args, markers, _, _ = pyodide_target(info)
 
     reqs = []
+    given = set()
     local_dirs = [Path(p) for p in packages if Path(p).is_dir()]
     local_wheels = _build_local_wheels(local_dirs, work_dir / "local", pip_args) if local_dirs else {}
     for p in packages:
@@ -232,8 +267,15 @@ def resolve_wheels(packages, info, pip_args, work_dir: Path, index_url=None, ext
             wheel = local_wheels[Path(p)]
             name = wheel.name.split("-")[0]
             reqs.append(f"{name} @ {wheel.resolve().as_uri()}")
+            given.add(canonical_name(name))
         else:
             reqs.append(p)
+            given.add(_requirement_name(p))
+    for name, req in (declared or {}).items():
+        if name not in given:
+            reqs.append(req)
+    if not reqs:
+        raise Exception("No browser packages to install: no installed package declares any, and none were given")
 
     if index_url is None:
         index_url = PYODIDE_INDEX_URL
@@ -316,14 +358,19 @@ def install(static_data_dir=None, packages=None, pip_args=(), skip_runtime=False
     manifest_path = static_dir / INSTALL_MANIFEST
     manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.is_file() else {}
 
+    declarations = find_declarations()
+    for d in declarations:
+        _log(f"{d['package']} {d['version']}: {d['file']}")
+    merged = merge_declarations(declarations)
+
     if not skip_runtime:
-        info, deps = install_runtime(static_dir, offline=offline)
+        info, deps = install_runtime(static_dir, merged, offline=offline)
         manifest["deps"] = deps
     else:
         info = read_pyodide_info(static_dir)
 
     _, _, platform_tag, py = pyodide_target(info)
-    manifest["pyodide_version"] = read_webui_deps()["pyodide"]["version"]
+    manifest["pyodide_version"] = merged["pyodide"]["version"]
     manifest["python_version"] = info["python"]
     manifest["platform_tag"] = platform_tag
 
@@ -332,16 +379,50 @@ def install(static_data_dir=None, packages=None, pip_args=(), skip_runtime=False
         if offline:
             pip_args.append("--no-index")
         with tempfile.TemporaryDirectory() as tmp:
-            entries = resolve_wheels(packages or DEFAULT_PACKAGES, info, pip_args, Path(tmp), index_url,
-                                     extra_index_urls)
+            declared = {k: b["requirement"] for k, b in merged["browser_packages"].items()}
+            entries = resolve_wheels(packages or [], info, pip_args, Path(tmp), index_url, extra_index_urls,
+                                     declared)
             manifest["wheels"] = download_wheels(entries, static_dir / "wheels")
         for w in manifest["wheels"]:
             _log(f"  {w}")
         _log(f"Installed {len(manifest['wheels'])} wheels for Python {py} ({platform_tag})")
 
+    if not skip_runtime and not skip_wheels:
+        # What the installed packages declared, so pyri-webui-server can tell when it changes
+        manifest["plugins"] = declarations_summary(declarations)
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     _log(f"WebUI static data directory: {static_dir}")
     return manifest
+
+
+# -------- updating a webui_resources.json file
+
+NPM_REGISTRY = "https://registry.npmjs.org"
+
+
+def _registry_dist(name, version):
+    with urllib.request.urlopen(f"{NPM_REGISTRY}/{name}/{version}") as f:
+        dist = json.load(f)["dist"]
+    return dist["tarball"], dist["integrity"]
+
+
+def update_resources_file(path: Path, registry_dist=_registry_dist):
+    """Fill in the tarball URL and integrity of each npm package of a webui_resources.json file from the npm registry,
+    for the version given. Run it after adding a package or changing a version."""
+    path = Path(path)
+    resources = json.loads(path.read_text(encoding="utf-8"))
+    pkgs = list(resources.get("npm", []))
+    if "pyodide" in resources:
+        pkgs.insert(0, resources["pyodide"])
+    for pkg in pkgs:
+        tarball, integrity = registry_dist(pkg["name"], pkg["version"])
+        changed = (pkg.get("tarball"), pkg.get("integrity")) != (tarball, integrity)
+        pkg["tarball"] = tarball
+        pkg["integrity"] = integrity
+        _log(f"{pkg['name']} {pkg['version']}: {integrity}{' (updated)' if changed else ''}")
+    validate_resources(resources, str(path))
+    path.write_text(json.dumps(resources, indent=2) + "\n", encoding="utf-8")
+    _log(f"Wrote {path}")
 
 
 def main(argv=None):
@@ -355,7 +436,10 @@ def main(argv=None):
     parser = argparse.ArgumentParser(prog="pyri-webui-install", description=__doc__.split("\n\n")[0],
                                      formatter_class=argparse.RawDescriptionHelpFormatter,
                                      epilog="\n\n".join(__doc__.split("\n\n")[1:]))
-    parser.add_argument("packages", nargs="*", help="Packages for the browser (requirements or local directories)")
+    parser.add_argument("packages", nargs="*",
+                        help="More packages for the browser (requirements or local directories)")
+    parser.add_argument("--update-deps", metavar="FILE", default=None,
+                        help="Fill in the npm tarball URLs and integrity of a webui_resources.json file, then exit")
     parser.add_argument("--static-data-dir", default=None,
                         help="Static data directory (default: PYRI_WEBUI_STATIC_DATA_DIR, else the user data "
                              "directory of pyri-webui-server)")
@@ -368,6 +452,10 @@ def main(argv=None):
     parser.add_argument("--extra-index-url", action="append", default=None,
                         help=f"Other indexes (default {PYPI_INDEX_URL})")
     args = parser.parse_args(argv)
+
+    if args.update_deps:
+        update_resources_file(Path(args.update_deps))
+        return
 
     install(args.static_data_dir, args.packages, pip_args, args.skip_runtime, args.skip_wheels, args.offline,
             args.index_url, args.extra_index_url)

@@ -34,7 +34,7 @@ repository="https://github.com/pyri-project/pyri-webui-resources"
 pyri-webui-install = "pyri.webui_resources.install:main"
 
 [tool.setuptools.package-data]
-'pyri.webui_resources' = ['webui_deps.json', 'files/*']
+'pyri.webui_resources' = ['files/*']
 
 [build-system]
 build-backend = 'setuptools.build_meta'
