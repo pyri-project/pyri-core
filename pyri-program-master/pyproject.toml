@@ -1,10 +1,10 @@
 [project]
 
 name = "pyri-program-master"
-version = "0.3.0"
+version = "0.4.0"
 description = "PyRI Teach Pendant Program Master"
 readme = "README.md"
-requires-python = ">=3.8"
+requires-python = ">=3.11"
 license = {file = "LICENSE.txt"}
 keywords = ["pyodide", "pyri-project", "pyri-runtime-package", "robotics"]
 authors = [
