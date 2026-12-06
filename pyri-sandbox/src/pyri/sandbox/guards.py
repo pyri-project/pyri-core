@@ -21,7 +21,12 @@ _pyri_safe_names = [
     'all',
     'any',
     'bytearray',
-    'bytes'
+    'bytes',
+    # RestrictedPython 9 removed these from its safe builtins because they iterate in C, bypassing the _getiter_
+    # guard. PyRI does not restrict iteration (see guarded_getiter), so they are safe to keep for user programs.
+    'sorted',
+    'tuple',
+    'zip'
 ]
 
 class PyriGuards:

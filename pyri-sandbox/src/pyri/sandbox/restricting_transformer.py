@@ -206,6 +206,9 @@ class PyriRestrictingNodeTransformer(RestrictingNodeTransformer):
         
         ret_node = super().visit_Subscript(node)
         if (isinstance(node.ctx,ast.Load)):
+            # RestrictedPython passes the slice expression to _getitem_ as is. Convert slices (a:b:c) to explicit
+            # slice(a, b, c) calls, which are valid Python source.
+            ret_node.args[1] = self.transform_slice(ret_node.args[1])
             return self.check_return_value(node,ret_node)
         else:
             return ret_node
@@ -480,12 +483,9 @@ class PyriRestrictingNodeTransformer(RestrictingNodeTransformer):
         return ret_node
 
     def transform_slice(self, slice_):
+        """Convert a subscript's slice expression: a:b:c to slice(a, b, c), and a, b:c to (a, slice(b, c, None))"""
 
-        #Workaround for Python 3.9
-        if isinstance(slice_, ast.Index):
-            return slice_.value
-
-        elif isinstance(slice_, ast.Slice):
+        if isinstance(slice_, ast.Slice):
             # Create a python slice object.
             args = []
 
@@ -509,19 +509,13 @@ class PyriRestrictingNodeTransformer(RestrictingNodeTransformer):
                 args=args,
                 keywords=[])
 
-        if isinstance(slice_, ast.ExtSlice):
+        if isinstance(slice_, ast.Tuple):
             dims = ast.Tuple([], ast.Load())
-            for item in slice_.dims:
+            for item in slice_.elts:
                 dims.elts.append(self.transform_slice(item))
             return dims
-        elif isinstance(slice_, ast.Tuple):
-            dims = ast.Tuple([], ast.Load())
-            for item in slice_.dims:
-                dims.elts.append(self.transform_slice(item))
-            return dims
-        
-        
-        return super().transform_slice(slice_)
+
+        return slice_
 
 class _NestedFunctionCheck(ast.NodeVisitor):
 
