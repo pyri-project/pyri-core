@@ -7,6 +7,20 @@ PyRI requires Python 3.11 to 3.14. Each shell script has a `.bat` version for Wi
 
 ## Workspace setup
 
+On Windows, `setup_pyri_workspace.ps1` does the whole setup in one step: it clones all the repositories at their
+development branches, creates the venv, installs the packages and sets up the WebUI. It needs git and Python (the py
+launcher from python.org). In an empty folder:
+
+```
+Invoke-WebRequest https://raw.githubusercontent.com/johnwason/pyri-scripts/modernize/setup_pyri_workspace.ps1 -OutFile setup_pyri_workspace.ps1
+powershell -ExecutionPolicy Bypass -File .\setup_pyri_workspace.ps1
+```
+
+Run it again to update: repositories with local changes are left alone. Options: `-PythonVersion 3.13`, `-Python
+<path to python.exe>`, `-NoSimulator`, `-CloneOnly`. It also runs on Linux with PowerShell 7 (`pwsh`).
+
+In an existing workspace:
+
 ```
 create_python_venv          # create the venv in the workspace folder
 init_workspace_packages     # install the workspace's PyRI packages (editable) and set up the WebUI
