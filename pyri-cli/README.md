@@ -4,55 +4,63 @@
 
 # PyRI Open Source Teach Pendant Command Line Interface
 
-`pyri-cli` is a command line too to manage, develop, and interact with the PyRI Open Source Teach Pendant.
+`pyri-cli` is a command line tool to manage, develop, and interact with the PyRI Open Source Teach Pendant.
 
 ## Installation
 
-Use pip with the PyRI package server:
+Python 3.11 to 3.14 is required.
 
 ```
-python -m pip install  --extra-index-url=https://pyri-project.github.io/pyri-package-server/ pyri-cli
+python -m pip install pyri-cli
 ```
 
 ## Usage
 
 ```
+usage: pyri-cli [-h] {webui-install,dev} ...
+
 PyRI Open Source Teach Pendant Command Line Interface
 
 positional arguments:
   {webui-install,dev}
-    webui-install      Install WebUI Browser Wheels to local storage
+    webui-install      Install the WebUI's browser files (the same as pyri-webui-install)
     dev                Development utility commands
 
 options:
   -h, --help           show this help message and exit
-
 ```
 
 ### pyri-cli webui-install
 
-The `pyri-cli webui-install` command is used to install WebUI packages. It takes the same arguments as pip, but
-installs wheels to the WebUI storage directory to be used by Pyodide instead of the Python library directory. The 
-installation process filters out packages that are already part of the Pyodide distribution and binary packages that
-are not available for Pyodide.
+`pyri-cli webui-install` is the same command as `pyri-webui-install` from
+[pyri-webui-resources](https://github.com/pyri-project/pyri-webui-resources), and takes the same arguments. It installs
+what the WebUI loads in the browser into the WebUI static data directory, which `pyri-webui-server` serves:
 
-Example usage:
+- the Pyodide runtime and the JavaScript packages (Vue, Bootstrap, Blockly, Monaco, ...), downloaded from npm
+- the browser packages (`pyri-webui-browser`, `pyri-robotics-browser`, ...) and their dependencies, as wheels for
+  Pyodide
+
+You don't list the packages: each installed PyRI package declares what it needs in the browser (a
+`webui_resources.json` file), and the browser packages are installed at the same version as the package that declares
+them. Run it again after installing, removing or upgrading a PyRI package; `pyri-webui-server` warns at startup when
+the installed packages don't match what was installed.
 
 ```
-pyri-cli webui-install --extra-index-url=https://pyri-project.github.io/pyri-package-server/ pyri-robotics-browser pyri-webui-browser pyri-vision-browser 
+pyri-cli webui-install
 ```
-By default, the wheel directory is set to `%LOCALAPPDATA%\pyri-project\pyri-webui-server\wheels` on Windows
-and `$HOME/.local/share/pyri-webui-server/wheels` on Linux. This location can be overridden using the
-`PYRI_WEBUI_STATIC_DATA_DIR` environmental variable. The wheels directory will be created under the directory
-specified in the environmental variable. The environmental variable must be set when PyRI is run so that the directory
-is used at runtime.
+
+Packages given on the command line are added, and replace a declared browser package with the same name. Options
+after `--` are passed to pip.
+
+The static data directory is `%LOCALAPPDATA%\pyri-project\pyri-webui-server` on Windows and
+`$HOME/.local/share/pyri-webui-server` on Linux. Use the `--static-data-dir` option or the `PYRI_WEBUI_STATIC_DATA_DIR`
+environment variable to use another directory; the environment variable must also be set when PyRI runs. See the
+[pyri-webui-resources README](https://github.com/pyri-project/pyri-webui-resources) for the details, and for
+installing on a computer without internet access (`--offline`).
 
 ### pyri-cli dev
 
-The `dev` subcommand is used to help with development of a workspace folder containing multiple PyRI packages, one
-per subfolder. Typically the workspace is initialized using `vcstool` to initialize the development environment.
-
-Usage:
+The `dev` subcommand helps with developing in a workspace folder containing the PyRI repositories, one per subfolder.
 
 ```
 usage: pyri-cli dev [-h] [--dev-install-runtime] [--dev-install-webui]
@@ -61,40 +69,37 @@ options:
   -h, --help            show this help message and exit
   --dev-install-runtime
                         Editable install runtime packages
-  --dev-install-webui   Install WebUI packages to wheels in browser local storage
+  --dev-install-webui   Install the WebUI with the browser packages of the workspace
 ```
 
-The `dev` subcommand checks to `pypackage.toml` file for each package for keywords `pyri-runtime-package` and/or
-`pyri-webui-package` to determine if the package is intended for the runtime or WebUI. Runtime packages are
-editable installed on the local virtual environment, while WebUI packages are packed into wheels and copied to the
-WebUI wheels directory, as described in the `webui-install` subcommand.
+The `dev` subcommand reads the `pyproject.toml` file of each subfolder, and uses the keywords `pyri-runtime-package`
+and `pyri-webui-browser-package` to find the runtime and browser packages:
 
-Example usage:
+- `--dev-install-runtime` installs the runtime packages in the current environment, as editable installs.
+- `--dev-install-webui` runs `pyri-webui-install` with the browser packages of the workspace, which are built into
+  wheels and replace the released ones.
+
+Example, on Linux:
 
 ```
-c:\python39\python -m venv venv
-venv\Scripts\activate
+python3 -m venv venv
+source venv/bin/activate
 python -m pip install --upgrade pip
 
 python -m pip install vcstool
 vcs import --input https://raw.githubusercontent.com/pyri-project/pyri-core/master/pyri.repos
 
-python -m pip install -e pyri-cli -e pyri-common
-
-python -m pip install requests
-python pyri-webui-resources\tools\install_npm_deps.py
-python pyri-webui-resources\tools\install_pyodide.py
+python -m pip install -e pyri-common -e pyri-webui-resources -e pyri-cli
 
 pyri-cli dev --dev-install-runtime --dev-install-webui
-
 ```
 
-The `pyri-webui-resources` scripts only need to be run once, unless the contents of the resource package is updated.
+On Windows, activate the environment with `venv\Scripts\activate` instead.
 
-Because an editable install is used, any changes to the runtime packages will be immediately applied. If changes
-to `pypackage.toml` or `setup.py` are made, it is necessary to run `pyri-cli --dev-install-runtime` again. For the
-WebUI packages, it is necessary to rerun `pyri-cli --dev-install-webui` to pack the wheels for the browser when
-the packages are modified.
+Because the runtime packages are editable installs, changes to them apply at once. Run
+`pyri-cli dev --dev-install-runtime` again after changing a `pyproject.toml` file (dependencies or entry points). The
+browser packages are packed into wheels for the browser, so run `pyri-cli dev --dev-install-webui` again after
+changing them, or after changing a `webui_resources.json` file.
 
 ## Acknowledgment
 

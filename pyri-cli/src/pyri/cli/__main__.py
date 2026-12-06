@@ -5,17 +5,20 @@ def main(argv = None):
     if argv is None:
         argv = sys.argv[1:]
 
+    # webui-install is pyri-webui-install: all its arguments, including "--" and the pip options after it, go to it
+    if argv[:1] == ["webui-install"]:
+        from pyri.webui_resources import install
+        install.main(argv[1:])
+        return
+
     parser = argparse.ArgumentParser(description="PyRI Open Source Teach Pendant Command Line Interface")
     subparsers = parser.add_subparsers(dest="command_name", required=True)
-    webui_install = subparsers.add_parser("webui-install", help="Install WebUI Browser Wheels to local storage")
+    subparsers.add_parser("webui-install", add_help=False,
+                          help="Install the WebUI's browser files (the same as pyri-webui-install)")
     dev_parser = subparsers.add_parser('dev', help="Development utility commands")
     dev_parser.add_argument("--dev-install-runtime", action='store_true', default=False, help="Editable install runtime packages")
-    dev_parser.add_argument("--dev-install-webui", action='store_true', default=False, help="Install WebUI packages to wheels in browser local storage")
-    args, argv2 = parser.parse_known_args()
-
-    if args.command_name == "webui-install":
-        from . import pyri_webui_install
-        pyri_webui_install.main(argv2)
+    dev_parser.add_argument("--dev-install-webui", action='store_true', default=False, help="Install the WebUI with the browser packages of the workspace")
+    args, argv2 = parser.parse_known_args(argv)
 
     if args.command_name == "dev":
         from . import dev

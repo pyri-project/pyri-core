@@ -2,7 +2,7 @@ import argparse
 import subprocess
 from pathlib import Path
 import sys
-import toml
+import tomllib
 
 def _find_packages_with_keyword(kwd):
     runtime_packages = dict()
@@ -11,11 +11,13 @@ def _find_packages_with_keyword(kwd):
     for d in cwd.iterdir():
         toml_path = d / "pyproject.toml"
         if (toml_path).is_file():
-            with open(toml_path, "r") as f:
-                py_toml = toml.load(f)
+            with open(toml_path, "rb") as f:
+                py_toml = tomllib.load(f)
 
-            py_name = py_toml["project"]["name"]
-            py_kwds = py_toml["project"]["keywords"]
+            project = py_toml.get("project", {})
+            py_name = project.get("name")
+            # Not every subfolder is a PyRI package (pyri-integration-tests, the training simulator, ...)
+            py_kwds = project.get("keywords", [])
 
             if kwd in py_kwds:
                 runtime_packages[py_name] = d
@@ -34,9 +36,11 @@ def dev_install_webui(args, argv2):
     webui_packages = _find_packages_with_keyword("pyri-webui-browser-package")
     assert len(webui_packages) > 0, "No webui packages found!"
 
-    from . import pyri_webui_install
-
-    pyri_webui_install.main(list(webui_packages.values()) + argv2)
+    # pyri-webui-install installs what the installed packages declare; the workspace's browser packages replace the
+    # declared ones with the same name. It runs in a new process, to see the packages --dev-install-runtime just
+    # installed.
+    subprocess.check_call([sys.executable, "-m", "pyri.webui_resources.install"]
+                          + [str(p) for p in webui_packages.values()] + argv2)
 
 def main(args, argv2):
 
