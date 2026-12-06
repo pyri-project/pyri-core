@@ -1,0 +1,25 @@
+# Generated for all PyRI packages: keep the workflows of the packages the same
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  # The browser packages run in Pyodide (they import the js module), so they are only built and byte-compiled here.
+  # They are tested in the browser by pyri-integration-tests.
+  build:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.14'
+    - name: Build the wheel
+      run: python -m pip wheel --no-deps -w dist .
+    - name: Byte-compile
+      run: python -m compileall -q src
+    - uses: actions/upload-artifact@v4
+      with:
+        name: wheel
+        path: dist/*.whl
