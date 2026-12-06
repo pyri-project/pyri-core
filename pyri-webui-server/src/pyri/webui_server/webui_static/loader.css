@@ -1,0 +1,157 @@
+.lds-ring {
+    display: inline-block;
+    position: relative;
+    width: 80px;
+    height: 80px;
+}
+
+.lds-ring div {
+    box-sizing: border-box;
+    display: block;
+    position: absolute;
+    width: 64px;
+    height: 64px;
+    margin: 8px;
+    border: 8px solid #932faf;
+    border-radius: 50%;
+    animation: lds-ring 1.2s cubic-bezier(0.5, 0, 0.5, 1) infinite;
+    border-color: #932faf transparent transparent transparent;
+}
+
+.lds-ring div:nth-child(1) {
+    animation-delay: -0.45s;
+}
+
+.lds-ring div:nth-child(2) {
+    animation-delay: -0.3s;
+}
+
+.lds-ring div:nth-child(3) {
+    animation-delay: -0.15s;
+}
+
+@keyframes lds-ring {
+    0% {
+        transform: rotate(0deg);
+    }
+
+    100% {
+        transform: rotate(360deg);
+    }
+}
+
+
+#loading_screen_content {
+    /* position: absolute;
+    top: 50%;
+    left: 50%;
+    margin-top: -50px;
+    margin-left: -50px; */
+    max-width: 400px;
+    max-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    align-content: center;
+}
+
+#loading_screen {
+    z-index: 1000000;
+    position: absolute;
+    top: 0px;
+    left: 0px;
+    width: 100vw;
+    height: 100vh;
+    background-color: #fff;
+    /* Center vertically and horizontally */
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    overflow: hidden;
+}
+
+#loading_logo {
+    flex-shrink: 4;
+    width: 100%;
+    object-fit: contain;
+    min-width: 20px;
+    min-height: 20px;
+    padding: 15px;
+}
+
+#loading_spinner {
+    padding: 15px;
+}
+/* The message box that webui_bootstrap.js shows when the WebUI could not start (pyriShowLoadError) */
+#pyri-load-error {
+    z-index: 1000001;
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: min(60rem, 92vw);
+    max-height: 90vh;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    padding: 1.25rem 1.5rem;
+    background-color: #fff;
+    border: 1px solid #dc3545;
+    border-top: 0.5rem solid #dc3545;
+    border-radius: 0.3rem;
+    /* The large shadow dims the page behind the box */
+    box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.3), 0 0 0 100vmax rgba(255, 255, 255, 0.85);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: #212529;
+}
+
+#pyri-load-error h2 {
+    margin: 0 0 0.5rem 0;
+    font-size: 1.4rem;
+    font-weight: 600;
+    line-height: 1.2;
+    color: #b02a37;
+}
+
+#pyri-load-error p {
+    margin: 0 0 0.75rem 0;
+}
+
+#pyri-load-error .pyri-load-error-details {
+    flex: 1 1 auto;
+    min-height: 6rem;
+    overflow: auto;
+    margin: 0 0 1rem 0;
+    padding: 0.75rem;
+    background-color: #f8f9fa;
+    border: 1px solid #dee2e6;
+    border-radius: 0.25rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    font-size: 0.85rem;
+    line-height: 1.4;
+    /* Wrap long lines: the exception message at the end of a traceback is often long */
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+#pyri-load-error .pyri-load-error-buttons {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+}
+
+#pyri-load-error button {
+    padding: 0.4rem 1rem;
+    font-size: 1rem;
+    border-radius: 0.25rem;
+    border: 1px solid #6c757d;
+    background-color: #fff;
+    cursor: pointer;
+}
+
+#pyri-load-error button:last-child {
+    border-color: #932faf;
+    background-color: #932faf;
+    color: #fff;
+}

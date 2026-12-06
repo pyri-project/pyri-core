@@ -1,0 +1,593 @@
+.lm_header .lm_tab {
+    font-family:Arial,sans-serif;
+    font-size:16px;
+    /*! color:#888888; */
+    background:#fafafa;
+    margin-right:2px;
+    /*padding-top: 5px;*/
+    padding-bottom:4px;
+    border:1px solid #cccccc;
+    border-bottom:none;
+    /*height: auto;*/
+    height: 24px;
+  }
+  
+  .lm_header .lm_tab .lm_title {
+   padding-top:5px;
+  }
+  
+  .lm_controls>li {
+   position:relative;
+   background-position:center bottom;
+   background-repeat:no-repeat;
+   opacity:.4;
+   transition:opacity 300ms ease
+  }
+  
+  .lm_tab:hover,
+  .lm_tab.lm_active {
+   background:#e1e1e1;
+   font-weight: bold;
+  }
+  
+  /*.lm_splitter { visibility: hidden; pointer-events: none; }*/
+  /*.lm_splitter.lm_horizontal{
+    width: 15px;
+  }
+  .lm_splitter.lm_vertical{
+    height: 15px;
+  }*/
+  
+  /*h2{
+    font: 14px Arial, sans-serif;
+    color:#fff;
+    padding: 10px;
+    text-align: center;
+  }*/
+  
+  html, body{
+    height: 100%;
+  }
+  
+  /*body .lm_content{
+    overflow: auto;
+  }*/
+  
+    
+  table#table_RobotStatus {
+    table-layout: fixed;
+    /*word-break: break-all;*/
+    /*word-wrap: break-word;*/
+    text-align: center; 
+    /*display: block; */
+    display: table;
+    margin: 0px; 
+    padding:0px; 
+    width: 100%; 
+    height: 100%;
+    object-fit:cover;
+  }
+  
+  /*table#table_Blockly td{
+    width: 100%; 
+    height: 100%;
+  }*/
+  
+  table#table_BlocklyCode{
+    line-height: 30%;
+  
+    table-layout: fixed;
+    /*word-break: break-all;*/
+    /*word-wrap: break-word;*/
+    text-align: center; 
+    /*display: block; */
+    display: table;
+    margin: 0px; 
+    padding:0px; 
+    width: 100%; 
+    height: 100%;
+    object-fit:cover;
+  }
+  
+  table#table_calibration_modal{
+    table-layout: fixed;
+    /*word-break: break-all;*/
+    /*word-wrap: break-word;*/
+    text-align: center; 
+    /*display: block; */
+    display: table-cell;
+    margin: 0px; 
+    padding:0px; 
+    /*width: 100%; */
+    /*height: 100%;*/
+    object-fit:cover;
+  
+    /*zoom: .5;*/
+    /*transform: scale(.5);*/
+  }
+  
+  table#table_CameraFeedback tr{
+    text-align: left; 
+    margin:auto;  
+    /*display:block;  */
+  }
+  
+  table#table_CameraFeedback td{
+    text-align: left; 
+    margin:auto;  
+    /*display:block;  */
+  }
+  
+  table#table_TrainVision tr{
+    text-align: left; 
+    margin:auto;  
+    /*display:block;  */
+    /*height: 1%;*/
+  }
+  
+  table#table_TrainVision td{
+    text-align: left; 
+    margin:auto;  
+    /*display:block;  */
+  }
+  
+  table#table_CameraTracking td{
+    text-align: left; 
+    margin:auto;  
+    /*display:block;  */
+  }
+  
+  /*table#table_JointSpaceControl td {
+    width: 16.666666% ;
+  }*/
+  
+  table#table_TaskSpaceControl td {
+    width: 50% ;
+  }
+  
+  table#table_SavePlaybackPoses td {
+    width: 50%; 
+  }
+  
+  table#table_RobotStatus td {
+    width: 70% ;
+  }
+  
+  table#table_calibration_modal td {
+    width: 80% ;
+  }
+  
+  canvas {
+    border:0px solid #000000;
+  }
+  
+  /**/
+  .btn-default {
+    -moz-box-shadow:inset 0px 1px 0px 0px #777;
+    -webkit-box-shadow:inset 0px 1px 0px 0px #777;
+    box-shadow:inset 0px 1px 0px 0px #777;
+    background:-webkit-gradient(linear, left top, left bottom, color-stop(0.05, #403f40), color-stop(1, #1f1f1f));
+    background:-moz-linear-gradient(top, #403f40 5%, #1f1f1f 100%);
+    background:-webkit-linear-gradient(top, #403f40 5%, #1f1f1f 100%);
+    background:-o-linear-gradient(top, #403f40 5%, #1f1f1f 100%);
+    background:-ms-linear-gradient(top, #403f40 5%, #1f1f1f 100%);
+    background:linear-gradient(to bottom, #403f40 5%, #1f1f1f 100%);
+    filter:progid:DXImageTransform.Microsoft.gradient(startColorstr='#403f40', endColorstr='#1f1f1f',GradientType=0);
+    background-color:#403f40;
+    -moz-border-radius:6px;
+    -webkit-border-radius:6px;
+    border-radius:6px;
+    border:1px solid #2e2e2e;
+    /*margin: 0 10px;*/
+    display:inline-block;
+    cursor:pointer;
+    color:#d6d6d6;
+    font-family:arial;
+    font-size:16px;
+    font-weight:bold;
+    outline: none;
+    padding:5px 5px;
+    text-decoration:none;
+    text-shadow:0px 1px 0px #000000;
+    /*width: 100%;
+    height: 100%;*/
+    
+  }
+  /*button:hover {
+    background:-webkit-gradient(linear, left top, left bottom, color-stop(0.05, #1f1f1f), color-stop(1, #403f40));
+    background:-moz-linear-gradient(top, #1f1f1f 5%, #403f40 100%);
+    background:-webkit-linear-gradient(top, #1f1f1f 5%, #403f40 100%);
+    background:-o-linear-gradient(top, #1f1f1f 5%, #403f40 100%);
+    background:-ms-linear-gradient(top, #1f1f1f 5%, #403f40 100%);
+    background:linear-gradient(to bottom, #1f1f1f 5%, #403f40 100%);
+    filter:progid:DXImageTransform.Microsoft.gradient(startColorstr='#1f1f1f', endColorstr='#403f40',GradientType=0);
+    background-color:#1f1f1f;
+  }*/
+  /*button:active {
+    position:relative;
+    top:1px;
+  }*/
+  /**/
+    
+  input{
+    /*text-align:center;*/
+    width: 100%;
+    /*margin: 0px 8px;*/
+    font-size: 16px;
+    padding: 12px 12px;
+    box-sizing: border-box;
+  }
+  
+  hr { 
+    display: block;
+    margin-top: 0.5em;
+    margin-bottom: 0.5em;
+    margin-left: auto;
+    margin-right: auto;
+    border-style: inset;
+    border-width: 1px;
+  } 
+  
+  textarea{
+    width: 100%;
+    height: 100%;
+    /*font-family: "Lucida Console", Courier, monospace;*/
+    font-family: monospace;
+  }
+  
+  *{
+    margin: 0;
+    padding: 0;
+    list-style-type:none;
+    /*font-size: 15pt;*/
+    /*font-family: sans-serif;*/
+    font-family: Arial, Helvetica, sans-serif;
+  }
+  
+  #wrapper{
+    height: 100%;
+    position: relative;
+    width: 100%;
+    overflow: hidden;
+  }
+  
+  #menuContainer{
+    width: 0.1%;
+    height: 80%;
+    position:absolute;
+    top: 0;
+    left: 0;
+    background: #222;
+    overflow: auto;
+  }
+  
+  #menuContainer li{
+    cursor: move;
+    border-bottom: 1px solid #000;
+    border-top: 1px solid #333;
+    cursor: pointer;
+    padding: 10px 5px;
+    color: #BBB;
+    background: #1a1a1a;
+    font: 12px Arial, sans-serif;
+  }
+  
+  #menuContainer li:hover{
+    background: #111;
+    color: #CCC;
+  }
+  
+  #saveLayoutStateContainer{
+    overflow: auto;
+    width: 0.1%;
+    height: 20%;
+    position:relative;
+    top: 80%;
+    left: 0;
+    background: #222222;
+    /*background: #555;*/
+  }
+  
+  
+  .btn-group button {
+    /*font: 12px Arial, sans-serif;*/
+    /*height: 33.333333% ;*/
+    /*display: block;  Make the buttons appear below each other */
+  }
+  
+  #table_BlocklyBrowser button {
+    /*font: 12px Arial, sans-serif;*/
+    /*height: 33.333333% ;*/
+    padding: 0;
+  }
+  
+  
+  #pyri-webui-browser-app{
+    width: 99.9%;
+    height: 100%;
+    position:absolute;
+    top: 0%;
+    left: 0.1%;
+    box-shadow: -3px 0px 9px 0px rgba( 0, 0, 0, 0.4 );
+    background-image: url("pyri_logo_web.png");
+    background-position: center;
+    background-repeat: no-repeat;
+    background-size: contain;
+  }
+  
+  /*#titleContainer{
+    width: 90%;
+    height: 5%;
+    position:absolute;
+    top: 0;
+    left: 10%;
+    box-shadow: -3px 0px 9px 0px rgba( 0, 0, 0, 0.4 );
+    background: #222;
+    overflow: auto;
+  }*/
+  
+  #available_robots{
+    display: block;
+    /*font-size: 14pt;*/
+    width: 100%;
+  }
+  
+  #start_robot_btn{
+    height: unset;
+  }
+  
+  #blocklyDiv{
+    /*height: 480px; */
+    /*width: 600px;*/
+    /*position: absolute;*/
+  }
+  
+  #toolbox{
+    display: none;
+  }
+  
+  #table_TrainVision button{
+    height: unset ;
+    width: unset ;
+  }
+  #table_CameraCalibration button{
+    height: unset ;
+    width: unset ;
+  }
+  /*--------------------------------------------*/
+  /*Cropper,Camera Training,Model styles*/
+  /* The Modal (background) */
+  .modal {
+    display: none; /* Hidden by default */
+    position: fixed; /* Stay in place */
+    z-index: 1050; /* Sit on top */
+    /*padding-top: 100px;  /* Location of the box */
+    left: 0;
+    top: 0;
+    width: 100%; /* Full width */
+    height: 100%; /* Full height */
+    overflow: auto; /* Enable scroll if needed */
+    background-color: rgb(0,0,0); /* Fallback color */
+    background-color: rgba(0,0,0,0.4); /* Black w/ opacity */
+    /*text-align: center;*/
+  }
+  
+  /* Modal Content */
+  .modal-content {
+    position: relative;
+    background-color: #fefefe;
+    margin: auto;
+    padding: 0;
+    border: 1px solid #888;
+    /*width: 80%;*/
+    /*height: 80%;*/
+    box-shadow: 0 4px 8px 0 rgba(0,0,0,0.2),0 6px 20px 0 rgba(0,0,0,0.19);
+    -webkit-animation-name: animatetop;
+    -webkit-animation-duration: 0.4s;
+    animation-name: animatetop;
+    animation-duration: 0.4s;
+    /*display: inline-block;*/
+  }
+  
+  /* Add Animation */
+  @-webkit-keyframes animatetop {
+    from {top:-300px; opacity:0} 
+    to {top:0; opacity:1}
+  }
+  
+  @keyframes animatetop {
+    from {top:-300px; opacity:0}
+    to {top:0; opacity:1}
+  }
+  
+  /* The Close Button */
+  .close {
+    color: white;
+    float: right;
+    font-size: 28px;
+    font-weight: bold;
+  }
+  
+  .close:hover,
+  .close:focus {
+    /*color: #000;*/
+    text-decoration: none;
+    cursor: pointer;
+    background: #111;
+    color: #CCC;
+  }
+  
+  .modal-header {
+    padding: 2px 16px;
+    /*background-color: #5cb85c;*/
+    /*color: black;*/
+    color: #BBB;
+    background-color: #1a1a1a;
+    
+  
+  }
+  
+  .modal-body {
+    padding: 2px 16px;
+  }
+  
+ 
+  .modal-footer {
+    padding: 2px 16px;
+    /*background-color: #5cb85c;
+    color: white;*/
+    color: #BBB;
+    background-color: #1a1a1a;
+  }
+  
+  .modal-footer button {
+    /*font: 12px Arial, sans-serif;*/
+    height: unset ;
+    width: unset ;
+  }
+
+  .modal-fullscreen .modal-dialog {
+    max-width: 100%;
+    margin: 20;
+    top: 20;
+    bottom: 20;
+    left: 20;
+    right: 20;
+    height: calc(100vh - 3.5rem);
+    max-height: calc(100vh - 3.5rem);
+    display: flex;
+    position: fixed;
+    z-index: 100000;
+}
+
+.modal-fullscreen2  .modal {
+  padding: 0 !important;
+}
+.modal-fullscreen2 .modal-dialog {
+  max-width: 100%;
+  height: calc(100vh - 3.5rem);
+  max-height: calc(100vh - 3.5rem);  
+  margin: 0;
+}
+.modal-fullscreen2 .modal-content {
+  width: calc(100% - 2rem);
+  min-height: calc(100vh - 3.5rem);
+  max-height: calc(100vh - 3.5rem);
+  margin: 1rem;
+}
+
+.modal-fullscreen2 .modal-body {
+  height: 100%;
+}
+
+.device_status_text_disconnected::before {
+  color:red;
+  content: "Disconnected";
+}
+
+.device_status_text_error::before {
+  color:red;
+  content: "Error";
+}
+
+.device_status_text_internal_error::before {
+  color:red;
+  content: "Internal Error";
+}
+
+.device_status_text_invalid::before {
+  color:red;
+  content: "Invalid";
+}
+
+.device_status_text_ready::before {
+  color:green;
+  content: "Ready";
+}
+
+.device_status_text_connected::before {
+  color:#CCCC00;
+  content: "Connected";
+}
+
+.bootstrap-table .fixed-table-container .table tbody tr .card-view .card-view-title {
+	/*font-weight: 700;
+	display: inline-block;*/
+	min-width: 14rem !important;
+	/*text-align: left !important;*/
+}
+
+#device_list_table {
+  height: calc(100vh - 4rem)
+}
+
+/* Workaround for weird table sizing */
+
+#device-info-modal .bootstrap-table .fixed-table-container .fixed-table-body {
+	height: calc(100vh - 13rem);
+}
+
+#add-device-modal .bootstrap-table .fixed-table-container .fixed-table-body {
+	height: calc(100vh - 13rem);
+}
+
+#jog_panel_component .card-body {
+	padding: 0.5rem;
+}
+
+#jog_panel_component h4 {
+	font-size: 1em;
+}
+
+.pyri-table-panel {
+  display: flex;
+  flex-direction: column
+}
+
+.pyri-table-panel .bootstrap-table {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.pyri-table-panel .bootstrap-table .fixed-table-container {
+	min-height: 0;
+}
+
+.toast-body {
+  white-space: pre-line
+}
+
+.program_main_step_op_stop::before {
+  color:red;
+  content: "\01f6d1  Stop";
+}
+
+.program_main_step_op_next::before {
+  color:green;
+  content: "\02B07  Next";
+}
+
+.program_main_step_op_jump::before {
+  color:purple;
+  content: "\026A1  Jump";
+}
+
+.program_main_step_op_error::before {
+  color:red;
+  content: "\0274C  Error";
+}
+
+#program_main_panel .card-body {
+	padding: 0.5em;
+}
+
+.program_main_steps_table td {
+	padding: 0.2rem;
+}
+
+.x-spreadsheet-toolbar {
+  overflow-x: clip;
+}
+
+  /*--------------------------------------------*/
