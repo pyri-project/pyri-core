@@ -23,6 +23,20 @@ def fill_rr_url_template(url):
     print(f"Connecting to device_manager service with url: {url2}")
     return url2
 
+def show_load_error(title: str, details: str, message: str = None) -> None:
+    """Show a message box over the page that the WebUI failed, with the details (a stack trace). It is
+    pyriShowLoadError in pyri-webui-server's webui_bootstrap.js, which works before anything else is loaded."""
+    try:
+        if message is None:
+            js.pyriShowLoadError(title, details)
+        else:
+            js.pyriShowLoadError(title, details, message)
+    except Exception:
+        # An older pyri-webui-server without pyriShowLoadError: at least the console has the error
+        traceback.print_exc()
+        print(f"{title}\n{details}")
+
+
 class PyriWebUIBrowser:
 
     def __init__(self, loop: "RobotRaconteur.WebLoop", config: Dict[str,Any]):
@@ -40,6 +54,8 @@ class PyriWebUIBrowser:
         self._device_infos_update_running = False
 
         self.js_loader = JsLoader()
+        # Set when the loading screen is hidden
+        self._loaded = False
 
         self._vue_core = None
         
@@ -119,8 +135,8 @@ class PyriWebUIBrowser:
 
             for i in range(100):
                 if i > 50:
-                    dialogs.alert("Could not connect to devices states service")
-                    return
+                    raise Exception("Could not connect to the devices states service (devices_states). Check that "
+                                    "pyri-core is running and that the devices_states service started.")
                 if "devices_states" in self._device_manager.get_device_names():
                     break
                 await asyncio.sleep(0.1)
@@ -141,12 +157,18 @@ class PyriWebUIBrowser:
             
             
             await self.hide_loading_screen()
+            self._loaded = True
 
             while True:
                 await asyncio.sleep(0.1)
                 await self.update()
-        except:
-            traceback.print_exc()
+        except Exception:
+            if not self._loaded:
+                show_load_error("Starting the WebUI failed", traceback.format_exc())
+            else:
+                show_load_error("The WebUI stopped because of an error", traceback.format_exc(),
+                                "The PyRI WebUI stopped updating because of an error. Reload the page to start it "
+                                "again. The details below show where the error happened.")
 
     async def update(self):
         try:
