@@ -6,7 +6,7 @@ from typing import NamedTuple, List
 from enum import Enum
 import threading
 import traceback
-import appdirs
+import platformdirs
 from pathlib import Path
 import sys
 from datetime import datetime
@@ -302,7 +302,7 @@ def main():
         parser_results, _ = parser.parse_known_args()
 
         timestamp = datetime.now().strftime("pyri-core-%Y-%m-%d--%H-%M-%S")
-        log_dir = Path(appdirs.user_log_dir(appname="pyri-project")).joinpath(timestamp)
+        log_dir = Path(platformdirs.user_log_dir(appname="pyri-project")).joinpath(timestamp)
         log_dir.mkdir(parents=True, exist_ok=True)
         def loop_in_thread(loop):
             asyncio.set_event_loop(loop)

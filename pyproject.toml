@@ -21,7 +21,7 @@ dependencies = [
     'RobotRaconteur',
     'numpy',
     'PyYAML',
-    'appdirs'    
+    'platformdirs'    
 ]
 
 [project.optional-dependencies]
