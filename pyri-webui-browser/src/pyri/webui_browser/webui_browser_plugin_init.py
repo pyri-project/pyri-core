@@ -20,8 +20,6 @@ async def plugin_init(core: "PyriWebUIBrowser"):
     await core.js_loader.load_js_src("/deps/bootstrap-vue/dist/bootstrap-vue.js")
     await core.js_loader.load_js_src("/deps/bootstrap-table/dist/bootstrap-table.js")
     await core.js_loader.load_js_src("/deps/bootstrap-table/dist/bootstrap-table-vue.js")
-    await core.js_loader.load_js_src("/deps/cropperjs/dist/cropper.min.js")
-    await core.js_loader.load_js_src("/deps/cropperjs/dist/cropper.min.css")
 
 
     # The in-page dialogs (dialogs.py) can open over a b-modal: let them take the focus
