@@ -1,3 +1,4 @@
+from . import dialogs
 from typing import Dict, Any
 from .plugins.panel import get_all_webui_browser_panels_infos, get_all_webui_default_browser_panels
 from .plugins.component import register_all_webui_browser_components
@@ -118,7 +119,7 @@ class PyriWebUIBrowser:
 
             for i in range(100):
                 if i > 50:
-                    js.window.alert("Could not connect to devices states service")
+                    dialogs.alert("Could not connect to devices states service")
                     return
                 if "devices_states" in self._device_manager.get_device_names():
                     break

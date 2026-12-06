@@ -1,3 +1,4 @@
+from pyri.webui_browser import dialogs
 import importlib.resources
 from RobotRaconteur.Client import *
 from .. import util
@@ -91,13 +92,13 @@ class PyriGlobalsListComponent(PyriVue):
 
     @vue_method
     def variable_open(self, name):
-        js.alert("Variable open")
+        dialogs.alert("Variable open")
         #p = PyriBlocklyProgramPanel(name,self.core,self.device_manager)
 
 
     @vue_method
     async def variable_copy(self,name):
-        copy_name = js.prompt("Variable copy name")
+        copy_name = await dialogs.prompt("Variable copy name")
         if not copy_name:
             return
         try:
@@ -117,11 +118,11 @@ class PyriGlobalsListComponent(PyriVue):
 
     @vue_method
     def variable_info(self, name):
-        js.window.alert(f"Variable info: {name}")
+        dialogs.alert(f"Variable info: {name}")
 
     @vue_method
     async def variable_delete(self,name):
-        if not js.window.confirm(f"Delete global variable: \"{name}\"?"):       
+        if not await dialogs.confirm(f"Delete global variable: \"{name}\"?"):       
             return
         try:
             var_storage = self.core.device_manager.get_device_subscription("variable_storage").GetDefaultClient()
@@ -144,7 +145,7 @@ class PyriGlobalsListComponent(PyriVue):
             return
 
         names_text = ", ".join(names)
-        ret = js.confirm(f"Delete variables {names_text}?")
+        ret = await dialogs.confirm(f"Delete variables {names_text}?")
         if not ret:
             return
 
@@ -231,12 +232,12 @@ class PyriGlobalsListComponent(PyriVue):
             var_name = self.new_variable_name
             m = re.match("^[a-zA-Z](?:\\w*[a-zA-Z0-9])?$", var_name)
             if not m:
-                js.alert(f"The variable name \"{var_name}\" is invalid")
+                dialogs.alert(f"The variable name \"{var_name}\" is invalid")
                 return
             
             var_type1 = self.new_variable_type_selected
             if len(var_type1) == 0:
-                js.alert(f"The variable type must be selected")
+                dialogs.alert(f"The variable type must be selected")
                 return
             
             var_type2 = var_type1.split(",")
@@ -246,7 +247,7 @@ class PyriGlobalsListComponent(PyriVue):
             db = self.core.device_manager.get_device_subscription("variable_storage").GetDefaultClient()
             ex_var_names = await db.async_filter_variables("globals",var_name,[],None)
             if len(ex_var_names) > 0:
-                js.alert(f"The variable name \"{var_name}\" already exstis")
+                dialogs.alert(f"The variable name \"{var_name}\" already exstis")
                 return
 
             from ..plugins.variable_dialog import show_webui_browser_variable_new_dialog

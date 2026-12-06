@@ -1,3 +1,4 @@
+from pyri.webui_browser import dialogs
 from typing import List, Dict, Callable, Any
 import importlib.resources
 import js
@@ -232,7 +233,7 @@ class PyriDevicesComponent(PyriVue):
             self.detected_devices = to_js2(vue_devs)
         except:            
             traceback.print_exc()
-            js.alert(f"Refresh add device failed:\n\n{traceback.format_exc()}")
+            dialogs.alert(f"Refresh add device failed:\n\n{traceback.format_exc()}")
 
     @vue_method
     def device_add(self, evt):
@@ -248,20 +249,20 @@ class PyriDevicesComponent(PyriVue):
 
         except:            
             traceback.print_exc()
-            js.alert(f"Add device failed:\n\n{traceback.format_exc()}")
+            dialogs.alert(f"Add device failed:\n\n{traceback.format_exc()}")
 
     @vue_method
     async def add_device_selected(self, selected_device):
         try:
             self.bv_modal.hide("add-device-modal")
-            local_dev_name = js.prompt("Enter local device name")
+            local_dev_name = await dialogs.prompt("Enter local device name")
             dev_manager = self.core.device_manager.device_manager.GetDefaultClient()
             ident_util = IdentifierUtil(client_obj=dev_manager)
             dev = ident_util.StringToIdentifier(selected_device)
             await dev_manager.async_add_device(dev,local_dev_name,[],None)
         except:            
             traceback.print_exc()
-            js.alert(f"Add device failed:\n\n{traceback.format_exc()}")
+            dialogs.alert(f"Add device failed:\n\n{traceback.format_exc()}")
 
     @vue_method
     async def device_info(self, dev_name):
@@ -289,11 +290,11 @@ class PyriDevicesComponent(PyriVue):
             self.bv_modal.show("device-info-modal")
         except:            
             traceback.print_exc()
-            js.alert(f"Get device info failed:\n\n{traceback.format_exc()}")
+            dialogs.alert(f"Get device info failed:\n\n{traceback.format_exc()}")
 
     @vue_method
     async def device_remove(self, dev_name):
-        ret = js.confirm(f"Remove device {dev_name}?")
+        ret = await dialogs.confirm(f"Remove device {dev_name}?")
         if not ret:
             return
         try:
@@ -301,7 +302,7 @@ class PyriDevicesComponent(PyriVue):
             await dev_manager.async_remove_device(dev_name,None)
         except:
             traceback.print_exc()
-            js.alert(f"Device remove failed:\n\n{traceback.format_exc()}")
+            dialogs.alert(f"Device remove failed:\n\n{traceback.format_exc()}")
 
     @vue_method
     async def device_remove_selected(self, *args):
@@ -318,7 +319,7 @@ class PyriDevicesComponent(PyriVue):
             return
 
         dev_names_text = ", ".join(dev_names)
-        ret = js.confirm(f"Remove devices {dev_names_text}?")
+        ret = await dialogs.confirm(f"Remove devices {dev_names_text}?")
         if not ret:
             return
         try:            
@@ -327,7 +328,7 @@ class PyriDevicesComponent(PyriVue):
                 await dev_manager.async_remove_device(dev_name,None)
         except:
             traceback.print_exc()
-            js.alert(f"Device remove failed:\n\n{traceback.format_exc()}")
+            dialogs.alert(f"Device remove failed:\n\n{traceback.format_exc()}")
         
     @vue_method
     def implemented_types(self, local_name):
