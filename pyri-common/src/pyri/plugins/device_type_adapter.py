@@ -53,6 +53,6 @@ def create_device_type_adapter(robotraconteur_type: str, client_subscription: An
     for f in factories:
         rr_types = f.get_robotraconteur_types()
         if robotraconteur_type in rr_types:
-            return f.create_device_type_adapter(str, client_subscription, node)
+            return f.create_device_type_adapter(robotraconteur_type, client_subscription, node)
     
     assert False, "Invalid robotraconteur_type device type adapter requested"

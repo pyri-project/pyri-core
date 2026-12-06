@@ -70,6 +70,9 @@ def get_all_service_node_launches() -> Dict[str,List[ServiceNodeLaunch]]:
     factories = get_all_service_node_launch_plugin_factories()
 
     for factory in factories:
-        launches[factory.get_plugin_name()] = factory.get_service_node_launches()
+        name = factory.get_plugin_name()
+        if name in launches:
+            warnings.warn(f"Two service node launch plugins are named {name!r}: using the last one")
+        launches[name] = factory.get_service_node_launches()
 
     return launches

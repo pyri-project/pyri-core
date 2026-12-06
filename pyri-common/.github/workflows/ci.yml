@@ -38,3 +38,7 @@ jobs:
                     importlib.import_module(m.name)
                     print("imported", m.name)
         EOF
+    - name: Test
+      shell: bash
+      working-directory: pyri-common
+      run: python -m pytest -v test

@@ -18,9 +18,6 @@ def get_sandbox_functions_plugin_factories() -> List[PyriSandboxFunctionsPluginF
     return plugin_util.get_plugin_factories("pyri.plugins.sandbox_functions")
     
 def get_all_plugin_sandbox_functions() -> Dict[str,Callable]:
-
-    ret = dict()
-    factories = get_sandbox_functions_plugin_factories()        
-    for factory in factories:        
-        ret.update(factory.get_sandbox_functions())        
-    return ret
+    return plugin_util.merge_plugin_dicts(
+        "sandbox function",
+        ((f.get_plugin_name(), f.get_sandbox_functions()) for f in get_sandbox_functions_plugin_factories()))
