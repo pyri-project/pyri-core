@@ -446,6 +446,9 @@ class PyriDevicesComponent(PyriVue):
             except:
                 traceback.print_exc()
                 self.device_list = to_js2([])
+                # Rebuild the table on the next update, not only when the devices change
+                last_devices = set()
+                device_table = []
             
             await asyncio.sleep(0.5)
         

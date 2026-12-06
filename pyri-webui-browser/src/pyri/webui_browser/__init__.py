@@ -55,6 +55,7 @@ class PyriWebUIBrowser:
 
         self._device_infos = dict()
         self._device_infos_update_running = False
+        self._last_device_infos_refresh = 0.0
 
         self.js_loader = JsLoader()
         # Set when the loading screen is hidden
@@ -234,6 +235,11 @@ class PyriWebUIBrowser:
 
             update_devices = []
 
+            # Forget the devices that were removed: a device added later with the same local name may be different
+            for d in list(self._device_infos):
+                if d not in devices_states.devices_states:
+                    del self._device_infos[d]
+
             for d in devices_states.devices_states.keys():
                 if d not in self._device_infos:
                     self._device_infos[d] = dict()
@@ -251,10 +257,20 @@ class PyriWebUIBrowser:
         try:
             self._device_infos_update_running = True
             states_connected, states = self._devices_states_obj_sub.TryGetDefaultClient()
+            refresh_devices = False
             for d in local_device_names:
                 if not "device_info" in self._device_infos[d]:
-                    self._device_infos[d]["device_info"] = self._device_manager.get_device_info(d)
-                if self._devices_states_value.devices_states[d].connected and states_connected:
+                    try:
+                        self._device_infos[d]["device_info"] = self._device_manager.get_device_info(d)
+                    except KeyError:
+                        # The devices states service has the device before the device manager client refreshes its
+                        # list of devices (every 15 seconds): refresh it now
+                        refresh_devices = True
+                        continue
+                # The device may have been removed while this waited for the device infos
+                devices_states = self._devices_states_value
+                state = devices_states.devices_states.get(d) if devices_states is not None else None
+                if state is not None and state.connected and states_connected:
                     if not "standard_info" in self._device_infos[d]:
                         try:
                             self._device_infos[d]["standard_info"] = await states.async_getf_standard_device_info(d,None)
@@ -267,6 +283,9 @@ class PyriWebUIBrowser:
                         except:
                             traceback.print_exc()
 
+            if refresh_devices and time.monotonic() - self._last_device_infos_refresh > 1.0:
+                self._last_device_infos_refresh = time.monotonic()
+                await self._device_manager.async_refresh_devices(1)
         finally:
             self._device_infos_update_running = False
 
