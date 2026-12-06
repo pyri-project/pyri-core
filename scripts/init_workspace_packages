@@ -1,5 +1,9 @@
 #!/bin/bash
 
+# Install the PyRI packages of the workspace in the venv as editable installs, and set up the WebUI with the
+# workspace's browser packages (pyri-webui-install, run by pyri-cli dev --dev-install-webui). Run it again after
+# changing a pyproject.toml file or a browser package.
+
 set -e
 
 SCRIPT=$(readlink -f "$0")
@@ -7,39 +11,7 @@ SCRIPTPATH=$(dirname "$SCRIPT")
 
 cd $SCRIPTPATH/..
 
-if ! [ -x "$(command -v npm)" ]; then
-  echo NodeJS npm command is not found. Install NodeJS before continuing
-  exit 1
-fi
+./venv/bin/python -m pip install -e pyri-common -e pyri-webui-resources -e pyri-cli
 
-./venv/bin/python -m pip install requests packaging wheel
-
-./venv/bin/python -m pip uninstall pyri-common -y || true
-./venv/bin/python -m pip uninstall pyri-variable-storage -y || true
-./venv/bin/python -m pip uninstall pyri-device-manager -y || true
-./venv/bin/python -m pip uninstall pyri-devices-states -y || true
-./venv/bin/python -m pip uninstall pyri-sandbox -y || true
-./venv/bin/python -m pip uninstall pyri-webui-server -y || true
-./venv/bin/python -m pip uninstall pyri-core -y || true
-./venv/bin/python -m pip uninstall pyri-robotics -y || true
-./venv/bin/python -m pip uninstall pyri-vision -y || true
-./venv/bin/python -m pip uninstall pyri-program-master -y || true
-./venv/bin/python -m pip uninstall pyri-example-plugin -y || true
-
-./venv/bin/python -m pip install -e pyri-common
-./venv/bin/python -m pip install -e pyri-variable-storage
-./venv/bin/python -m pip install -e pyri-device-manager
-./venv/bin/python -m pip install -e pyri-devices-states
-./venv/bin/python -m pip install -e pyri-sandbox
-./venv/bin/python -m pip install -e pyri-webui-server
-./venv/bin/python -m pip install -e pyri-core
-./venv/bin/python -m pip install -e pyri-robotics
-./venv/bin/python -m pip install -e pyri-vision
-./venv/bin/python -m pip install -e pyri-program-master
-./venv/bin/python -m pip install -e pyri-example-plugin
-
-./venv/bin/pyri-sandbox-service --install-blockly-compiler
-
-cd scripts
-../venv/bin/python install_webui_browser_wheels.py
-../venv/bin/python install_webui_browser_deps.py
+# pyri-cli dev finds the packages in the subfolders of the current directory, by their pyproject.toml keywords
+./venv/bin/pyri-cli dev --dev-install-runtime --dev-install-webui

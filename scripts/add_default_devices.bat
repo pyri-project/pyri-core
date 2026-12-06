@@ -2,6 +2,10 @@
 
 setlocal
 
+rem Add the PyRI services to the device manager, when running them without pyri-core (pyri-core adds them itself)
+
+cd %~dp0
+
 ..\venv\Scripts\python add_device.py pyri_variable_storage variable_storage
 ..\venv\Scripts\python add_device.py pyri_devices_states devices_states
 ..\venv\Scripts\python add_device.py pyri_sandbox sandbox
