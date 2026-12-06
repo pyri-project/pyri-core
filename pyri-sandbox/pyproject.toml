@@ -21,7 +21,8 @@ dependencies = [
     'appdirs',
     'RobotRaconteur>=1.2.0',
     'RobotRaconteurCompanion>=0.4.0',
-    'RestrictedPython'   
+    'RestrictedPython',
+    'quickjs-ng',
 ]
 
 [project.optional-dependencies]
@@ -54,4 +55,4 @@ requires = [
 ]
 
 [tool.setuptools.package-data]
-'pyri.sandbox' = ['*.robdef','*.js','*.yml']
+'pyri.sandbox' = ['*.robdef','*.yml','blockly_js/*','blockly_js/xmldom/*']

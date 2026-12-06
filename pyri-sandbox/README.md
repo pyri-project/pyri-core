@@ -34,34 +34,30 @@ This service may use any standard `--robotraconteur-*` service node options.
 
 This service uses the `DeviceManagerClient`, which needs to connect to the device manager service to find other devices. This can be done using discovery based on a Robot Raconteur device identifier, or using a specified Robot Raconteur URL. If neither is specified, the `DeviceManagerClient` will search for the identifier named `pyri_device_manager` on the local machine.
 
-## JavaScript Blockly Directory
+## Blockly Compiler
 
-The Blockly compiler is a Node.js JavaScript script, and requires many NPM packages. This requires installing the JavaScript packages and compilation script after the Python package has been installed. With the `pyri-conda-superpack`, all additional files are included so this is not necessary. If installing from a cloned repository, it is necessary to run the service with the `--install-blockly-compiler` flag to install the additional files.
+Blockly procedures are compiled to Python by Blockly and its Python generator, running in the QuickJS JavaScript
+engine ([quickjs-ng](https://pypi.org/project/quickjs-ng/)) inside the sandbox service. Node.js is not needed.
 
-The location of the additional directory can be set using the `PYRI_SANDBOX_BLOCKLY_COMPILER_DIR` environmental variable. If not set, the location defaults to the following on different platforms:
+The JavaScript is in `src/pyri/sandbox/blockly_js`:
 
-| Platform | Directory |
-| ---      | ---       |
-| Windows | %LOCALAPPDATA%\pyri-project\pyri-sandbox\blockly_compiler |
-| Linux | ~/.local/share/pyri-sandbox/blockly_compiler |
+- Blockly and [@xmldom/xmldom](https://github.com/xmldom/xmldom), vendored from the npm registry by
+  `python tools/update_blockly_js.py`. Change the versions in that script to update them.
+- `pyri_env.js`: the parts of a browser environment that Blockly needs and QuickJS does not have
+- `pyri_blockly_compile.js`: defines the PyRI blocks and compiles a procedure
+
+To try changes to the JavaScript without reinstalling, set `PYRI_SANDBOX_BLOCKLY_COMPILER_DIR` (or the
+`--blockly-compiler-dir` option) to a directory with the same files.
+
+A Blockly procedure in JSON format can be compiled from the command line:
+
+```
+python -m pyri.sandbox.blockly_compiler my_procedure.json
+```
 
 ## Development Setup
 
-Most users should use Conda with the `pyri-robotics-superpack` to install this package. Developers need to run several install steps beyond `pip` commands.
-
 See https://github.com/pyri-project/pyri-core for information on overall development environment configuration.
-
-The sandbox requires NodeJS and npm to be installed. On Ubuntu, run:
-
-```
-sudo apt-get install nodejs npm
-```
-
-Once NodeJS and npm are installed, run the following command to configure the Blockly compiler:
-
-```
-pyri-sandbox-service --install-blockly-compiler
-```
 
 ## Acknowledgment
 
