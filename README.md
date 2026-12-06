@@ -10,19 +10,25 @@ The Python Restricted Industrial (PyRI) Open Source Teach Pendant is designed to
 
 Demo video: https://www.youtube.com/watch?v=9KSYgGpG8mk
 
-Get started with PyRI by installing from using pip from a private package server. See [Documentation](#documentation) for the available documentation. It is highly recommended that the Robot Raconteur training simulator be installed and used to learn to use the software.
+Get started with PyRI by installing it with pip. See [Documentation](#documentation) for the available documentation. It is highly recommended that the Robot Raconteur training simulator be installed and used to learn to use the software.
 
-To install, run the following commands in a new directory. Only tested on Windows. Python 3.9 x64 is required.
+PyRI runs on Linux and Windows, with Python 3.11 to 3.14. To install, run the following commands in a new directory. On Linux:
 
 ```
-c:\python39\python -m venv venv
-venv\Scripts\activate
+python3 -m venv venv
+source venv/bin/activate
 python -m pip install --upgrade pip
 
-python -m pip install  --extra-index-url=https://pyri-project.github.io/pyri-package-server/  pyri-core pyri-cli pyri-device-manager pyri-devices-states pyri-program-master pyri-robotics pyri-robotics-motion-program pyri-sandbox pyri-variable-storage pyri-vision pyri-webui-server pyri-webui-resources
+python -m pip install pyri-core pyri-device-manager pyri-devices-states pyri-program-master pyri-sandbox pyri-variable-storage pyri-webui-server pyri-robotics pyri-vision
 
-pyri-cli webui-install --extra-index-url=https://pyri-project.github.io/pyri-package-server/ pyri-robotics-browser pyri-webui-browser pyri-vision-browser pyri-robotics-motion-program-browser
+pyri-webui-install
 ```
+
+On Windows, use `py -m venv venv` and `venv\Scripts\activate` instead of the first two commands.
+
+`pyri-robotics` and `pyri-vision` are optional: leave out the ones you don't need.
+
+`pyri-webui-install` sets up the files the WebUI loads in the browser: it downloads the Pyodide runtime and the JavaScript packages, and the browser packages (`pyri-webui-browser`, `pyri-robotics-browser`, `pyri-vision-browser`) that match the installed PyRI packages. Run it again after installing, removing or upgrading a PyRI package. It needs internet access; see [pyri-webui-resources](https://github.com/pyri-project/pyri-webui-resources) for installing on a computer without internet access.
 
 PyRI is now installed. To run, execute:
 
@@ -36,7 +42,14 @@ Use Firefox or Chrome to open http://localhost:8000 to see the user interface.
 The PyRI software is designed to work with Robot Raconteur device drivers, and Robot Raconteur proxy services for ROS devices. See https://github.com/robotraconteur/robotraconteur-directory for a directory of available drivers.
 
 
-To install the training simulator, see https://github.com/robotraconteur-contrib/robotraconteur_training_sim/blob/master/README.md . It is highly recommended that the training simulator be used to learn the PyRI software.
+To install the training simulator, a simulated UR5e robot with a vacuum gripper, an overhead camera and blocks to pick up, run:
+
+```
+python -m pip install robotraconteur-mini-training-sim
+robotraconteur-mini-training-sim
+```
+
+See https://github.com/robotraconteur/robotraconteur-mini-training-sim for more information. It is highly recommended that the training simulator be used to learn the PyRI software.
 
 ## Documentation
 
@@ -96,6 +109,7 @@ PyRI currently consists of the following packages:
 * `pyri-sandbox`: https://github.com/pyri-project/pyri-sandbox
 * `pyri-webui-server`: https://github.com/pyri-project/pyri-webui-server
 * `pyri-webui-browser`: https://github.com/pyri-project/pyri-webui-browser
+* `pyri-webui-resources`: https://github.com/pyri-project/pyri-webui-resources
 * `pyri-core`: https://github.com/pyri-project/pyri-core
 * `pyri-program-master`: https://github.com/pyri-project/pyri-program-master
 
@@ -110,6 +124,7 @@ Optional packages
 
 Additional developer tools:
 
+* `pyri-cli`: https://github.com/pyri-project/pyri-cli (command line tool, including the development workspace commands)
 * `pyri-example-plugin`: https://github.com/pyri-project/pyri-example-plugin
 * `pyri-scripts`: https://github.com/johnwason/pyri-scripts (development scripts and examples to trial components)
 
