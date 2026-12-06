@@ -208,7 +208,7 @@ The function `get_robdefs()` is expected to return a list of strings containing 
 
 The entry point `pyri.plugins.blockly` is used for this plugin type.
 
-See https://github.com/pyri-project/pyri-core/blob/master/pyri-program-master/src/pyri/program_master/robdef.py for an example of a robdef plugin. See https://github.com/pyri-project/pyri-program-master/blob/0c9be2eb9804bd9a572428cbe1e10feb0502ba98/setup.py#L28 for an example of the `entry_points` specification in `setup.py`.
+See https://github.com/pyri-project/pyri-core/blob/master/pyri-program-master/src/pyri/program_master/robdef.py for an example of a robdef plugin. See https://github.com/pyri-project/pyri-core/blob/master/pyri-program-master/pyproject.toml for an example of the entry point specification in `pyproject.toml`.
 
 
 ### Devices States Plugins
@@ -270,7 +270,7 @@ class ServiceNodeLaunch(NamedTuple):
 
 The `module_main` is the module that should be executed. It is started using `python -m <module_name>`
 
-The `add_arg_parser_options` and `prepare_service_args` functions are used to add additional command line options to `pyri-core`, which can then be passed to the service. See https://github.com/pyri-project/pyri-variable-storage/blob/7919cee3bf3569abaada1db9950a7530c7c79b9e/src/pyri/variable_storage/service_node_launch.py#L3 for an example of how these are used to add custom command line options.
+The `add_arg_parser_options` and `prepare_service_args` functions are used to add additional command line options to `pyri-core`, which can then be passed to the service. See https://github.com/pyri-project/pyri-core/blob/master/pyri-variable-storage/src/pyri/variable_storage/service_node_launch.py for an example of how these are used to add custom command line options.
 
 `default_devices` is used to specify that a device with a specified identifier name should be added. For instance, for variable storage `default_devices` is
 
@@ -349,7 +349,7 @@ Variable editors are used to create and edit new data types. These are accessed 
 
 The entry point `pyri.plugins.webui_browser_variable_dialog` is used for this plugin type.
 
-See https://github.com/pyri-project/pyri-vision/blob/master/pyri-vision-browser/src/pyri/vision_browser/dialogs/new_image_template_dialog.py, https://github.com/pyri-project/pyri-vision/blob/master/pyri-vision-browser/src/pyri/vision_browser/dialogs/new_image_template_dialog.html, and https://github.com/pyri-project/pyri-vision/blob/master/pyri-vision-browser/src/pyri/vision_browser/dialogs/vision_variable_dialogs.py for an example of a server plugin. See https://github.com/pyri-project/pyri-vision-browser/blob/af23af3b2dc0e2868d985c506646fcfbcaaa7082/setup.py#L24 for an example of the `entry_points` specification in `setup.py`.
+See https://github.com/pyri-project/pyri-vision/blob/master/pyri-vision-browser/src/pyri/vision_browser/dialogs/new_image_template_dialog.py, https://github.com/pyri-project/pyri-vision/blob/master/pyri-vision-browser/src/pyri/vision_browser/dialogs/new_image_template_dialog.html, and https://github.com/pyri-project/pyri-vision/blob/master/pyri-vision-browser/src/pyri/vision_browser/dialogs/vision_variable_dialogs.py for an example of a server plugin. See https://github.com/pyri-project/pyri-vision/blob/master/pyri-vision-browser/pyproject.toml for an example of the entry point specification in `pyproject.toml`.
 
 ## Conda Package Distribution
 
