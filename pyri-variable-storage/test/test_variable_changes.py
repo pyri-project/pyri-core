@@ -179,6 +179,25 @@ def test_updated_on_increases_and_matches_info(db):
     gen.Close()
 
 
+def test_getf_variable(db):
+    gen = db.getf_variable_changes("")
+    db.add_variable2("dev1", "var1", "string", _string("a"), ["t1"], {"k": "v"}, 0, _string("r"), 2, [], "doc1", False)
+    db.setf_variable_value("dev1", "var1", _string("b"))
+    v = db.getf_variable("dev1", "var1")
+    assert v.value.data == "b" and v.value.datatype == "string"
+    assert v.doc == "doc1"
+    assert v.info.name == "var1" and v.info.device == "dev1" and v.info.datatype == "string"
+    assert list(v.info.tags) == ["t1"] and dict(v.info.attributes) == {"k": "v"}
+    # The value comes with the updated_on of the last change, which the change stream gives too
+    res = gen.Next()
+    assert _seconds(v.info.updated_on) == _seconds(res.changes[-1].updated_on)
+    db.add_variable("dev1", "var2", "string", _string("c"), [])
+    assert db.getf_variable("dev1", "var2").doc == ""
+    with pytest.raises(RR.RobotRaconteurException):
+        db.getf_variable("dev1", "not_there")
+    gen.Close()
+
+
 def test_filter_and_reset(db, change_type_names):
     gen = db.getf_variable_changes('{"device": "procedure", "tags": {"$in": ["pyri", "blockly"]}}')
     db.add_variable("procedure", "p1", "string", _string("a"), ["pyri"])
@@ -386,7 +405,9 @@ def test_changes_rr(tmp_path, monkeypatch):
         res = gen.Next()
         assert res.complete
         assert _summary(res, names) == [("added", "procedure", "p1"), ("value", "procedure", "p1")]
-        assert _seconds(res.changes[-1].updated_on) == _seconds(c.getf_variable_info("procedure", "p1").updated_on)
+        v = c.getf_variable("procedure", "p1")
+        assert v.value.data == "b"
+        assert _seconds(res.changes[-1].updated_on) == _seconds(v.info.updated_on)
 
         # A Next that waits over Robot Raconteur, ended by a change
         def later():

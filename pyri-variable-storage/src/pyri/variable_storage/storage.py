@@ -48,6 +48,7 @@ class VariableStorageDB(object):
         self._rr_group_permission = self._node.GetStructureType("tech.pyri.variable_storage.VariableGroupPermission")
         self._variable_not_found = self._node.GetExceptionType("tech.pyri.variable_storage.VariableNotFound")
         self._variable_info = self._node.GetStructureType("tech.pyri.variable_storage.VariableInfo")
+        self._variable_value_and_info = self._node.GetStructureType("tech.pyri.variable_storage.VariableValueAndInfo")
         self._variable_change = self._node.GetStructureType("tech.pyri.variable_storage.VariableChange")
         self._variable_change_list = self._node.GetStructureType("tech.pyri.variable_storage.VariableChangeList")
         self._variable_change_type = self._node.GetConstants("tech.pyri.variable_storage")["VariableChangeType"]
@@ -102,24 +103,35 @@ class VariableStorageDB(object):
             variable_names = [row.variable_name for row in query.all()]
             return variable_names
 
-    def getf_variable_info(self, device: str, name: str) -> "tech.pyri.variable_storage.VariableInfo":  # noqa: F821 (a Robot Raconteur structure type)
-
+    def _make_variable_info(self, var: models.Variable):
+        # CALL LOCKED!
         res = self._variable_info()
+        res.name = var.name
+        res.device = var.device
+        res.datatype = var.datatype
+        res.persistence = var.persistence
+        res.default_protection = var.default_protection
+        res.created_on = _rr_varvalue_from_bytes(var.created_on, self._node).data
+        res.updated_on = _rr_varvalue_from_bytes(var.updated_on, self._node).data
+        res.tags = [t.tag for t in var.tags]
+        res.attributes = {a.name: a.value for a in var.attributes}
+        # TODO: permissions
+        return res
+
+    def getf_variable_info(self, device: str, name: str) -> "tech.pyri.variable_storage.VariableInfo":  # noqa: F821 (a Robot Raconteur structure type)
         with self._lock:
             var = self._query_variable(device, name)
+            return self._make_variable_info(var)
 
-            res.name = var.name
-            res.device = var.device
-            res.datatype = var.datatype
-            res.persistence = var.persistence
-            res.default_protection = var.default_protection
-            res.created_on = _rr_varvalue_from_bytes(var.created_on, self._node).data
-            res.updated_on = _rr_varvalue_from_bytes(var.updated_on, self._node).data
-            res.tags = [t.tag for t in var.tags]
-            res.attributes = {a.name: a.value for a in var.attributes}
-            # TODO: permissions
-
-        return res
+    def getf_variable(self, device: str, name: str) -> "tech.pyri.variable_storage.VariableValueAndInfo":  # noqa: F821 (a Robot Raconteur structure type)
+        # The value and info are read under one lock, so info.updated_on is the value's
+        with self._lock:
+            var = self._query_variable(device, name)
+            res = self._variable_value_and_info()
+            res.info = self._make_variable_info(var)
+            res.value = _rr_varvalue_from_bytes(var.value, self._node)
+            res.doc = var.doc if var.doc is not None else ""
+            return res
 
     def add_variable(self, device: str, name: str, datatype: str, value: Any, tags: List[str]) -> None:
 

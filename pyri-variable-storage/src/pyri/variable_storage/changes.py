@@ -6,9 +6,9 @@ evaluated by mingo in QuickJS (an embedded JavaScript engine, the quickjs-ng pac
 operators as robotraconteur_mcp. The JavaScript is in the filter_js directory: mingo (vendored by
 tools/update_filter_js.py) and pyri_variable_filter.js.
 
-A client starts a generator, then reads the variables it needs (getf_variable_info before the value, so that a
-change between the two is seen as newer than the value it has), then applies the changes Next() returns. A change
-only names the variable: the client reads its info and value again, so a change seen twice is harmless.
+A client starts a generator, then reads the variables it needs with getf_variable (the value and info together),
+then applies the changes Next() returns. A change only names the variable, with its updated_on: the client reads
+the variable again if it is newer than the one it has, so a change seen twice is harmless.
 """
 
 import collections

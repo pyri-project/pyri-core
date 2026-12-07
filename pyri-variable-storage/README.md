@@ -59,8 +59,8 @@ change its version in `tools/update_filter_js.py`, and run it.
 
 To keep a copy of variables up to date:
 
-1. Start the generator, then read the variables. Read `getf_variable_info` before the value, so that a change
-   between the two reads is seen as newer than the value read.
+1. Start the generator, then read the variables with `getf_variable`, which returns a variable's value, info, and
+   doc together, so `info.updated_on` is the value's.
 2. Call `Next()` in a loop. For each change, read the variable again if the change's `updated_on` is newer than the
    one read, or remove it if it was deleted. A change seen twice is harmless.
 3. Reload every variable of `device` (every variable, if `device` is empty) on a `reset` change, which

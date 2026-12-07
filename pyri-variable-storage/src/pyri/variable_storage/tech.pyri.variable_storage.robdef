@@ -57,6 +57,13 @@ struct VariableGroupPermission
     field VariableProtectionLevel permission
 end
 
+# A variable's value and info, read together, so that info.updated_on is the value's
+struct VariableValueAndInfo
+    field VariableInfo info
+    field varvalue value
+    field string doc
+end
+
 # A change to a variable. updated_on is the variable's updated_on after the change, as getf_variable_info returns
 # it (for deleted, the last one it had; for reset, zero). time is when the change happened. A reset change means
 # that every variable of device ("" for every device) may have changed: reload them
@@ -86,6 +93,7 @@ object VariableStorage
     function string{list} getf_device_names()
     function string{list} getf_variable_names(string device)
     function VariableInfo getf_variable_info(string device, string name)
+    function VariableValueAndInfo getf_variable(string device, string name)
 
     function void reset_variables()
     function void reset_variables_to_defaults()
@@ -127,7 +135,7 @@ object VariableStorage
     # filter, waiting up to 10 seconds for one, and otherwise returns an empty list. filter is a MongoDB query (JSON)
     # on the change, as mingo evaluates it, with change_type by name, such as
     # {"device": "procedure", "tags": {"$in": ["pyri", "blockly"]}}. "" matches every change. Reset changes are
-    # always returned. Start the generator before reading the variables, and read getf_variable_info before the
-    # value, so that no change is missed
+    # always returned. Start the generator before reading the variables, and read them with getf_variable, so
+    # that no change is missed and each value comes with its updated_on
     function VariableChangeList{generator} getf_variable_changes(string filter)
 end
