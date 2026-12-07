@@ -1,0 +1,66 @@
+name: Release
+
+# Publishing a GitHub release builds every package of this repository (each folder with a pyproject.toml) and
+# publishes them to PyPI with trusted publishing (no token). The release tag is the version, with or without a
+# leading v (0.4.0 or v0.4.0), and must match the version of every package.
+#
+# Running the workflow by hand (workflow_dispatch) only builds and checks the packages, without publishing.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.14'
+    - name: Check the versions
+      env:
+        TAG: ${{ github.event.release.tag_name }}
+      shell: python
+      run: |
+        import os, pathlib, sys, tomllib
+        packages = sorted(p.parent for p in pathlib.Path().glob("*/pyproject.toml"))
+        versions = {p.name: tomllib.loads((p / "pyproject.toml").read_text())["project"]["version"] for p in packages}
+        for name, version in versions.items():
+            print(f"{name}: {version}")
+        tag = os.environ["TAG"].removeprefix("v")
+        if tag:
+            wrong = [name for name, version in versions.items() if version != tag]
+            if wrong:
+                sys.exit(f"The release tag {tag} does not match the version of {', '.join(wrong)}")
+        elif len(set(versions.values())) != 1:
+            sys.exit("The packages have different versions")
+        with open(os.environ["GITHUB_ENV"], "a") as f:
+            f.write(f"PACKAGES={' '.join(p.name for p in packages)}\n")
+    - name: Build
+      run: |
+        python -m pip install build twine
+        for p in $PACKAGES; do
+          python -m build --outdir dist "$p"
+        done
+        python -m twine check --strict dist/*
+        ls -l dist
+    - uses: actions/upload-artifact@v4
+      with:
+        name: dist
+        path: dist
+
+  pypi:
+    needs: build
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+    permissions:
+      id-token: write
+    steps:
+    - uses: actions/download-artifact@v4
+      with:
+        name: dist
+        path: dist
+    - uses: pypa/gh-action-pypi-publish@release/v1
