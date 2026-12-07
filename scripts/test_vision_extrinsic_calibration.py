@@ -25,7 +25,7 @@ print(T)
 print(ret)
 
 img = image_util.compressed_image_to_array(ret.display_image)
-cv2.imshow(f"img", img)
+cv2.imshow("img", img)
 cv2.waitKey()
 
 cv2.destroyAllWindows()

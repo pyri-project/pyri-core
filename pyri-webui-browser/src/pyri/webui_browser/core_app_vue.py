@@ -14,7 +14,9 @@ class PyriWebUICoreAppVue(PyriVue):
 
     core_components = vue_data([])
 
-    async def add_component(self, component_type, component_ref, component_info={}, component_index=-1, timeout=2.5):
+    async def add_component(self, component_type, component_ref, component_info=None, component_index=-1, timeout=2.5):
+        if component_info is None:
+            component_info = {}
         component_dict = to_js2(
             {"component_type": component_type, "component_ref": component_ref, "component_info": to_js2(component_info)}
         )

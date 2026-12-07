@@ -189,7 +189,7 @@ class PyriGoldenLayout(PyriVue):
             await self.next_tick()
             await self.next_tick()
 
-            panel_pyobj = await self.get_panel_pyobj_wait(panel_config.panel_id)
+            await self.get_panel_pyobj_wait(panel_config.panel_id)
 
             component_item_config = {
                 "type": "component",

@@ -33,7 +33,7 @@ class PyriServiceNodeSetup(RR.RobotRaconteurNodeSetup):
         node=None,
         argv=None,
         rr_config=None,
-        extra_service_defs=[],
+        extra_service_defs=(),
         device_info_type="com.robotraconteur.device.DeviceInfo",
         device_info_arg=None,
         default_info=None,

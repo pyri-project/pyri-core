@@ -13,9 +13,7 @@ import ast
 
 
 def run_transformer(script_src):
-    byte_code = compile_restricted(
-        script_src, filename="<pyri module>", mode="exec", policy=PyriRestrictingNodeTransformer
-    )
+    compile_restricted(script_src, filename="<pyri module>", mode="exec", policy=PyriRestrictingNodeTransformer)
 
 
 def make_function(py_src):

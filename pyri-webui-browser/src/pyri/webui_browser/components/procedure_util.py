@@ -34,7 +34,7 @@ async def run_procedure(device_manager, name, vue_py_obj):
                 ),
             )
 
-    except Exception as e:
+    except Exception:
         msg = f"Run procedure {name} failed:\n\n{traceback.format_exc()}"
         msg1 = msg.splitlines()
         if len(msg1) > 14:
@@ -61,7 +61,7 @@ async def stop_all_procedure(device_manager):
         c = device_manager.get_device_subscription("sandbox").GetDefaultClient()
         await c.async_stop_all(None)
 
-    except Exception as e:
+    except Exception:
         dialogs.alert(f"Stop all procedures failed:\n\n{traceback.format_exc()}")
 
 
@@ -70,7 +70,7 @@ async def stop_program_master(device_manager):
         c = device_manager.get_device_subscription("program_master").GetDefaultClient()
         await c.async_stop(None)
 
-    except Exception as e:
+    except Exception:
         dialogs.alert(f"Stop program master failed:\n\n{traceback.format_exc()}")
 
 

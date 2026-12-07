@@ -1,5 +1,8 @@
-from typing import List, Dict, Any, NamedTuple
+from typing import List, Dict, Any, NamedTuple, TYPE_CHECKING
 from . import util as plugin_util
+
+if TYPE_CHECKING:
+    import RobotRaconteur
 
 
 class PyriDeviceTypeAdapterExtendedState(NamedTuple):

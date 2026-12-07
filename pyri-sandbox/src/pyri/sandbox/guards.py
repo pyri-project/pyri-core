@@ -245,6 +245,6 @@ def append_assign_name_guard(builtins_, extra_protected_names):
     return builtins_
 
 
-def get_pyri_builtins_with_name_guard(extra_protected_names=[]):
+def get_pyri_builtins_with_name_guard(extra_protected_names=()):
     builtins_ = get_pyri_bultins()
     return append_assign_name_guard(builtins_, extra_protected_names)

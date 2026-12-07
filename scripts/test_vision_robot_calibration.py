@@ -38,7 +38,7 @@ print(ret)
 
 for img1 in ret.display_images:
     img = image_util.compressed_image_to_array(img1)
-    cv2.imshow(f"img", img)
+    cv2.imshow("img", img)
     cv2.waitKey()
 
 cv2.destroyAllWindows()

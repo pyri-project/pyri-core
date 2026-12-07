@@ -11,7 +11,7 @@ class RRDevice_TypeAdapter(PyriDeviceTypeAdapter):
     """Adapter for com.robotraconteur.device.Device"""
 
     def __init__(self, client_subscription, node):
-        self._sub: "RobotRaconteur.ServiceSubscription" = client_subscription
+        self._sub: "RR.ServiceSubscription" = client_subscription
 
     async def get_extended_device_infos(self, timeout) -> Dict[str, RR.VarValue]:
 

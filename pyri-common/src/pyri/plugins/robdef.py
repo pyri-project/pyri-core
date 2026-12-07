@@ -4,6 +4,9 @@ import re
 import warnings
 from . import util as plugin_util
 
+if TYPE_CHECKING:
+    import RobotRaconteur
+
 
 class PyriRobDefPluginFactory:
     def __init__(self):

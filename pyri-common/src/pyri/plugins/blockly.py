@@ -259,7 +259,7 @@ def blockly_category_to_json(pyri_blockly_category):
     return typedload.dump(pyri_blockly_category)
 
 
-def blockly_block_from_json(category_json):
+def blockly_category_from_json(category_json):
     return typedload.load(category_json, PyriBlocklyCategory)
 
 

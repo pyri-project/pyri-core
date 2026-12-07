@@ -61,7 +61,6 @@ class PyriDevicesComponent(PyriVue):
 
     device_list_options = vue_data(
         lambda: {
-            "search": False,
             "showColumns": False,
             "showToggle": True,
             "search": True,

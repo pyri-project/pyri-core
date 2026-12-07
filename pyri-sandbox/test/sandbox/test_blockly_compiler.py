@@ -422,68 +422,6 @@ def test_blockly_compiler_time():
     run_blockly_compile_test(time_blockly_json, expected_pysrc)
 
 
-def test_blockly_compiler_time():
-    time_blockly_json = """
-{
-  "blocks": {
-    "languageVersion": 0,
-    "blocks": [
-      {
-        "type": "procedures_defnoreturn",
-        "id": "aaaaa",
-        "x": 20,
-        "y": 20,
-        "icons": {
-          "comment": {
-            "text": "Describe this function...",
-            "pinned": false,
-            "height": 80,
-            "width": 160
-          }
-        },
-        "fields": {
-          "NAME": "test_time"
-        },
-        "inputs": {
-          "STACK": {
-            "block": {
-              "type": "time_wait",
-              "id": ")MVN2x6X9p8XJ$hmA;_6",
-              "fields": {
-                "WAIT_TIME": 1
-              },
-              "next": {
-                "block": {
-                  "type": "time_wait_for_completion",
-                  "id": "~LRXWr17c)IC)*F9tP~!",
-                  "fields": {
-                    "DEVICE_NAME": "my_robot2",
-                    "TIMEOUT": 25.2
-                  },
-                  "next": {
-                    "block": {
-                      "type": "time_wait_for_completion_all",
-                      "id": "6q4N1-U}bgL-H+QQe^Y%",
-                      "fields": {
-                        "TIMEOUT": 1.5
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    ]
-  }
-}
-"""
-
-    expected_pysrc = '# Describe this function...\ndef test_time():\n  time_wait(float(1))\n  time_wait_for_completion("my_robot2", float(25.2))\n  time_wait_for_completion_all(float(1.5))\n'
-    run_blockly_compile_test(time_blockly_json, expected_pysrc)
-
-
 def test_blockly_compiler_linalg():
     linalg_blockly_json = """
 {

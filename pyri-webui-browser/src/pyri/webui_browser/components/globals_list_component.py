@@ -75,7 +75,6 @@ class PyriGlobalsListComponent(PyriVue):
             "search": True,
             "showColumns": False,
             "showToggle": True,
-            "search": True,
             "showSearchClearButton": True,
             "showRefresh": False,
             "cardView": True,
@@ -234,7 +233,7 @@ class PyriGlobalsListComponent(PyriVue):
 
             var_type1 = self.new_variable_type_selected
             if len(var_type1) == 0:
-                dialogs.alert(f"The variable type must be selected")
+                dialogs.alert("The variable type must be selected")
                 return
 
             var_type2 = var_type1.split(",")

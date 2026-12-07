@@ -11,7 +11,7 @@ class ProgramMaster_TypeAdapter(PyriDeviceTypeAdapter):
     """Adapter for tech.pyri.program_master.PyriProgramMaster"""
 
     def __init__(self, client_subscription, node):
-        self._sub: "RobotRaconteur.ServiceSubscription" = client_subscription
+        self._sub: "RR.ServiceSubscription" = client_subscription
         self._state_sub = self._sub.SubscribeWire("program_state")
         self._state_sub.InValueLifespan = 0.5
         self._node = node

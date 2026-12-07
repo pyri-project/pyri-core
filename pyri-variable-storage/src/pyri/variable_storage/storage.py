@@ -62,7 +62,7 @@ class VariableStorageDB(object):
             variable_names = [row.variable_name for row in query.all()]
             return variable_names
 
-    def getf_variable_info(self, device: str, name: str) -> "tech.pyri.variable_storage.VariableInfo":
+    def getf_variable_info(self, device: str, name: str) -> "tech.pyri.variable_storage.VariableInfo":  # noqa: F821 (a Robot Raconteur structure type)
 
         res = self._variable_info()
         with self._lock:

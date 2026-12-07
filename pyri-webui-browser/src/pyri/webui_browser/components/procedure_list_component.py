@@ -70,7 +70,6 @@ class PyriProcedureListComponent(PyriVue):
             "search": True,
             "showColumns": False,
             "showToggle": True,
-            "search": True,
             "showSearchClearButton": True,
             "showRefresh": False,
             "cardView": True,

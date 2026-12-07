@@ -11,4 +11,4 @@ def test_init_db():
     RRC.RegisterStdRobDefServiceTypes(node)
     robdef_plugins.register_all_plugin_robdefs(node)
 
-    db = VariableStorageDB("sqlite:///:memory:", node=node)
+    VariableStorageDB("sqlite:///:memory:", node=node)

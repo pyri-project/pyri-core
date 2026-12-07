@@ -1,6 +1,9 @@
-from typing import List, Dict, Callable, Any
+from typing import List, Dict, Callable, Any, TYPE_CHECKING
 import warnings
 from . import util as plugin_util
+
+if TYPE_CHECKING:
+    import sanic
 
 
 class PyriWebUIServerPluginFactory:
