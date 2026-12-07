@@ -49,8 +49,9 @@ async def add_default_devices(default_devices, exit_event, delay_seconds=5):
         return
 
     connect_filter = _DeviceManagerConnectFilter(RRN, "pyri_device_manager")
-    device_manager_sub = RRN.SubscribeServiceByType("tech.pyri.device_manager.DeviceManager",
-                                                    connect_filter.get_filter())
+    device_manager_sub = RRN.SubscribeServiceByType(
+        "tech.pyri.device_manager.DeviceManager", connect_filter.get_filter()
+    )
     try:
         await asyncio.sleep(delay_seconds)
         while not exit_event.is_set():
@@ -101,8 +102,9 @@ def main():
             service_node_launches.extend(launches)
 
         parser = argparse.ArgumentParser("PyRI Core Launcher")
-        parser.add_argument("--no-add-default-devices", action='store_true', default=False,
-                            help="Don't add default devices")
+        parser.add_argument(
+            "--no-add-default-devices", action="store_true", default=False, help="Don't add default devices"
+        )
         parser.add_argument("--quiet", action="store_true", help="Do not echo the services' output to the terminal")
         parser.add_argument("--gui", action="store_true", help="Show a window with a button to stop PyRI")
         for launch in service_node_launches:

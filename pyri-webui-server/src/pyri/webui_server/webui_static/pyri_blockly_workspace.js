@@ -38,7 +38,7 @@ async function loadBlockly()
                     minScale: 0.3,
                     scaleSpeed: 1.2
                 },
-            trashcan: true,  
+            trashcan: true,
             maxTrashcanContents: 32, // Default 32
             css:true,
             horizontalLayout: false, // Defaul: false
@@ -51,9 +51,9 @@ async function loadBlockly()
             media: "/deps/blockly/media/"
         });
 
-    
+
     // Blockly.Xml.domToWorkspace(document.getElementById('startBlocks'), workspace);
-    
+
     // For resizable workspace
     function onresize_cb(){
         blocklyDiv.style.width = parent_div.offsetWidth-5 + 'px';
@@ -71,7 +71,7 @@ async function loadBlockly()
     await loadBlocks()
 
     blockly_workspace = workspace
-    
+
 
     // Realtime Code Generation
     /*function myUpdateFunction(event) {
@@ -103,7 +103,7 @@ async function loadBlockly()
     //     // code_text = "from js import print_div\nprint_div('HELLO WORLD')";
     //     // code_text = "print_div('HELLO WORLD')\njog_joints(1,+1)";
     //     var code_text = Blockly.Python.workspaceToCode(workspace);
-        
+
     //     run_blockly(code_text);
     // });
 };

@@ -1,13 +1,13 @@
 from pyri.device_manager_client import DeviceManagerClient
 from RobotRaconteur.Client import *
 
-d = DeviceManagerClient('rr+tcp://localhost:59902?service=device_manager', autoconnect=False)
+d = DeviceManagerClient("rr+tcp://localhost:59902?service=device_manager", autoconnect=False)
 
 d.refresh_devices(1)
 
 d.connect_device("sandbox")
 
-c = d.get_device_client("sandbox",1)
+c = d.get_device_client("sandbox", 1)
 
 gen = c.getf_output()
 
@@ -19,7 +19,6 @@ while True:
         break
 
 
-
 # gen = c.execute_procedure("test_print_many", [])
 
 # while True:
@@ -27,8 +26,3 @@ while True:
 #          print(gen.Next().printed)
 #      except RR.StopIterationException:
 #          break
-
-
-
-
-    

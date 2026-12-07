@@ -34,8 +34,11 @@ def get_plugin_factories(plugin_type: str) -> List[Any]:
             # worth a warning
             if found[ep.name] == _entry_point_source(ep):
                 continue
-            warnings.warn(f"Duplicate {plugin_type} plugin {ep.name!r} from {_entry_point_source(ep)}: using the one "
-                          f"from {found[ep.name]}", stacklevel=2)
+            warnings.warn(
+                f"Duplicate {plugin_type} plugin {ep.name!r} from {_entry_point_source(ep)}: using the one "
+                f"from {found[ep.name]}",
+                stacklevel=2,
+            )
             continue
         found[ep.name] = _entry_point_source(ep)
         try:
@@ -57,8 +60,11 @@ def merge_plugin_dicts(what: str, plugin_dicts: Iterable[Tuple[str, Dict[str, An
     for plugin_name, d in plugin_dicts:
         for k, v in d.items():
             if k in ret:
-                warnings.warn(f"Plugin {plugin_name!r} provides {what} {k!r}, which plugin {source[k]!r} also "
-                              f"provides: using the one from {plugin_name!r}", stacklevel=2)
+                warnings.warn(
+                    f"Plugin {plugin_name!r} provides {what} {k!r}, which plugin {source[k]!r} also "
+                    f"provides: using the one from {plugin_name!r}",
+                    stacklevel=2,
+                )
             ret[k] = v
             source[k] = plugin_name
     return ret

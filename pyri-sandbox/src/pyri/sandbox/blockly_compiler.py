@@ -70,6 +70,7 @@ class BlocklyCompiler:
         plugins."""
         if blockly_blocks is None:
             from pyri.plugins.blockly import get_all_blockly_blocks
+
             blockly_blocks = get_all_blockly_blocks()
 
         arg = get_compile_request_args(procedure_name, procedure_src, blockly_blocks)
@@ -98,14 +99,10 @@ def get_compile_request_args(procedure_name, procedure_src, blockly_blocks):
 
     blockly_blocks_list = [blockly_block_to_json(b) for b in blockly_blocks.values()]
 
-    if (isinstance(procedure_src, str)):
+    if isinstance(procedure_src, str):
         procedure_src = json.loads(procedure_src)
 
-    return {
-        "name": procedure_name,
-        "blockly_json_src": procedure_src,
-        "blockly_blocks": blockly_blocks_list
-    }
+    return {"name": procedure_name, "blockly_json_src": procedure_src, "blockly_blocks": blockly_blocks_list}
 
 
 def compile_blockly_file(file, output=None, arg_file=None):
@@ -118,6 +115,7 @@ def compile_blockly_file(file, output=None, arg_file=None):
     procedure_name = block2["fields"]["NAME"]
 
     from pyri.plugins.blockly import get_all_blockly_blocks
+
     blockly_blocks = get_all_blockly_blocks()
 
     if arg_file is not None:
@@ -138,11 +136,12 @@ def compile_blockly_file(file, output=None, arg_file=None):
 
 def main():
 
-    parser = argparse.ArgumentParser(description='Compile a Blockly JSON file to Python')
-    parser.add_argument('--arg-file', type=argparse.FileType('w'), default=None,
-                        help="Output compiler argument to file")
-    parser.add_argument('--output', type=argparse.FileType('w'), default=None, help="Output filename")
-    parser.add_argument('file', type=argparse.FileType('r'), help="Blockly JSON file to compile")
+    parser = argparse.ArgumentParser(description="Compile a Blockly JSON file to Python")
+    parser.add_argument(
+        "--arg-file", type=argparse.FileType("w"), default=None, help="Output compiler argument to file"
+    )
+    parser.add_argument("--output", type=argparse.FileType("w"), default=None, help="Output filename")
+    parser.add_argument("file", type=argparse.FileType("r"), help="Blockly JSON file to compile")
 
     args = parser.parse_args()
 

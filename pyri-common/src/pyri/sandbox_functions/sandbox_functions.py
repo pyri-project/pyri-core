@@ -11,6 +11,7 @@ import json
 from RobotRaconteurCompanion.Util.GeometryUtil import GeometryUtil
 import re
 
+
 def util_copy(var):
     """
     Copy a local variable value
@@ -22,6 +23,7 @@ def util_copy(var):
 
     # TODO: Restrict which objects can be copied?
     return copy.deepcopy(var)
+
 
 def time_wait_for_completion(local_device_name: str, timeout: float):
     """
@@ -35,6 +37,7 @@ def time_wait_for_completion(local_device_name: str, timeout: float):
     """
     PyriSandboxContext.action_runner.wait_for_completion(local_device_name, timeout)
 
+
 def time_wait_for_completion_all(timeout: float):
     """
     Wait for all asynchronous operations on all devices to complete.
@@ -47,16 +50,18 @@ def time_wait_for_completion_all(timeout: float):
     """
     PyriSandboxContext.action_runner.wait_for_completion_all(timeout)
 
+
 def time_wait(seconds: float):
     """
     Wait for a specified time in seconds.
-    
+
     Parameters:
 
     * seconds (float) Time to wait in seconds
-    
+
     """
     time.sleep(seconds)
+
 
 def linalg_vector(string_vector: str):
     """
@@ -68,7 +73,8 @@ def linalg_vector(string_vector: str):
 
     Return (array): The parsed array
     """
-    return np.fromstring(string_vector,sep=",").tolist()
+    return np.fromstring(string_vector, sep=",").tolist()
+
 
 def linalg_matrix(string_matrix: str):
     """
@@ -86,6 +92,7 @@ def linalg_matrix(string_matrix: str):
     assert matrix_np.ndim == 1 or matrix_np.ndim == 2, "Matrix must be 1 or 2 dimensionsal"
     return matrix_np
 
+
 def linalg_fill_vector(length, value):
     """
     Create a new vector filled with specified value
@@ -98,7 +105,8 @@ def linalg_fill_vector(length, value):
     Return (array): The filled vector
     """
 
-    return np.full((length),value,dtype=np.float64)
+    return np.full((length), value, dtype=np.float64)
+
 
 def linalg_fill_matrix(m, n, value):
     """
@@ -113,7 +121,8 @@ def linalg_fill_matrix(m, n, value):
     Return (matrix): The filled matrix
     """
 
-    return np.full((m,n),value,dtype=np.float64)
+    return np.full((m, n), value, dtype=np.float64)
+
 
 def linalg_mat_transpose(matrix):
     """
@@ -128,6 +137,7 @@ def linalg_mat_transpose(matrix):
 
     return np.transpose(matrix)
 
+
 def linalg_mat_inv(matrix):
     """
     Compute multiplicative inverse of matrix
@@ -140,6 +150,7 @@ def linalg_mat_inv(matrix):
     """
 
     return np.linalg.inv(matrix)
+
 
 def linalg_negative(a):
     """
@@ -154,6 +165,7 @@ def linalg_negative(a):
 
     return np.negative(a)
 
+
 def linalg_mat_det(matrix):
     """
     Compute determinant of matrix
@@ -166,6 +178,7 @@ def linalg_mat_det(matrix):
     """
 
     return np.linalg.det(matrix)
+
 
 def linalg_mat_conj(matrix):
     """
@@ -180,6 +193,7 @@ def linalg_mat_conj(matrix):
 
     return np.conjugate(matrix).T
 
+
 def linalg_mat_eigenvalues(matrix):
     """
     Compute eigenvalues of matrix
@@ -193,6 +207,7 @@ def linalg_mat_eigenvalues(matrix):
 
     return np.linalg.eigvals(matrix)
 
+
 def linalg_mat_eigenvectors(matrix):
     """
     Compute eigenvectors of matrix
@@ -204,8 +219,9 @@ def linalg_mat_eigenvectors(matrix):
     Return (List[array]): The eigenvectors of the matrix
     """
 
-    w,v = np.linalg.eig(matrix)
+    w, v = np.linalg.eig(matrix)
     return v
+
 
 def linalg_min(a):
     """
@@ -220,6 +236,7 @@ def linalg_min(a):
 
     return np.min(a)
 
+
 def linalg_max(a):
     """
     Find maximum value in vector or matrix
@@ -233,6 +250,7 @@ def linalg_max(a):
 
     return np.max(a)
 
+
 def linalg_argmin(a):
     """
     Find the indices of the minimum value in vector or matrix
@@ -243,12 +261,13 @@ def linalg_argmin(a):
 
     Return (number or array): The minimum value indices
     """
-    
-    a1=np.array(a, dtype=np.float64)
+
+    a1 = np.array(a, dtype=np.float64)
     x = np.unravel_index(np.argmin(a1, axis=None), a1.shape)
     if len(x) == 1:
         return int(x[0])
     return x
+
 
 def linalg_argmax(a):
     """
@@ -261,11 +280,12 @@ def linalg_argmax(a):
     Return (number or array): The minimum value indices
     """
 
-    a1=np.array(a, dtype=np.float64)
+    a1 = np.array(a, dtype=np.float64)
     x = np.unravel_index(np.argmax(a1, axis=None), a1.shape)
     if len(x) == 1:
         return int(x[0])
     return x
+
 
 def linalg_mat_pinv(matrix):
     """
@@ -280,6 +300,7 @@ def linalg_mat_pinv(matrix):
 
     return np.linalg.pinv(matrix)
 
+
 def linalg_mat_trace(matrix):
     """
     Compute the trace of matrix
@@ -292,6 +313,7 @@ def linalg_mat_trace(matrix):
     """
 
     return np.trace(matrix)
+
 
 def linalg_mat_diag(matrix):
     """
@@ -306,6 +328,7 @@ def linalg_mat_diag(matrix):
 
     return np.diag(matrix)
 
+
 def linalg_hat(a):
     """
     Construct skew-symmetric matrix from vector
@@ -317,12 +340,13 @@ def linalg_hat(a):
     Return (matrix): The skew symmetric matrix
     """
 
-    a1 = np.array(a,dtype=np.float64)
+    a1 = np.array(a, dtype=np.float64)
     assert a1.shape == (3,)
     a = a1[0]
     b = a1[1]
     c = a1[2]
-    return [[0,-c,b],[c,0,-a],[-b,a,0]]
+    return [[0, -c, b], [c, 0, -a], [-b, a, 0]]
+
 
 def linalg_sum(a):
     """
@@ -337,6 +361,7 @@ def linalg_sum(a):
 
     return np.sum(a)
 
+
 def linalg_multiply(a):
     """
     Multiple all elements in vector or matrix
@@ -350,7 +375,8 @@ def linalg_multiply(a):
 
     return np.prod(a)
 
-def linalg_mat_add(a,b):
+
+def linalg_mat_add(a, b):
     """
     Add two matrices
 
@@ -359,12 +385,13 @@ def linalg_mat_add(a,b):
     a (matrix): The first matrix
     b (matrix): The second matrix
 
-    Return (matrix): The sum of the two matrices    
+    Return (matrix): The sum of the two matrices
     """
 
-    return np.add(a,b)
+    return np.add(a, b)
 
-def linalg_mat_subtract(a,b):
+
+def linalg_mat_subtract(a, b):
     """
     Subtract two matrices
 
@@ -376,9 +403,10 @@ def linalg_mat_subtract(a,b):
     Return (matrix): The result of (a-b)
     """
 
-    return np.subtract(a,b)
+    return np.subtract(a, b)
 
-def linalg_mat_multiply(a,b):
+
+def linalg_mat_multiply(a, b):
     """
     Multiply two matrices
 
@@ -390,9 +418,10 @@ def linalg_mat_multiply(a,b):
     Return (matrix): The matrix product of ab
     """
 
-    return np.matmul(a,b)
+    return np.matmul(a, b)
 
-def linalg_elem_add(a,b):
+
+def linalg_elem_add(a, b):
     """
     Add matrices/vectors a and b elementwise
 
@@ -405,9 +434,10 @@ def linalg_elem_add(a,b):
 
     """
 
-    return np.add(a,b)
+    return np.add(a, b)
 
-def linalg_elem_subtract(a,b):
+
+def linalg_elem_subtract(a, b):
     """
     Subtract matrices/vectors b from a elementwise
 
@@ -420,9 +450,10 @@ def linalg_elem_subtract(a,b):
 
     """
 
-    return np.subtract(a,b)
+    return np.subtract(a, b)
 
-def linalg_elem_multiply(a,b):
+
+def linalg_elem_multiply(a, b):
     """
     Multiply matrices/vectors a and b elementwise
 
@@ -435,9 +466,10 @@ def linalg_elem_multiply(a,b):
 
     """
 
-    return np.multiply(a,b)
+    return np.multiply(a, b)
 
-def linalg_elem_divide(a,b):
+
+def linalg_elem_divide(a, b):
     """
     Divide matrices/vectors a by b elementwise
 
@@ -450,9 +482,10 @@ def linalg_elem_divide(a,b):
 
     """
 
-    return np.divide(a,b)
+    return np.divide(a, b)
 
-def linalg_dot(a,b):
+
+def linalg_dot(a, b):
     """
     Compute dot product of a and b
 
@@ -465,9 +498,10 @@ def linalg_dot(a,b):
 
     """
 
-    return np.dot(a,b)
+    return np.dot(a, b)
 
-def linalg_cross(a,b):
+
+def linalg_cross(a, b):
     """
     Compute cross product of a and b
 
@@ -480,9 +514,10 @@ def linalg_cross(a,b):
 
     """
 
-    return np.cross(a,b)
+    return np.cross(a, b)
 
-def linalg_mat_solve(A,b):
+
+def linalg_mat_solve(A, b):
     """
     Solve Ax = b for x, given A and b
 
@@ -494,7 +529,8 @@ def linalg_mat_solve(A,b):
     Return (matrix): The solution for x
     """
 
-    return np.linalg.solve(A,b)
+    return np.linalg.solve(A, b)
+
 
 def linalg_vector_get_elem(a, n):
     """
@@ -505,10 +541,11 @@ def linalg_vector_get_elem(a, n):
     a (array): The vector
     n (int): The index
 
-    Return (number): a[n]    
+    Return (number): a[n]
     """
 
     return a[n]
+
 
 def linalg_vector_len(a):
     """
@@ -518,10 +555,11 @@ def linalg_vector_len(a):
 
     a (array): The vector
 
-    Return (number): The length of vector    
+    Return (number): The length of vector
     """
 
     return len(a)
+
 
 def linalg_vector_set_elem(a, n, v):
     """
@@ -538,6 +576,7 @@ def linalg_vector_set_elem(a, n, v):
     a1[n] = v
     return a1
 
+
 def linalg_matrix_get_elem(a, m, n):
     """
     Return matrix element m, n
@@ -548,10 +587,11 @@ def linalg_matrix_get_elem(a, m, n):
     m (int): The row index
     n (int): The column index
 
-    Return (number): a[m,n]    
+    Return (number): a[m,n]
     """
 
-    return a[m,n]
+    return a[m, n]
+
 
 def linalg_matrix_set_elem(a, m, n, v):
     """
@@ -566,8 +606,9 @@ def linalg_matrix_set_elem(a, m, n, v):
     v (float): The new value
     """
     a1 = a.copy()
-    a1[m,n] = v
+    a1[m, n] = v
     return a1
+
 
 def linalg_matrix_size(a):
     """
@@ -582,6 +623,7 @@ def linalg_matrix_size(a):
 
     return a.shape
 
+
 def global_variable_get(global_name):
     """
     Get the value of a global variable from the global variable table.
@@ -595,20 +637,20 @@ def global_variable_get(global_name):
 
     device_manager = PyriSandboxContext.device_manager
     var_storage = device_manager.get_device_client("variable_storage", 1)
-    v = var_storage.getf_variable_value("globals",global_name).data
+    v = var_storage.getf_variable_value("globals", global_name).data
     if not isinstance(v, np.ndarray):
         return v
-    var_info = var_storage.getf_variable_info("globals",global_name)
+    var_info = var_storage.getf_variable_info("globals", global_name)
     var_type = RR.TypeDefinition()
     var_type.FromString(var_info.datatype)
     if var_type.ArrayType == RR.DataTypes_ArrayTypes_none:
-        if issubclass(v.dtype.type,np.floating):
+        if issubclass(v.dtype.type, np.floating):
             return float(v[0])
-        elif issubclass(v.dtype.type,np.integer):
+        elif issubclass(v.dtype.type, np.integer):
             return int(v[0])
         return v[0]
     return v
-    
+
 
 def global_variable_set(global_name, value):
     """
@@ -623,12 +665,13 @@ def global_variable_set(global_name, value):
     """
 
     device_manager = PyriSandboxContext.device_manager
-    var_storage = device_manager.get_device_client("variable_storage", 1)    
-    var_info = var_storage.getf_variable_info("globals",global_name)
+    var_storage = device_manager.get_device_client("variable_storage", 1)
+    var_info = var_storage.getf_variable_info("globals", global_name)
     var_type = var_info.datatype
 
-    var_value = RR.VarValue(value,var_type)
+    var_value = RR.VarValue(value, var_type)
     var_storage.setf_variable_value("globals", global_name, var_value)
+
 
 def global_variable_add(global_name, datatype, value, persistence, reset_value):
     """
@@ -647,7 +690,7 @@ def global_variable_add(global_name, datatype, value, persistence, reset_value):
     """
 
     m = re.match("^[a-zA-Z](?:\\w*[a-zA-Z0-9])?$", global_name)
-    assert m, f"Global name \"{global_name}\" is invalid"
+    assert m, f'Global name "{global_name}" is invalid'
 
     datatype = datatype.lower()
     if datatype == "number":
@@ -665,7 +708,7 @@ def global_variable_add(global_name, datatype, value, persistence, reset_value):
     node = PyriSandboxContext.node
     var_storage = device_manager.get_device_client("variable_storage", 1)
 
-    var_consts = node.GetConstants('tech.pyri.variable_storage', var_storage)
+    var_consts = node.GetConstants("tech.pyri.variable_storage", var_storage)
     variable_persistence = var_consts["VariablePersistence"]
     variable_protection_level = var_consts["VariableProtectionLevel"]
 
@@ -681,8 +724,21 @@ def global_variable_add(global_name, datatype, value, persistence, reset_value):
     else:
         assert False, f"Invalid persistence for new global variable: {pers}"
 
-    var_storage.add_variable2("globals", global_name, rr_datatype, RR.VarValue(value, rr_datatype),
-        [],{},rr_pers,RR.VarValue(reset_value,rr_datatype), variable_protection_level["read_write"], [], "User created variable", False)
+    var_storage.add_variable2(
+        "globals",
+        global_name,
+        rr_datatype,
+        RR.VarValue(value, rr_datatype),
+        [],
+        {},
+        rr_pers,
+        RR.VarValue(reset_value, rr_datatype),
+        variable_protection_level["read_write"],
+        [],
+        "User created variable",
+        False,
+    )
+
 
 def global_variable_delete(global_name):
     """
@@ -694,9 +750,10 @@ def global_variable_delete(global_name):
     """
 
     device_manager = PyriSandboxContext.device_manager
-    var_storage = device_manager.get_device_client("variable_storage", 1)    
+    var_storage = device_manager.get_device_client("variable_storage", 1)
 
     var_storage.delete_variable("globals", global_name)
+
 
 def _convert_to_pose(a):
     # TODO: Convert named pose, transform, etc to pose
@@ -706,7 +763,8 @@ def _convert_to_pose(a):
         return a.pose
     return a
 
-def geometry_pose_new(x,y,z,r_r,r_p,r_y):
+
+def geometry_pose_new(x, y, z, r_r, r_p, r_y):
     """
     Create a new pose using XYZ-RPY format. Units are meters and degrees
 
@@ -722,13 +780,13 @@ def geometry_pose_new(x,y,z,r_r,r_p,r_y):
     Return (Pose): Pose named array
     """
 
+    xyz = np.array([x, y, z], dtype=np.float64)
+    rpy = np.deg2rad(np.array([r_r, r_p, r_y], dtype=np.float64))
 
-    xyz = np.array([x,y,z],dtype=np.float64)
-    rpy = np.deg2rad(np.array([r_r,r_p,r_y],dtype=np.float64))
+    geom_util = GeometryUtil(node=PyriSandboxContext.node)
 
-    geom_util = GeometryUtil(node = PyriSandboxContext.node)
+    return geom_util.xyz_rpy_to_pose(xyz, rpy)
 
-    return geom_util.xyz_rpy_to_pose(xyz,rpy)    
 
 def geometry_pose_component_get(pose, component_name):
     """
@@ -742,8 +800,8 @@ def geometry_pose_component_get(pose, component_name):
     Return (float): The pose value
     """
 
-    geom_util = GeometryUtil(node = PyriSandboxContext.node)
-    xyz,rpy = geom_util.pose_to_xyz_rpy(_convert_to_pose(pose))
+    geom_util = GeometryUtil(node=PyriSandboxContext.node)
+    xyz, rpy = geom_util.pose_to_xyz_rpy(_convert_to_pose(pose))
     rpy = np.rad2deg(rpy)
 
     if component_name == "X":
@@ -760,6 +818,7 @@ def geometry_pose_component_get(pose, component_name):
         return float(rpy[2])
     assert False, "Invalid pose component"
 
+
 def geometry_pose_component_set(pose, component_name, value):
     """
     Set an XYZ-RPY component of a pose. This function does not modify in place.
@@ -774,8 +833,8 @@ def geometry_pose_component_set(pose, component_name, value):
     Return (Pose): The new pose with updated value
 
     """
-    geom_util = GeometryUtil(node = PyriSandboxContext.node)
-    xyz,rpy = geom_util.pose_to_xyz_rpy(_convert_to_pose(pose))
+    geom_util = GeometryUtil(node=PyriSandboxContext.node)
+    xyz, rpy = geom_util.pose_to_xyz_rpy(_convert_to_pose(pose))
     rpy = np.rad2deg(rpy)
 
     if component_name == "X":
@@ -794,7 +853,8 @@ def geometry_pose_component_set(pose, component_name, value):
         assert False, "Invalid pose component"
 
     rpy = np.deg2rad(rpy)
-    return geom_util.xyz_rpy_to_pose(xyz,rpy)
+    return geom_util.xyz_rpy_to_pose(xyz, rpy)
+
 
 def geometry_pose_multiply(pose_a, pose_b):
     """
@@ -808,12 +868,12 @@ def geometry_pose_multiply(pose_a, pose_b):
     Return (Pose): The result of the multiplication
     """
 
-
-    geom_util = GeometryUtil(node = PyriSandboxContext.node)
+    geom_util = GeometryUtil(node=PyriSandboxContext.node)
     T_a = geom_util.pose_to_rox_transform(_convert_to_pose(pose_a))
     T_b = geom_util.pose_to_rox_transform(_convert_to_pose(pose_b))
     T_res = T_a * T_b
     return geom_util.rox_transform_to_pose(T_res)
+
 
 def geometry_pose_inv(pose):
     """
@@ -825,10 +885,11 @@ def geometry_pose_inv(pose):
 
     Return (Pose): The inverted pose
     """
-    geom_util = GeometryUtil(node = PyriSandboxContext.node)
+    geom_util = GeometryUtil(node=PyriSandboxContext.node)
     T_rox = geom_util.pose_to_rox_transform(_convert_to_pose(pose))
     T_res = T_rox.inv()
     return geom_util.rox_transform_to_pose(T_res)
+
 
 def proc_result_get():
     """
@@ -838,8 +899,8 @@ def proc_result_get():
     Return (str): The current result. Default is `DEFAULT`
     """
 
-
     return PyriSandboxContext.proc_result
+
 
 def proc_result_set(result):
     """
@@ -852,7 +913,7 @@ def proc_result_set(result):
     """
 
     PyriSandboxContext.proc_result = result
-    
+
 
 def _get_sandbox_functions():
     return {
@@ -906,8 +967,9 @@ def _get_sandbox_functions():
         "geometry_pose_multiply": geometry_pose_multiply,
         "geometry_pose_inv": geometry_pose_inv,
         "proc_result_get": proc_result_get,
-        "proc_result_set": proc_result_set
+        "proc_result_set": proc_result_set,
     }
+
 
 class PyriCommonSandboxFunctionsPluginFactory(PyriSandboxFunctionsPluginFactory):
     def get_plugin_name(self):

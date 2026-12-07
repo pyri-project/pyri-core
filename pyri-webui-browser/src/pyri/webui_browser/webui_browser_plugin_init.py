@@ -6,6 +6,7 @@ import js
 if TYPE_CHECKING:
     from . import PyriWebUIBrowser
 
+
 async def plugin_init(core: "PyriWebUIBrowser"):
 
     await core.js_loader.load_js_src("/deps/golden-layout/dist/bundle/umd/golden-layout.js", script_type="module")
@@ -21,18 +22,18 @@ async def plugin_init(core: "PyriWebUIBrowser"):
     await core.js_loader.load_js_src("/deps/bootstrap-table/dist/bootstrap-table.js")
     await core.js_loader.load_js_src("/deps/bootstrap-table/dist/bootstrap-table-vue.js")
 
-
     # The in-page dialogs (dialogs.py) can open over a b-modal: let them take the focus
     bv_config = js.JSON.parse('{"BModal": {"ignoreEnforceFocusSelector": ".pyri-dialog"}}')
     js.window.Vue.use(js.window.BootstrapVue, bv_config)
 
-class PyriBrowserWebUIPluginInitFactory(PyriWebUIPluginInitFactory):
 
+class PyriBrowserWebUIPluginInitFactory(PyriWebUIPluginInitFactory):
     def get_plugin_name(self) -> str:
         return "pyri-webui-browser"
 
     def get_plugin_init(self) -> Tuple[Callable[["PyriWebUIBrowser"], Awaitable], List[str]]:
         return plugin_init, []
+
 
 def get_webui_browser_plugin_init_factory():
     return PyriBrowserWebUIPluginInitFactory()

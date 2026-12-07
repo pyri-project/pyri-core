@@ -55,7 +55,7 @@ object VariableStorage
 
     property DeviceInfo device_info [readonly,nolock]
 
-    function string{list} getf_device_names()        
+    function string{list} getf_device_names()
     function string{list} getf_variable_names(string device)
     function VariableInfo getf_variable_info(string device, string name)
 

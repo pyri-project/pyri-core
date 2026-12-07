@@ -2,6 +2,7 @@ from fileinput import close
 from typing import List, Dict, Callable, Any, Tuple, TYPE_CHECKING
 from ..plugins.panel import PyriWebUIBrowserPanelInfo, PyriWebUIBrowserPanelPluginFactory
 from .. import PyriWebUIBrowser
+
 # from .devices_panel import add_devices_panel
 # from. program_panel import add_program_panel
 from ..golden_layout import PyriGoldenLayoutPanelConfig
@@ -9,19 +10,19 @@ from ..golden_layout import PyriGoldenLayoutPanelConfig
 _panel_infos = {
     "welcome": PyriWebUIBrowserPanelInfo(
         title="Welcome",
-        description = "Welcome panel",
-        panel_type = "welcome",
-        panel_category = "help",
+        description="Welcome panel",
+        panel_type="welcome",
+        panel_category="help",
         component_type="pyri-welcome",
-        priority=0
+        priority=0,
     ),
     "devices": PyriWebUIBrowserPanelInfo(
         title="Devices",
-        description = "Devices panel",
+        description="Devices panel",
         panel_type="devices",
         panel_category="devices",
         component_type="pyri-devices",
-        priority=1000
+        priority=1000,
     ),
     "procedure_list": PyriWebUIBrowserPanelInfo(
         title="Procedure List",
@@ -29,7 +30,7 @@ _panel_infos = {
         panel_type="procedure_list",
         panel_category="program",
         component_type="pyri-procedure-list",
-        priority=2000
+        priority=2000,
     ),
     "globals_list": PyriWebUIBrowserPanelInfo(
         title="Globals List",
@@ -37,7 +38,7 @@ _panel_infos = {
         panel_type="globals_list",
         panel_category="program",
         component_type="pyri-globals-list",
-        priority=3000
+        priority=3000,
     ),
     "procedure_output": PyriWebUIBrowserPanelInfo(
         title="Output",
@@ -45,7 +46,7 @@ _panel_infos = {
         panel_type="procedure_output",
         panel_category="program",
         component_type="pyri-procedure-output",
-        priority=4000
+        priority=4000,
     ),
     "program_main": PyriWebUIBrowserPanelInfo(
         title="Main",
@@ -53,8 +54,8 @@ _panel_infos = {
         panel_type="program_main",
         panel_category="program",
         component_type="pyri-program-main",
-        priority=5000
-    )
+        priority=5000,
+    ),
     # "program": PyriWebUIBrowserPanelInfo(
     #     title="Program",
     #     panel_type="program",
@@ -65,41 +66,42 @@ _panel_infos = {
 _panel_default_configs = {
     "welcome": PyriGoldenLayoutPanelConfig(
         component_type=_panel_infos["welcome"].component_type,
-        panel_id = "welcome",
-        panel_title = "Welcome",
-        closeable= False
+        panel_id="welcome",
+        panel_title="Welcome",
+        closeable=False,
     ),
     "devices": PyriGoldenLayoutPanelConfig(
         component_type=_panel_infos["devices"].component_type,
-        panel_id = "devices",
-        panel_title = "Devices",
-        closeable= False
+        panel_id="devices",
+        panel_title="Devices",
+        closeable=False,
     ),
     "procedure_list": PyriGoldenLayoutPanelConfig(
         component_type=_panel_infos["procedure_list"].component_type,
-        panel_id = "procedure_list",
-        panel_title = "Procedures",
-        closeable= False
+        panel_id="procedure_list",
+        panel_title="Procedures",
+        closeable=False,
     ),
     "globals_list": PyriGoldenLayoutPanelConfig(
         component_type=_panel_infos["globals_list"].component_type,
-        panel_id = "globals_list",
-        panel_title = "Globals",
-        closeable= False
+        panel_id="globals_list",
+        panel_title="Globals",
+        closeable=False,
     ),
     "procedure_output": PyriGoldenLayoutPanelConfig(
         component_type=_panel_infos["procedure_output"].component_type,
-        panel_id = "procedure_output",
-        panel_title = "Output",
-        closeable= False
+        panel_id="procedure_output",
+        panel_title="Output",
+        closeable=False,
     ),
     "program_main": PyriGoldenLayoutPanelConfig(
         component_type=_panel_infos["program_main"].component_type,
-        panel_id = "program_main_main",
-        panel_title = "Main",
-        closeable= False
-    )
+        panel_id="program_main_main",
+        panel_title="Main",
+        closeable=False,
+    ),
 }
+
 
 class PyriStandardPanelsWebUIBrowserPanelPluginFactory(PyriWebUIBrowserPanelPluginFactory):
     def __init__(self):
@@ -108,10 +110,12 @@ class PyriStandardPanelsWebUIBrowserPanelPluginFactory(PyriWebUIBrowserPanelPlug
     def get_plugin_name(self) -> str:
         return "pyri-webui-browser"
 
-    def get_panels_infos(self) -> Dict[str,PyriWebUIBrowserPanelInfo]:
+    def get_panels_infos(self) -> Dict[str, PyriWebUIBrowserPanelInfo]:
         return _panel_infos
 
-    def get_default_panels(self, layout_config: str = "default") -> List[Tuple[PyriWebUIBrowserPanelInfo, "PyriGoldenLayoutPanelConfig"]]:
+    def get_default_panels(
+        self, layout_config: str = "default"
+    ) -> List[Tuple[PyriWebUIBrowserPanelInfo, "PyriGoldenLayoutPanelConfig"]]:
         if layout_config.lower() == "default":
             return [
                 (_panel_infos["welcome"], _panel_default_configs["welcome"]),
@@ -119,10 +123,11 @@ class PyriStandardPanelsWebUIBrowserPanelPluginFactory(PyriWebUIBrowserPanelPlug
                 (_panel_infos["procedure_list"], _panel_default_configs["procedure_list"]),
                 (_panel_infos["globals_list"], _panel_default_configs["globals_list"]),
                 (_panel_infos["procedure_output"], _panel_default_configs["procedure_output"]),
-                (_panel_infos["program_main"], _panel_default_configs["program_main"])
+                (_panel_infos["program_main"], _panel_default_configs["program_main"]),
             ]
         else:
             return []
+
 
 def get_webui_browser_panel_factory():
     return PyriStandardPanelsWebUIBrowserPanelPluginFactory()

@@ -7,9 +7,9 @@ import numpy as np
 import uuid
 import traceback
 
+
 class PyriProgramMaster:
-    
-    def __init__(self, device_manager, device_info = None, node : RR.RobotRaconteurNode = None):
+    def __init__(self, device_manager, device_info=None, node: RR.RobotRaconteurNode = None):
         self._lock = threading.RLock()
         if node is None:
             self._node = RR.RobotRaconteurNode.s
@@ -17,13 +17,13 @@ class PyriProgramMaster:
             self._node = node
         self.device_info = device_info
 
-        self._program_state = self._node.GetStructureType('tech.pyri.program_master.PyriProgramState')
-        
+        self._program_state = self._node.GetStructureType("tech.pyri.program_master.PyriProgramState")
+
         self._device_manager = device_manager
         self._device_manager.connect_device_type("tech.pyri.sandbox.PyriSandbox")
         self._device_manager.connect_device_type("tech.pyri.variable_storage.VariableStorage")
         self._device_manager.refresh_devices(5)
-        
+
         self._refresh_counter = 0
 
         self._devices = dict()
@@ -31,9 +31,9 @@ class PyriProgramMaster:
 
         self._date_time_util = DateTimeUtil(self._node)
         self._uuid_util = UuidUtil(self._node)
-        self._date_time_utc_type = self._node.GetPodDType('com.robotraconteur.datetime.DateTimeUTC')
-        self._isoch_info = self._node.GetStructureType('com.robotraconteur.device.isoch.IsochInfo')
-        self._consts = self._node.GetConstants('tech.pyri.program_master')
+        self._date_time_utc_type = self._node.GetPodDType("com.robotraconteur.datetime.DateTimeUTC")
+        self._isoch_info = self._node.GetStructureType("com.robotraconteur.device.isoch.IsochInfo")
+        self._consts = self._node.GetConstants("tech.pyri.program_master")
         self._flags = self._consts["PyriProgramStateFlags"]
 
         self._current_program = "main"
@@ -64,22 +64,22 @@ class PyriProgramMaster:
         self._timer.Start()
 
     def _zero_uuid(self):
-        return self._uuid_util.UuidFromPyUuid(uuid.UUID(bytes=b'\x00'*16))
+        return self._uuid_util.UuidFromPyUuid(uuid.UUID(bytes=b"\x00" * 16))
 
     def RRServiceObjectInit(self, ctx, service_path):
         self._downsampler = RR.BroadcastDownsampler(ctx)
         self._downsampler.AddWireBroadcaster(self.program_state)
         self._downsampler.AddWireBroadcaster(self.device_clock_now)
 
-    def _timer_cb(self,evt):
+    def _timer_cb(self, evt):
         with self._lock:
-            self._seqno+=1
+            self._seqno += 1
 
             s = self._program_state()
 
             s.ts = self._date_time_util.TimeSpec3Now()
             s.seqno = self._seqno
-            
+
             if len(self._current_program) == 0:
                 s.active_program = ""
                 s.program_state_flags = self._flags["no_program_loaded"] | self._flags["error"]
@@ -100,20 +100,19 @@ class PyriProgramMaster:
                     flags |= self._flags["ready"]
                 s.program_state_flags = flags
 
-                
             s.current_step = self._current_step_id
             s.current_step_name = self._current_step_name
 
             self.program_state.OutValue = s
 
     def _read_program(self):
-        var_storage = self._device_manager.get_device_client("variable_storage",1)
+        var_storage = self._device_manager.get_device_client("variable_storage", 1)
         program = var_storage.getf_variable_value("program", self._current_program)
         assert program.datatype == "tech.pyri.program_master.PyriProgram", "Requested variable is not a program!"
         return program.data
 
     def _load_current_step(self):
-        var_storage = self._device_manager.get_device_client("variable_storage",1)
+        var_storage = self._device_manager.get_device_client("variable_storage", 1)
         try:
             current_position_rr = var_storage.getf_variable_value("program", "program_master_current_step")
             self._current_step_id = self._uuid_util.UuidFromPyUuid(uuid.UUID(str(current_position_rr.data)))
@@ -126,7 +125,7 @@ class PyriProgramMaster:
             return
 
     def _save_current_step(self):
-        var_storage = self._device_manager.get_device_client("variable_storage",1)
+        var_storage = self._device_manager.get_device_client("variable_storage", 1)
         if self._current_step_id == self._zero_uuid():
             try:
                 var_storage.delete_variable("program", "program_master_current_step")
@@ -134,7 +133,7 @@ class PyriProgramMaster:
                 pass
             return
 
-        var_consts = self._node.GetConstants('tech.pyri.variable_storage', var_storage)
+        var_consts = self._node.GetConstants("tech.pyri.variable_storage", var_storage)
         variable_persistence = var_consts["VariablePersistence"]
         variable_protection_level = var_consts["VariableProtectionLevel"]
 
@@ -144,12 +143,23 @@ class PyriProgramMaster:
         except:
             traceback.print_exc()
             pass
-        var_storage.add_variable2("program","program_master_current_step","string", \
-            RR.VarValue(step_str,"string"), ["program_current_step"], {}, variable_persistence["temporary"], None, variable_protection_level["read_write"], \
-                [], "program state machine current step uuid", True)
+        var_storage.add_variable2(
+            "program",
+            "program_master_current_step",
+            "string",
+            RR.VarValue(step_str, "string"),
+            ["program_current_step"],
+            {},
+            variable_persistence["temporary"],
+            None,
+            variable_protection_level["read_write"],
+            [],
+            "program state machine current step uuid",
+            True,
+        )
 
     def _clear_current_step(self):
-        var_storage = self._device_manager.get_device_client("variable_storage",1)        
+        var_storage = self._device_manager.get_device_client("variable_storage", 1)
         self._current_step_id = self._zero_uuid()
         try:
             var_storage.delete_variable("program", "program_master_current_step")
@@ -164,7 +174,7 @@ class PyriProgramMaster:
         for i in range(len(program.steps)):
             if u == self._uuid_util.UuidToPyUuid(program.steps[i].step_id):
                 return i
-        
+
         try:
             self._clear_current_step()
         except Exception:
@@ -174,7 +184,7 @@ class PyriProgramMaster:
 
     def _move_next_step_next(self, step, program):
         current_ind = -1
-        u = self._uuid_util.UuidToPyUuid(step.step_id)                
+        u = self._uuid_util.UuidToPyUuid(step.step_id)
         for i in range(len(program.steps)):
             if u == self._uuid_util.UuidToPyUuid(program.steps[i].step_id):
                 current_ind = i
@@ -205,14 +215,14 @@ class PyriProgramMaster:
                 pass
             return None
 
-        step2 = program.steps[current_ind+1]
+        step2 = program.steps[current_ind + 1]
         self._current_step_id = step2.step_id
         self._save_current_step()
         return step2
 
     def _move_next_step_jump(self, step, program, next_id):
         next_ind = -1
-        u = self._uuid_util.UuidToPyUuid(next_id)                
+        u = self._uuid_util.UuidToPyUuid(next_id)
         for i in range(len(program.steps)):
             if u == self._uuid_util.UuidToPyUuid(program.steps[i].step_id):
                 next_ind = i
@@ -241,11 +251,11 @@ class PyriProgramMaster:
 
         if res is None:
             res = "DEFAULT"
-        all_nxt = dict()        
+        all_nxt = dict()
         for nxt1 in step.next:
             all_nxt[nxt1.result.lower()] = nxt1
-        
-        nxt = all_nxt.get(res.lower(),None)
+
+        nxt = all_nxt.get(res.lower(), None)
         if nxt is None:
             if res.lower() == "error":
                 self._error = True
@@ -256,9 +266,9 @@ class PyriProgramMaster:
                 self._pause_requested = False
                 return None
             else:
-                nxt = all_nxt.get("default",None)
+                nxt = all_nxt.get("default", None)
                 if nxt is None:
-                    return self._move_next_step_next(step,program)
+                    return self._move_next_step_next(step, program)
 
         if nxt.op_code == self._consts["PyriProgramStepNextOpCode"]["stop"]:
             self._error = False
@@ -278,15 +288,13 @@ class PyriProgramMaster:
             self._pause_requested = False
             return None
 
-        if nxt.op_code == self._consts["PyriProgramStepNextOpCode"]["next"]:            
-            return self._move_next_step_next(step,program)
+        if nxt.op_code == self._consts["PyriProgramStepNextOpCode"]["next"]:
+            return self._move_next_step_next(step, program)
 
-        if nxt.op_code == self._consts["PyriProgramStepNextOpCode"]["jump"]:            
-            return self._move_next_step_jump(step,program,nxt.jump_target)
+        if nxt.op_code == self._consts["PyriProgramStepNextOpCode"]["jump"]:
+            return self._move_next_step_jump(step, program, nxt.jump_target)
 
         assert False, "Invalid step opcode"
-
-        
 
     def _move_and_run_next_step(self, step, res):
         step2 = self._move_next_step(step, res)
@@ -295,9 +303,9 @@ class PyriProgramMaster:
 
     def _run_step(self, step):
         try:
-            def handler(res,err):
-                with self._lock:                    
 
+            def handler(res, err):
+                with self._lock:
                     if self._procedure_gen is None:
                         return
 
@@ -311,17 +319,17 @@ class PyriProgramMaster:
                             try:
                                 gen.AsyncAbort(lambda e: None)
                             except:
-                                pass                        
+                                pass
                         return
 
-                    if err and not isinstance(err,RR.StopIterationException):
+                    if err and not isinstance(err, RR.StopIterationException):
                         self._error = True
                         self._running = False
                         self._paused = False
                         self._stepping = False
                         self._stopped = True
                         self._pause_requested = False
-                        self._procedure_gen = None                        
+                        self._procedure_gen = None
                         self._move_and_run_next_step(step, "ERROR")
                         return
 
@@ -339,10 +347,10 @@ class PyriProgramMaster:
                         self._procedure_gen = None
                         self._move_next_step(step, self._procedure_result)
                         return
-                                        
+
                     if self._pause_requested:
-                        self._running = False                        
-                        self._stepping = False                        
+                        self._running = False
+                        self._stepping = False
                         self._pause_requested = False
                         self._procedure_gen = None
                         if not self._stopped:
@@ -355,16 +363,15 @@ class PyriProgramMaster:
 
                     if self._running:
                         self._move_and_run_next_step(step, self._procedure_result)
-                        return                    
+                        return
 
-            sandbox = self._device_manager.get_device_client("sandbox",1)
+            sandbox = self._device_manager.get_device_client("sandbox", 1)
 
-            gen = sandbox.execute_procedure(step.procedure_name,step.procedure_args)
-            gen.AsyncNext(None,handler)
+            gen = sandbox.execute_procedure(step.procedure_name, step.procedure_args)
+            gen.AsyncNext(None, handler)
             self._procedure_result = None
             self._procedure_gen = gen
         except:
-
             self._error = True
             self._running = False
             self._paused = False
@@ -375,7 +382,6 @@ class PyriProgramMaster:
             traceback.print_exc()
 
             raise
-
 
     def load_program(self, program_name):
         """Make program_name (a variable in the "program" device of the variable storage) the active program, and
@@ -389,7 +395,7 @@ class PyriProgramMaster:
                 self._read_program()
             except Exception as e:
                 self._current_program = prev_program
-                raise RR.InvalidArgumentException(f"Could not load program \"{program_name}\": {e}")
+                raise RR.InvalidArgumentException(f'Could not load program "{program_name}": {e}')
             self._clear_current_step()
             self._stopped = True
             self._paused = False
@@ -435,7 +441,7 @@ class PyriProgramMaster:
 
             if not found:
                 raise RR.InvalidArgumentException("Invalid step uuid")
-            
+
             self._current_step_id = step_uuid
             self._save_current_step()
             self._stopped = False
@@ -451,14 +457,14 @@ class PyriProgramMaster:
             if self._error:
                 raise RR.InvalidOperationException("Errors must be cleared before moving step pointer")
             program = self._read_program()
-            u = None            
+            u = None
             for i in range(len(program.steps)):
                 if step_name == program.steps[i].step_name:
                     u = program.steps[i].step_id
 
             if u is None:
                 raise RR.InvalidArgumentException("Invalid step name")
-            
+
             self._current_step_id = u
             self._save_current_step()
 
@@ -469,7 +475,7 @@ class PyriProgramMaster:
 
             if self._error:
                 raise RR.InvalidOperationException("Errors must be cleared before running")
-            
+
             program = self._read_program()
 
             step_ind = self._find_current_step_ind(program)
@@ -515,7 +521,7 @@ class PyriProgramMaster:
 
             if self._error:
                 raise RR.InvalidOperationException("Errors must be cleared before stepping")
-            
+
             program = self._read_program()
 
             step_ind = self._find_current_step_ind(program)
@@ -543,11 +549,11 @@ class PyriProgramMaster:
 
     @isoch_downsample.setter
     def isoch_downsample(self, value):
-        return self._downsampler.SetClientDownsample(RR.ServerEndpoint.GetCurrentEndpoint(),value)
+        return self._downsampler.SetClientDownsample(RR.ServerEndpoint.GetCurrentEndpoint(), value)
 
     @property
     def isoch_info(self):
         ret = self._isoch_info()
         ret.update_rate = self._fps
         ret.max_downsample = 100
-        ret.isoch_epoch = np.zeros((1,),dtype=self._date_time_utc_type)
+        ret.isoch_epoch = np.zeros((1,), dtype=self._date_time_utc_type)

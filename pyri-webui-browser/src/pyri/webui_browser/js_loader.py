@@ -1,13 +1,14 @@
 import asyncio
 import js
 
+
 class JsLoader:
     def __init__(self):
         # url -> Future done when the script or stylesheet is loaded
         self._loading = {}
         self.loaded_url = set()
 
-    async def load_js_src(self, script_url, script_type = None):
+    async def load_js_src(self, script_url, script_type=None):
         """Load a script (or a stylesheet, for a .css URL) once. Every caller waits until it is loaded, also when another
         caller started loading it."""
         fut = self._loading.get(script_url)
@@ -27,12 +28,12 @@ class JsLoader:
                 fut.set_exception(Exception(f"Could not load script {script_url}"))
 
         if script_url.endswith(".css"):
-            script = js.document.createElement('link')
+            script = js.document.createElement("link")
             script.rel = "stylesheet"
             script.href = script_url
             script.type = "text/css"
         else:
-            script = js.document.createElement('script')
+            script = js.document.createElement("script")
             script.src = script_url
             if script_type is not None:
                 script.type = script_type
@@ -55,11 +56,9 @@ class JsLoader:
         key = "text:" + name
         if key in self.loaded_url:
             return
-        script = js.document.createElement('script')
+        script = js.document.createElement("script")
         script.dataset.pyriScript = name
         script.textContent = script_text
         # A script with textContent runs when it is added to the document
         js.document.head.appendChild(script)
         self.loaded_url.add(key)
-
-    

@@ -9,6 +9,7 @@ from .program_main_component import register_vue_components as program_main_regi
 from .procedure_pyri_component import register_vue_components as pyri_register_vue_components
 from .procedure_blockly_component import register_vue_components as blockly_register_vue_components
 
+
 class PyriStandardComponentsWebUIBrowserComponentPluginFactory(PyriWebUIBrowserComponentPluginFactory):
     def get_plugin_name(self) -> str:
         return "pyri-webui-browser"
@@ -23,6 +24,7 @@ class PyriStandardComponentsWebUIBrowserComponentPluginFactory(PyriWebUIBrowserC
         program_main_register_vue_components()
         pyri_register_vue_components()
         blockly_register_vue_components()
+
 
 def get_webui_browser_component_factory():
     return PyriStandardComponentsWebUIBrowserComponentPluginFactory()

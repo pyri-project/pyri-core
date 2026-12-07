@@ -10,18 +10,19 @@ _log = logging.getLogger("pyri.webui_browser.plugins")
 
 
 class PyriWebUIPluginInitFactory:
-
     def __init__(self):
         pass
 
     def get_plugin_name(self) -> str:
         return ""
 
-    async def get_plugin_init(self) -> Tuple[Callable[["PyriWebUIBrowser"],Awaitable],List[str]]:
+    async def get_plugin_init(self) -> Tuple[Callable[["PyriWebUIBrowser"], Awaitable], List[str]]:
         pass
+
 
 def get_webui_browser_plugin_init_factories() -> List[PyriWebUIPluginInitFactory]:
     return plugin_util.get_plugin_factories("pyri.plugins.webui_browser_plugin_init")
+
 
 async def plugin_init_all_webui_plugins(core: "PyriWebUIBrowser") -> None:
     """Run the init functions of the WebUI plugins, each after the plugins it requires. A plugin that requires a plugin

@@ -3,12 +3,12 @@ from RobotRaconteur.Client import *
 
 import time
 
-d = DeviceManagerClient('rr+tcp://localhost:59902?service=device_manager')
+d = DeviceManagerClient("rr+tcp://localhost:59902?service=device_manager")
 
 d.refresh_devices(1)
 
 
-viewer = d.get_device_client("vision_camera_viewer",1)
+viewer = d.get_device_client("vision_camera_viewer", 1)
 cam = viewer.get_camera_viewer("camera")
 
 # The viewer has no image until the camera sends the first frame

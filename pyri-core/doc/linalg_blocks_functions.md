@@ -76,7 +76,7 @@ Parameters:
 a (array): The vector
 n (int): The index
 
-Return (number): a[n]    
+Return (number): a[n]
 
 ## linalg_vector_set_elem
 
@@ -105,7 +105,7 @@ Parameters:
 
 a (array): The vector
 
-Return (number): The length of vector    
+Return (number): The length of vector
 
 ## linalg_matrix_get_elem
 

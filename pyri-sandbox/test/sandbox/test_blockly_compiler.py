@@ -2,8 +2,7 @@ from pyri.sandbox.util import run_blockly_compile_test
 
 
 def test_blockly_compiler_simple():
-    hello_world_blockly_json = \
-"""
+    hello_world_blockly_json = """
 {
   "blocks": {
     "languageVersion": 0,
@@ -51,11 +50,10 @@ def test_blockly_compiler_simple():
     expected_pysrc = "# Describe this function...\ndef hello_world_blockly():\n  print('Hello World from Blockly!')\n"
 
     run_blockly_compile_test(hello_world_blockly_json, expected_pysrc)
-    
+
 
 def test_blockly_compiler_util():
-    util_blockly_json = \
-"""
+    util_blockly_json = """
 {
   "blocks": {
     "languageVersion": 0,
@@ -174,12 +172,12 @@ def test_blockly_compiler_util():
 """
 
     expected_pysrc = "# Describe this function...\ndef util_blocks_test():\n\n  if (proc_result_get()) == 'SUCCESS':\n    val = proc_result_get()\n  val = util_copy('aaaa')\n"
-    
+
     run_blockly_compile_test(util_blockly_json, expected_pysrc)
 
+
 def test_blockly_compiler_globals():
-    globals_blockly_json = \
-"""
+    globals_blockly_json = """
 {
   "blocks": {
     "languageVersion": 0,
@@ -358,13 +356,12 @@ def test_blockly_compiler_globals():
 }
 """
 
-    expected_pysrc = "# Describe this function...\ndef globals_test():\n\n  if 2 <= (global_variable_get(\"bad_var\")):\n    for count in range(3):\n      global_variable_set(\"my_global\", 'bbbbb')\n      val = global_variable_get(\"my_global2\")\n      global_variable_add('abcde', \"NUMBER\", 1.2345, \"NORMAL\", 6.789)\n      global_variable_delete(\"my_dumb_var\")\n"    
+    expected_pysrc = '# Describe this function...\ndef globals_test():\n\n  if 2 <= (global_variable_get("bad_var")):\n    for count in range(3):\n      global_variable_set("my_global", \'bbbbb\')\n      val = global_variable_get("my_global2")\n      global_variable_add(\'abcde\', "NUMBER", 1.2345, "NORMAL", 6.789)\n      global_variable_delete("my_dumb_var")\n'
     run_blockly_compile_test(globals_blockly_json, expected_pysrc)
 
 
 def test_blockly_compiler_time():
-    time_blockly_json = \
-"""
+    time_blockly_json = """
 {
   "blocks": {
     "languageVersion": 0,
@@ -421,75 +418,12 @@ def test_blockly_compiler_time():
 }
 """
 
-    expected_pysrc = "# Describe this function...\ndef test_time():\n  time_wait(float(1))\n  time_wait_for_completion(\"my_robot2\", float(25.2))\n  time_wait_for_completion_all(float(1.5))\n"
+    expected_pysrc = '# Describe this function...\ndef test_time():\n  time_wait(float(1))\n  time_wait_for_completion("my_robot2", float(25.2))\n  time_wait_for_completion_all(float(1.5))\n'
     run_blockly_compile_test(time_blockly_json, expected_pysrc)
 
-
-def test_blockly_compiler_time():
-    time_blockly_json = \
-"""
-{
-  "blocks": {
-    "languageVersion": 0,
-    "blocks": [
-      {
-        "type": "procedures_defnoreturn",
-        "id": "aaaaa",
-        "x": 20,
-        "y": 20,
-        "icons": {
-          "comment": {
-            "text": "Describe this function...",
-            "pinned": false,
-            "height": 80,
-            "width": 160
-          }
-        },
-        "fields": {
-          "NAME": "test_time"
-        },
-        "inputs": {
-          "STACK": {
-            "block": {
-              "type": "time_wait",
-              "id": ")MVN2x6X9p8XJ$hmA;_6",
-              "fields": {
-                "WAIT_TIME": 1
-              },
-              "next": {
-                "block": {
-                  "type": "time_wait_for_completion",
-                  "id": "~LRXWr17c)IC)*F9tP~!",
-                  "fields": {
-                    "DEVICE_NAME": "my_robot2",
-                    "TIMEOUT": 25.2
-                  },
-                  "next": {
-                    "block": {
-                      "type": "time_wait_for_completion_all",
-                      "id": "6q4N1-U}bgL-H+QQe^Y%",
-                      "fields": {
-                        "TIMEOUT": 1.5
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    ]
-  }
-}
-"""
-
-    expected_pysrc = "# Describe this function...\ndef test_time():\n  time_wait(float(1))\n  time_wait_for_completion(\"my_robot2\", float(25.2))\n  time_wait_for_completion_all(float(1.5))\n"
-    run_blockly_compile_test(time_blockly_json, expected_pysrc)
 
 def test_blockly_compiler_linalg():
-    linalg_blockly_json = \
-"""
+    linalg_blockly_json = """
 {
   "blocks": {
     "languageVersion": 0,
@@ -1978,54 +1912,54 @@ def test_blockly_compiler_linalg():
 }
 """
 
-    expected_pysrc = \
-      "# Describe this function...\n" \
-      "def test_linalg():\n" \
-      "\n" \
-      "  val1 = linalg_vector(\"3.4,5.6,7.8\")\n" \
-      "  val2 = linalg_matrix(\"[[11.2, 22.3, 44.5],[55.6,66.7,77.8]]\")\n" \
-      "  val3 = linalg_fill_vector(3, val4)\n" \
-      "  val3 = linalg_fill_matrix(3, 4, val4)\n" \
-      "  val4 = linalg_mat_transpose(val3)\n" \
-      "  val4 = linalg_mat_inv(val3)\n" \
-      "  val4 = linalg_negative(val3)\n" \
-      "  val4 = linalg_mat_det(val3)\n" \
-      "  val4 = linalg_mat_conj(val3)\n" \
-      "  val4 = linalg_mat_eigenvalues(val3)\n" \
-      "  val4 = linalg_mat_eigenvectors(val3)\n" \
-      "  val4 = linalg_min(val3)\n" \
-      "  val4 = linalg_man(val3)\n" \
-      "  val4 = linalg_argmin(val3)\n" \
-      "  val4 = linalg_argmax(val3)\n" \
-      "  val4 = linalg_mat_pinv(val3)\n" \
-      "  val4 = linalg_mat_trace(val3)\n" \
-      "  val4 = linalg_mat_diag(val3)\n" \
-      "  val4 = linalg_hat(val3)\n" \
-      "  val4 = linalg_sum(val3)\n" \
-      "  val4 = linalg_multiply(val3)\n" \
-      "  val5 = linalg_mat_add((linalg_matrix(\"[[11.2, 22.3, 44.5],[55.6,66.7,77.8]]\")), val3)\n" \
-      "  val5 = linalg_mat_subtract((linalg_matrix(\"[[11.2, 22.3, 44.5],[55.6,66.7,77.8]]\")), val3)\n" \
-      "  val5 = linalg_mat_multiply((linalg_matrix(\"[[11.2, 22.3, 44.5],[55.6,66.7,77.8]]\")), val3)\n" \
-      "  val5 = linalg_elem_add((linalg_matrix(\"[[11.2, 22.3, 44.5],[55.6,66.7,77.8]]\")), val3)\n" \
-      "  val5 = linalg_elem_subtract((linalg_matrix(\"[[11.2, 22.3, 44.5],[55.6,66.7,77.8]]\")), val3)\n" \
-      "  val5 = linalg_elem_multiply((linalg_matrix(\"[[11.2, 22.3, 44.5],[55.6,66.7,77.8]]\")), val3)\n" \
-      "  val5 = linalg_elem_divide((linalg_matrix(\"[[11.2, 22.3, 44.5],[55.6,66.7,77.8]]\")), val3)\n" \
-      "  val5 = linalg_dot((linalg_matrix(\"[[11.2, 22.3, 44.5],[55.6,66.7,77.8]]\")), val3)\n" \
-      "  val5 = linalg_cross((linalg_matrix(\"[[11.2, 22.3, 44.5],[55.6,66.7,77.8]]\")), val3)\n" \
-      "  val5 = linalg_mat_solve((linalg_matrix(\"[[11.2, 22.3, 44.5],[55.6,66.7,77.8]]\")), val3)\n" \
-      "  val6 = linalg_vector_get_elem(val1, 2)\n" \
-      "  val6 = linalg_vector_set_elem(val1, 2, 3.333)\n" \
-      "  val6 = linalg_vector_len(val1)\n" \
-      "  val6 = linalg_matrix_get_elem(val3, 2, 3)\n" \
-      "  val6 = linalg_matrix_set_elem(val3, 1, 2, 2.223)\n" \
-      "  val6 = linalg_matrix_size(val3)\n"
+    expected_pysrc = (
+        "# Describe this function...\n"
+        "def test_linalg():\n"
+        "\n"
+        '  val1 = linalg_vector("3.4,5.6,7.8")\n'
+        '  val2 = linalg_matrix("[[11.2, 22.3, 44.5],[55.6,66.7,77.8]]")\n'
+        "  val3 = linalg_fill_vector(3, val4)\n"
+        "  val3 = linalg_fill_matrix(3, 4, val4)\n"
+        "  val4 = linalg_mat_transpose(val3)\n"
+        "  val4 = linalg_mat_inv(val3)\n"
+        "  val4 = linalg_negative(val3)\n"
+        "  val4 = linalg_mat_det(val3)\n"
+        "  val4 = linalg_mat_conj(val3)\n"
+        "  val4 = linalg_mat_eigenvalues(val3)\n"
+        "  val4 = linalg_mat_eigenvectors(val3)\n"
+        "  val4 = linalg_min(val3)\n"
+        "  val4 = linalg_man(val3)\n"
+        "  val4 = linalg_argmin(val3)\n"
+        "  val4 = linalg_argmax(val3)\n"
+        "  val4 = linalg_mat_pinv(val3)\n"
+        "  val4 = linalg_mat_trace(val3)\n"
+        "  val4 = linalg_mat_diag(val3)\n"
+        "  val4 = linalg_hat(val3)\n"
+        "  val4 = linalg_sum(val3)\n"
+        "  val4 = linalg_multiply(val3)\n"
+        '  val5 = linalg_mat_add((linalg_matrix("[[11.2, 22.3, 44.5],[55.6,66.7,77.8]]")), val3)\n'
+        '  val5 = linalg_mat_subtract((linalg_matrix("[[11.2, 22.3, 44.5],[55.6,66.7,77.8]]")), val3)\n'
+        '  val5 = linalg_mat_multiply((linalg_matrix("[[11.2, 22.3, 44.5],[55.6,66.7,77.8]]")), val3)\n'
+        '  val5 = linalg_elem_add((linalg_matrix("[[11.2, 22.3, 44.5],[55.6,66.7,77.8]]")), val3)\n'
+        '  val5 = linalg_elem_subtract((linalg_matrix("[[11.2, 22.3, 44.5],[55.6,66.7,77.8]]")), val3)\n'
+        '  val5 = linalg_elem_multiply((linalg_matrix("[[11.2, 22.3, 44.5],[55.6,66.7,77.8]]")), val3)\n'
+        '  val5 = linalg_elem_divide((linalg_matrix("[[11.2, 22.3, 44.5],[55.6,66.7,77.8]]")), val3)\n'
+        '  val5 = linalg_dot((linalg_matrix("[[11.2, 22.3, 44.5],[55.6,66.7,77.8]]")), val3)\n'
+        '  val5 = linalg_cross((linalg_matrix("[[11.2, 22.3, 44.5],[55.6,66.7,77.8]]")), val3)\n'
+        '  val5 = linalg_mat_solve((linalg_matrix("[[11.2, 22.3, 44.5],[55.6,66.7,77.8]]")), val3)\n'
+        "  val6 = linalg_vector_get_elem(val1, 2)\n"
+        "  val6 = linalg_vector_set_elem(val1, 2, 3.333)\n"
+        "  val6 = linalg_vector_len(val1)\n"
+        "  val6 = linalg_matrix_get_elem(val3, 2, 3)\n"
+        "  val6 = linalg_matrix_set_elem(val3, 1, 2, 2.223)\n"
+        "  val6 = linalg_matrix_size(val3)\n"
+    )
 
     run_blockly_compile_test(linalg_blockly_json, expected_pysrc)
-  
+
 
 def test_blockly_compiler_geometry():
-    geometry_blockly_json = \
-"""
+    geometry_blockly_json = """
 {
   "blocks": {
     "languageVersion": 0,
@@ -2297,14 +2231,15 @@ def test_blockly_compiler_geometry():
 }
 """
 
-    expected_pysrc = \
-        "# Describe this function...\n" \
-        "def my_procedure():\n" \
-        "\n" \
-        "  var1 = geometry_pose_new(12, 23.3, 1, 5, 5, 2)\n" \
-        "  var2 = geometry_pose_component_get(var1, \"X\")\n" \
-        "  var1 = geometry_pose_component_set(var1, \"X\", 2222.44444)\n" \
-        "  var3 = geometry_pose_multiply(var1, var1)\n" \
+    expected_pysrc = (
+        "# Describe this function...\n"
+        "def my_procedure():\n"
+        "\n"
+        "  var1 = geometry_pose_new(12, 23.3, 1, 5, 5, 2)\n"
+        '  var2 = geometry_pose_component_get(var1, "X")\n'
+        '  var1 = geometry_pose_component_set(var1, "X", 2222.44444)\n'
+        "  var3 = geometry_pose_multiply(var1, var1)\n"
         "  var3 = geometry_pose_inv(var1)\n"
+    )
 
     run_blockly_compile_test(geometry_blockly_json, expected_pysrc)

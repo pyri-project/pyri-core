@@ -46,6 +46,7 @@ class _Factory:
             self.calls.append(self.name)
             if self.fail:
                 raise RuntimeError("init failed")
+
         return init, self.requires
 
 

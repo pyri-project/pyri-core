@@ -40,11 +40,21 @@ script_src = """
 """
 
 var_storage = RRN.ConnectService("rr+tcp://localhost:59901?service=variable_storage")
-var_consts = RRN.GetConstants('tech.pyri.variable_storage', var_storage)
+var_consts = RRN.GetConstants("tech.pyri.variable_storage", var_storage)
 variable_persistence = var_consts["VariablePersistence"]
 variable_protection_level = var_consts["VariableProtectionLevel"]
 
-var_storage.add_variable2("procedure","hello_world_blockly","string", \
-            RR.VarValue(script_src,"string"), ["blockly"], {}, variable_persistence["const"], None, variable_protection_level["read_write"], \
-                [], "", False)
-
+var_storage.add_variable2(
+    "procedure",
+    "hello_world_blockly",
+    "string",
+    RR.VarValue(script_src, "string"),
+    ["blockly"],
+    {},
+    variable_persistence["const"],
+    None,
+    variable_protection_level["read_write"],
+    [],
+    "",
+    False,
+)

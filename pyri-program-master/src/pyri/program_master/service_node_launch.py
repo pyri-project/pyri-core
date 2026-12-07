@@ -2,8 +2,14 @@ from pyri.plugins.service_node_launch import ServiceNodeLaunch, PyriServiceNodeL
 
 
 launches = [
-    ServiceNodeLaunch("program_master", "pyri.program_master", "pyri.program_master",default_devices=[("pyri_program_master","program_master")])
+    ServiceNodeLaunch(
+        "program_master",
+        "pyri.program_master",
+        "pyri.program_master",
+        default_devices=[("pyri_program_master", "program_master")],
+    )
 ]
+
 
 class ProgramMasterLaunchFactory(PyriServiceNodeLaunchFactory):
     def get_plugin_name(self):
@@ -15,7 +21,6 @@ class ProgramMasterLaunchFactory(PyriServiceNodeLaunchFactory):
     def get_service_node_launches(self):
         return launches
 
+
 def get_service_node_launch_factory():
     return ProgramMasterLaunchFactory()
-
-        

@@ -39,7 +39,7 @@ Follow instructions here to disassemble Space Mouse:<br><br>
 
 ## 1.3 Assembly of Components and Wiring
 
-For the cable, the teach pendant side of the multi conductor cable should be stripped for about 3-4 inches, the wire pairs should be kept together to help identify which black wires are associated with which colors. 
+For the cable, the teach pendant side of the multi conductor cable should be stripped for about 3-4 inches, the wire pairs should be kept together to help identify which black wires are associated with which colors.
 
  <br><br>
 
@@ -229,7 +229,7 @@ Enable Wiring:
 </table>
 <br><br>
 
-The enable button should then have 4 wires soldered to it, ideally 2 red wires should be soldered to the C1 and C2 pin of the enable switch, then 2 black wires should be soldered to the NO1 and NO2 pins. Female connector pins should then be crimped onto the opposite ends of the 4 wires. The wire connected to NO1 should then be inserted into position 1 of the matching 6-pin female connector, C1 should be inserted into position 3, C2 into position 4, and NO2 should be inserted into position 6. After this the rubber side of the enable switch around the screw holes should be peeled back to insert screw nuts in to mount the enable switch into the 3D printed part for the grip. Using a hex head screw, the matching screw should be screwed in so that the enable is firmly mounted into the 3D printed grip. 
+The enable button should then have 4 wires soldered to it, ideally 2 red wires should be soldered to the C1 and C2 pin of the enable switch, then 2 black wires should be soldered to the NO1 and NO2 pins. Female connector pins should then be crimped onto the opposite ends of the 4 wires. The wire connected to NO1 should then be inserted into position 1 of the matching 6-pin female connector, C1 should be inserted into position 3, C2 into position 4, and NO2 should be inserted into position 6. After this the rubber side of the enable switch around the screw holes should be peeled back to insert screw nuts in to mount the enable switch into the 3D printed part for the grip. Using a hex head screw, the matching screw should be screwed in so that the enable is firmly mounted into the 3D printed grip.
 <br><br>
 
 <figure><img src="figures/AssemblyPictures/Capture11.PNG"><figcaption>Figure 5: View of Wired Teach Pendant with Enable Connector</figcaption></figure>
@@ -237,7 +237,7 @@ The enable button should then have 4 wires soldered to it, ideally 2 red wires s
 <br><br>
 
 
-The space mouse should then be screwed into the top plate with the three screws used to mount the metal plate onto the space mouse. The wire from the space mouse should then be reconnected. The last step is to screw the hexhead screw into the tablet mount by placing the screw into the top plate side with the wires exiting it and put the tablet clamp on the outside of the top plate and screw the hexhead in to secure it. The top plate is then ready to be secured to the back plate. First move the multi conductor cable and the spacemouse cable to line up with the wire outlet hole and then hold the parts together firmly as the 6 screws are screwed from the back plate into the top plate so that the assembly feels solid. The connector to the enable button can then be connected and tucked into the grip assembly before screwing on the grip part as well. 
+The space mouse should then be screwed into the top plate with the three screws used to mount the metal plate onto the space mouse. The wire from the space mouse should then be reconnected. The last step is to screw the hexhead screw into the tablet mount by placing the screw into the top plate side with the wires exiting it and put the tablet clamp on the outside of the top plate and screw the hexhead in to secure it. The top plate is then ready to be secured to the back plate. First move the multi conductor cable and the spacemouse cable to line up with the wire outlet hole and then hold the parts together firmly as the 6 screws are screwed from the back plate into the top plate so that the assembly feels solid. The connector to the enable button can then be connected and tucked into the grip assembly before screwing on the grip part as well.
 <br><br>
 
 # 2.0: Wire Management
@@ -321,7 +321,7 @@ To handle the wiring attached to the teach pendant, a metal bracket should be bo
 
 ## 3.1 Cabinet Assembly
 
-The assembly of the runtime cabinet begins with the assembly of the aluminum casing, sketches of the box can be found in the repository. And images showing its construction are also present to help in reconstructing the cabinet. The wiring diagram for the cabinet is also included and details the various electrical connections in the box. Ultimately the cabinet serves to house the runtime computer and take in signals from the teach pendant and either pass them on to the robot’s safety signals or process them itself. 
+The assembly of the runtime cabinet begins with the assembly of the aluminum casing, sketches of the box can be found in the repository. And images showing its construction are also present to help in reconstructing the cabinet. The wiring diagram for the cabinet is also included and details the various electrical connections in the box. Ultimately the cabinet serves to house the runtime computer and take in signals from the teach pendant and either pass them on to the robot’s safety signals or process them itself.
 
 <br><br>
 
@@ -346,7 +346,7 @@ The assembly of the runtime cabinet begins with the assembly of the aluminum cas
 
 ## 3.2 Wiring NUC Headers
 
-To wire the NUC so that it can be powered on from the Runtime Power Button and so that it can display its operation via the Runtime Status LED you first need to unscrew the bottom of the NUC from the 4 screws located on the underside. Once you have removed the bottom, use the following wiring diagram to attach the 1mm header pins to. The wires going to the Runtime Power Button should be connected to pins 6 and 8. The positive end of the LED should be wired to Pin 4 and the negative end to 2 as shown below. To exit the wires from the NUC, thread the four wires one at a time through the hole meant for locking the NUC onto a surface. The hole exists on both the upper and lower portions of the case so you must thread it through both parts. As you go to close the case carefully pull the wires out as you move those portions together. Be warned this will make reopening the NUC difficult. You can then screw the bottom of the NUC case to the top. Cut the end of the header off and solder connections to it to the appropriate places, making sure the cables to the opening are long enough to let the box open and close without issue. 
+To wire the NUC so that it can be powered on from the Runtime Power Button and so that it can display its operation via the Runtime Status LED you first need to unscrew the bottom of the NUC from the 4 screws located on the underside. Once you have removed the bottom, use the following wiring diagram to attach the 1mm header pins to. The wires going to the Runtime Power Button should be connected to pins 6 and 8. The positive end of the LED should be wired to Pin 4 and the negative end to 2 as shown below. To exit the wires from the NUC, thread the four wires one at a time through the hole meant for locking the NUC onto a surface. The hole exists on both the upper and lower portions of the case so you must thread it through both parts. As you go to close the case carefully pull the wires out as you move those portions together. Be warned this will make reopening the NUC difficult. You can then screw the bottom of the NUC case to the top. Cut the end of the header off and solder connections to it to the appropriate places, making sure the cables to the opening are long enough to let the box open and close without issue.
 
 <br><br>
 
@@ -379,7 +379,7 @@ To wire the NUC so that it can be powered on from the Runtime Power Button and s
 
 ## 4.1 Assembling the Screen
 
-Before assembling the Raspberry Pi Teach Pendant you might want to initialize the Pi and install the recommended software for the teach pendant using a monitor and keyboard with an appropriately sized SD card inserted.To assemble the Raspberry Pi Teach Pendant, you first need to attach the Raspberry Pi to the screen. To do this you need to connect 2 wires from the Rasberry Pi I/O pins to the power input pins on the screen so the screen can draw power from the Pi. Due to space constraints you should take the 2 standard 2mm header cables and take off the plastic of one head, bend the pin near the top so that it forms a right angle, and heatshrink the end. Alternatively you can buy angled header connectors. Put the bent end on the Pi side, one cable should go to 5V power the other should go to Ground, use the following Raspberry Pi pinout to select the correct pins. Then insert the other end onto the matching labeled pins available on the Raspberry Pi Touch Screen board. Then attach the white ribbon cable into the touch screen connector on the Touch Screen board and then into the matching connector labeled “Display” on the Pi. Screw the offsets into the Touch Screen board and attach the Raspberry Pi with the majority of components facing down towards the Touch Screen. 
+Before assembling the Raspberry Pi Teach Pendant you might want to initialize the Pi and install the recommended software for the teach pendant using a monitor and keyboard with an appropriately sized SD card inserted.To assemble the Raspberry Pi Teach Pendant, you first need to attach the Raspberry Pi to the screen. To do this you need to connect 2 wires from the Rasberry Pi I/O pins to the power input pins on the screen so the screen can draw power from the Pi. Due to space constraints you should take the 2 standard 2mm header cables and take off the plastic of one head, bend the pin near the top so that it forms a right angle, and heatshrink the end. Alternatively you can buy angled header connectors. Put the bent end on the Pi side, one cable should go to 5V power the other should go to Ground, use the following Raspberry Pi pinout to select the correct pins. Then insert the other end onto the matching labeled pins available on the Raspberry Pi Touch Screen board. Then attach the white ribbon cable into the touch screen connector on the Touch Screen board and then into the matching connector labeled “Display” on the Pi. Screw the offsets into the Touch Screen board and attach the Raspberry Pi with the majority of components facing down towards the Touch Screen.
 
 <br><br>
 
@@ -571,6 +571,6 @@ To finish the module, you will need 3 USB extension cords, of which, the USB cab
 
 # 6.0: Network Bridge Setup for Runtime Computer
 
-To set up the ethernet connection from the tablet to the network through a bridged connection you can follow the instructions given here: 
+To set up the ethernet connection from the tablet to the network through a bridged connection you can follow the instructions given here:
 <br><br>
 https://www.xmodulo.com/configure-linux-bridge-network-manager-ubuntu.html

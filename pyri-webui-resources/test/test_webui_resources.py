@@ -53,13 +53,15 @@ def test_check_integrity():
 
 
 def test_extract_npm_package(tmp_path):
-    data = _npm_tarball({
-        "package/dist/a.js": b"a",
-        "package/dist/sub/b.js": b"b",
-        "package/dist/a.js.map": b"map",
-        "package/README.md": b"readme",
-        "package/../evil.js": b"evil",
-    })
+    data = _npm_tarball(
+        {
+            "package/dist/a.js": b"a",
+            "package/dist/sub/b.js": b"b",
+            "package/dist/a.js.map": b"map",
+            "package/README.md": b"readme",
+            "package/../evil.js": b"evil",
+        }
+    )
     dest = tmp_path / "deps" / "pkg"
     dest.mkdir(parents=True)
     (dest / "old.js").write_bytes(b"old")
@@ -78,8 +80,12 @@ def test_extract_npm_package_nothing_selected(tmp_path):
 
 def test_download_npm_tarball_offline(tmp_path):
     data = _npm_tarball({"package/index.js": b"x"})
-    pkg = {"name": "@scope/pkg", "version": "1.0.0", "integrity": _integrity(data),
-           "tarball": "https://registry.npmjs.org/@scope/pkg/-/pkg-1.0.0.tgz"}
+    pkg = {
+        "name": "@scope/pkg",
+        "version": "1.0.0",
+        "integrity": _integrity(data),
+        "tarball": "https://registry.npmjs.org/@scope/pkg/-/pkg-1.0.0.tgz",
+    }
     with pytest.raises(Exception, match="not downloaded"):
         install._download_npm_tarball(pkg, tmp_path, offline=True)
     # Scoped packages are cached as <scope>-<name>-<version>.tgz
@@ -97,8 +103,17 @@ def test_pyodide_target():
     pip_args, markers, platform_tag, py = install.pyodide_target(PYODIDE_INFO)
     assert platform_tag == "pyemscripten_2026_0_wasm32"
     assert py == "3.14"
-    assert pip_args == ["--platform", "pyemscripten_2026_0_wasm32", "--python-version", "3.14", "--implementation",
-                        "cp", "--abi", "cp314", "--only-binary=:all:"]
+    assert pip_args == [
+        "--platform",
+        "pyemscripten_2026_0_wasm32",
+        "--python-version",
+        "3.14",
+        "--implementation",
+        "cp",
+        "--abi",
+        "cp314",
+        "--only-binary=:all:",
+    ]
     assert markers["sys_platform"] == "emscripten"
     assert markers["platform_release"] == "5.0.3"
     assert markers["python_full_version"] == "3.14.2"
@@ -107,12 +122,15 @@ def test_pyodide_target():
 def test_pip_markers_shim():
     """pip evaluates environment markers for Pyodide, not for this computer"""
     import subprocess
+
     _, markers, _, _ = install.pyodide_target(PYODIDE_INFO)
     cmd = install._pip_cmd(["--version"], markers)
     out = subprocess.run(cmd, capture_output=True, text=True, check=True).stdout
     assert out.startswith("pip ")
-    code = cmd[2].replace("from pip._internal.cli.main import main\nsys.exit(main(sys.argv[2:]))\n",
-                          "print(markers.Marker('sys_platform == \"emscripten\"').evaluate())\n")
+    code = cmd[2].replace(
+        "from pip._internal.cli.main import main\nsys.exit(main(sys.argv[2:]))\n",
+        "print(markers.Marker('sys_platform == \"emscripten\"').evaluate())\n",
+    )
     out = subprocess.run(cmd[:2] + [code] + cmd[3:], capture_output=True, text=True, check=True).stdout
     assert out.strip() == "True"
 
@@ -157,18 +175,33 @@ def test_wheel_filename_unquoted():
 
 
 def _npm(name, version="1.0.0", files=("dist/*",), **kw):
-    return dict(name=name, version=version, files=list(files),
-                tarball=f"https://registry.npmjs.org/{name}/-/{name.split('/')[-1]}-{version}.tgz",
-                integrity=f"sha512-{name}-{version}", **kw)
+    return dict(
+        name=name,
+        version=version,
+        files=list(files),
+        tarball=f"https://registry.npmjs.org/{name}/-/{name.split('/')[-1]}-{version}.tgz",
+        integrity=f"sha512-{name}-{version}",
+        **kw,
+    )
 
 
 def _decl(package, version="1.0", **resources):
-    return {"package": package, "version": version, "entry_point": package, "file": f"{package}.json",
-            "resources": resources}
+    return {
+        "package": package,
+        "version": version,
+        "entry_point": package,
+        "file": f"{package}.json",
+        "resources": resources,
+    }
 
 
-SERVER = _decl("pyri-webui-server", "0.4.0", browser_packages=["pyri-webui-browser"], pyodide=_npm("pyodide", "314.0.8"),
-               npm=[_npm("vue", "2.7.16"), _npm("jquery")])
+SERVER = _decl(
+    "pyri-webui-server",
+    "0.4.0",
+    browser_packages=["pyri-webui-browser"],
+    pyodide=_npm("pyodide", "314.0.8"),
+    npm=[_npm("vue", "2.7.16"), _npm("jquery")],
+)
 
 
 def test_validate_resources():
@@ -187,8 +220,12 @@ def test_validate_resources():
 
 
 def test_merge_declarations():
-    vision = _decl("pyri-vision", "0.4.1", browser_packages=["pyri-vision-browser"],
-                   npm=[_npm("pixi.js", files=["dist/pixi.min.js"]), _npm("jquery", files=["src/*"], exclude=["*.map"])])
+    vision = _decl(
+        "pyri-vision",
+        "0.4.1",
+        browser_packages=["pyri-vision-browser"],
+        npm=[_npm("pixi.js", files=["dist/pixi.min.js"]), _npm("jquery", files=["src/*"], exclude=["*.map"])],
+    )
     merged = plugins.merge_declarations([SERVER, vision])
     assert merged["pyodide"]["version"] == "314.0.8"
     assert [p["name"] for p in merged["npm"]] == ["jquery", "pixi.js", "vue"]
@@ -201,7 +238,9 @@ def test_merge_declarations():
     assert not install._selected(jquery, "README.md")
     # Browser packages are pinned to the declaring package's version
     assert {k: b["requirement"] for k, b in merged["browser_packages"].items()} == {
-        "pyri-webui-browser": "pyri-webui-browser==0.4.0", "pyri-vision-browser": "pyri-vision-browser==0.4.1"}
+        "pyri-webui-browser": "pyri-webui-browser==0.4.0",
+        "pyri-vision-browser": "pyri-vision-browser==0.4.1",
+    }
 
 
 def test_merge_declarations_conflicts():
@@ -213,21 +252,25 @@ def test_merge_declarations_conflicts():
         plugins.merge_declarations([SERVER, _decl("b", npm=[_npm("vue", "3.5.0")])])
     with pytest.raises(Exception, match="different tarball or integrity"):
         plugins.merge_declarations([SERVER, _decl("b", npm=[dict(_npm("vue", "2.7.16"), integrity="sha512-x")])])
-    with pytest.raises(Exception, match="b needs pyri-webui-browser==2.0, but pyri-webui-server needs "
-                                        "pyri-webui-browser==0.4.0"):
+    with pytest.raises(
+        Exception, match="b needs pyri-webui-browser==2.0, but pyri-webui-server needs pyri-webui-browser==0.4.0"
+    ):
         plugins.merge_declarations([SERVER, _decl("b", "2.0", browser_packages=["pyri-webui-browser"])])
 
 
 def test_find_declarations(tmp_path, monkeypatch):
     from importlib.metadata import EntryPoint
+
     pkg = tmp_path / "pyri_test_decl_pkg"
     pkg.mkdir()
     # The module must not be imported to read its declarations
     (pkg / "__init__.py").write_text("raise RuntimeError('imported')\n")
     (pkg / "webui_resources.json").write_text(json.dumps({"browser_packages": ["pyri-test-browser"]}))
     monkeypatch.syspath_prepend(str(tmp_path))
-    eps = [EntryPoint("pyri-test", "pyri_test_decl_pkg", plugins.ENTRY_POINT_GROUP),
-           EntryPoint("pyri-test", "pyri_test_decl_pkg", plugins.ENTRY_POINT_GROUP)]
+    eps = [
+        EntryPoint("pyri-test", "pyri_test_decl_pkg", plugins.ENTRY_POINT_GROUP),
+        EntryPoint("pyri-test", "pyri_test_decl_pkg", plugins.ENTRY_POINT_GROUP),
+    ]
     monkeypatch.setattr(plugins.importlib.metadata, "entry_points", lambda group: eps)
     decls = plugins.find_declarations()
     assert len(decls) == 1
@@ -241,8 +284,11 @@ def test_find_declarations(tmp_path, monkeypatch):
     (pkg / "webui_resources.json").unlink()
     with pytest.raises(Exception, match="webui_resources.json not found in pyri_test_decl_pkg"):
         plugins.find_declarations()
-    monkeypatch.setattr(plugins.importlib.metadata, "entry_points",
-                        lambda group: [EntryPoint("x", "pyri_test_decl_pkg:attr", plugins.ENTRY_POINT_GROUP)])
+    monkeypatch.setattr(
+        plugins.importlib.metadata,
+        "entry_points",
+        lambda group: [EntryPoint("x", "pyri_test_decl_pkg:attr", plugins.ENTRY_POINT_GROUP)],
+    )
     with pytest.raises(Exception, match="must name a module"):
         plugins.find_declarations()
 
@@ -254,24 +300,43 @@ def test_changed_declarations():
     assert plugins.changed_declarations({}, [SERVER])[0].endswith("older pyri-webui-install")
     robotics = _decl("pyri-robotics", "0.4.0")
     assert plugins.changed_declarations(manifest, [SERVER, robotics]) == [
-        "pyri-robotics 0.4.0 was installed", "pyri-vision 0.4.0 was removed"]
+        "pyri-robotics 0.4.0 was installed",
+        "pyri-vision 0.4.0 was removed",
+    ]
     assert plugins.changed_declarations(manifest, [SERVER, dict(vision, version="0.5.0")]) == [
-        "pyri-vision changed from version 0.4.0 to 0.5.0"]
+        "pyri-vision changed from version 0.4.0 to 0.5.0"
+    ]
     changed = dict(vision, resources={"browser_packages": []})
     assert plugins.changed_declarations(manifest, [SERVER, changed]) == [
-        "The webui_resources.json of pyri-vision changed"]
+        "The webui_resources.json of pyri-vision changed"
+    ]
 
 
 def test_update_resources_file(tmp_path):
     f = tmp_path / "webui_resources.json"
-    f.write_text(json.dumps({"pyodide": {"name": "pyodide", "version": "1.0", "files": ["*"]},
-                             "npm": [{"name": "x", "version": "2.0", "files": ["dist/*"], "note": "kept"}]}))
-    install.update_resources_file(f, registry_dist=lambda name, version: (f"https://t/{name}-{version}.tgz",
-                                                                          f"sha512-{name}{version}"))
+    f.write_text(
+        json.dumps(
+            {
+                "pyodide": {"name": "pyodide", "version": "1.0", "files": ["*"]},
+                "npm": [{"name": "x", "version": "2.0", "files": ["dist/*"], "note": "kept"}],
+            }
+        )
+    )
+    install.update_resources_file(
+        f, registry_dist=lambda name, version: (f"https://t/{name}-{version}.tgz", f"sha512-{name}{version}")
+    )
     data = json.loads(f.read_text())
     assert data["pyodide"]["tarball"] == "https://t/pyodide-1.0.tgz"
-    assert data["npm"] == [{"name": "x", "version": "2.0", "files": ["dist/*"], "note": "kept",
-                            "tarball": "https://t/x-2.0.tgz", "integrity": "sha512-x2.0"}]
+    assert data["npm"] == [
+        {
+            "name": "x",
+            "version": "2.0",
+            "files": ["dist/*"],
+            "note": "kept",
+            "tarball": "https://t/x-2.0.tgz",
+            "integrity": "sha512-x2.0",
+        }
+    ]
 
 
 def _cached_npm(downloads, name, version, files):
@@ -291,10 +356,15 @@ def test_install_runtime_offline(tmp_path):
     static = tmp_path / "static"
     downloads = static / "downloads"
     lock = json.dumps({"info": PYODIDE_INFO}).encode()
-    server = _decl("pyri-webui-server", "0.4.0", pyodide=_cached_npm(downloads, "pyodide", "314.0.8",
-                                                                      {"pyodide-lock.json": lock}),
-                   npm=[_cached_npm(downloads, "golden-layout", "2.6.0", {"dist/a.js": b"a"}),
-                        _cached_npm(downloads, "@scope/pkg", "1.0.0", {"index.js": b"x"})])
+    server = _decl(
+        "pyri-webui-server",
+        "0.4.0",
+        pyodide=_cached_npm(downloads, "pyodide", "314.0.8", {"pyodide-lock.json": lock}),
+        npm=[
+            _cached_npm(downloads, "golden-layout", "2.6.0", {"dist/a.js": b"a"}),
+            _cached_npm(downloads, "@scope/pkg", "1.0.0", {"index.js": b"x"}),
+        ],
+    )
     # Packages no longer declared are removed
     for old in ["old-pkg", "@scope/old", "@gone/pkg"]:
         (static / "deps" / old).mkdir(parents=True)
@@ -315,6 +385,7 @@ def test_resolve_wheels_declared(tmp_path, monkeypatch):
         report = Path(cmd[cmd.index("--report") + 1])
         report.write_text(json.dumps({"install": []}))
         return type("R", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+
     monkeypatch.setattr(install.subprocess, "run", fake_run)
     declared = {"pyri-webui-browser": "pyri-webui-browser==0.4.0", "pyri-vision-browser": "pyri-vision-browser==0.4.0"}
     install.resolve_wheels(["Pyri_Vision_Browser>=0.3", "other"], PYODIDE_INFO, [], tmp_path, declared=declared)

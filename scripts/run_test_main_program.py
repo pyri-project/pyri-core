@@ -8,13 +8,13 @@ from RobotRaconteur.Client import *
 import numpy as np
 import time
 
-d = DeviceManagerClient('rr+tcp://localhost:59902?service=device_manager', autoconnect=False)
+d = DeviceManagerClient("rr+tcp://localhost:59902?service=device_manager", autoconnect=False)
 
 d.refresh_devices(1)
 
 d.connect_device("program_master")
 
-c = d.get_device_client("program_master",1)
+c = d.get_device_client("program_master", 1)
 
 # Load the program saved by load_test_main_program.py, and start it from the first step
 c.load_program("main")

@@ -14,10 +14,12 @@ import uuid
 import re
 import asyncio
 
+
 @VueComponent
 class PyriProgramMainComponent(PyriVue):
-
-    vue_template = importlib.resources.files(__package__).joinpath("program_main_component.html").read_text(encoding="utf-8")
+    vue_template = (
+        importlib.resources.files(__package__).joinpath("program_main_component.html").read_text(encoding="utf-8")
+    )
 
     program_name = vue_data("main")
     current_program = vue_data(None)
@@ -37,9 +39,9 @@ class PyriProgramMainComponent(PyriVue):
         super().core_ready()
 
         # TODO: initial reload
-        #self.core.create_task(self.reload())
+        # self.core.create_task(self.reload())
         self.core.create_task(self.run())
-         
+
     def _get_client(self):
         return self.core.device_manager.get_device_subscription("program_master").GetDefaultClient()
 
@@ -48,24 +50,34 @@ class PyriProgramMainComponent(PyriVue):
         try:
             program = self.current_program
             assert program is not None, "Internal program error"
-            program_var = RR.VarValue(program,"tech.pyri.program_master.PyriProgram")
+            program_var = RR.VarValue(program, "tech.pyri.program_master.PyriProgram")
             var_storage = self.core.device_manager.get_device_subscription("variable_storage").GetDefaultClient()
             exists_l = await var_storage.async_filter_variables("program", "main", [], None)
             if len(exists_l) > 0:
-                await var_storage.async_setf_variable_value("program",self.program_name,program_var,None)
+                await var_storage.async_setf_variable_value("program", self.program_name, program_var, None)
             else:
-                var_consts = RRN.GetConstants('tech.pyri.variable_storage', var_storage)
+                var_consts = RRN.GetConstants("tech.pyri.variable_storage", var_storage)
                 variable_persistence = var_consts["VariablePersistence"]
                 variable_protection_level = var_consts["VariableProtectionLevel"]
-                var_storage.async_add_variable2("program","main","tech.pyri.program_master.PyriProgram", \
-                    RR.VarValue(program,"tech.pyri.program_master.PyriProgram"), ["program"], {}, variable_persistence["const"], \
-                    None, variable_protection_level["read_write"], \
-                    [], "test state machine program", False, None)
+                var_storage.async_add_variable2(
+                    "program",
+                    "main",
+                    "tech.pyri.program_master.PyriProgram",
+                    RR.VarValue(program, "tech.pyri.program_master.PyriProgram"),
+                    ["program"],
+                    {},
+                    variable_persistence["const"],
+                    None,
+                    variable_protection_level["read_write"],
+                    [],
+                    "test state machine program",
+                    False,
+                    None,
+                )
         except:
             dialogs.alert(f"Run failed :\n\n{traceback.format_exc()}")
 
-
-    def _op_code_to_class(self,opcode):
+    def _op_code_to_class(self, opcode):
         if opcode == 1:
             return "program_main_step_op_stop"
         elif opcode == 2:
@@ -74,10 +86,10 @@ class PyriProgramMainComponent(PyriVue):
             return "program_main_step_op_jump"
         elif opcode == 4:
             return "program_main_step_op_error"
-        
+
         return "program_main_step_op_error"
 
-    def _program_to_plain(self,program):
+    def _program_to_plain(self, program):
         uuid_util = UuidUtil(client_obj=self._get_client())
         ret = []
         for s1 in program.steps:
@@ -87,7 +99,7 @@ class PyriProgramMainComponent(PyriVue):
                 "procedure": s1.procedure_name,
                 "procedure_args": ", ".join(s1.procedure_args),
                 "card_id": f"program-main-step_{uuid_str}",
-                "uuid": uuid_str
+                "uuid": uuid_str,
             }
             next_steps = []
             for n in s1.next:
@@ -100,11 +112,7 @@ class PyriProgramMainComponent(PyriVue):
                             break
 
                 next_steps.append(
-                    {
-                        "result": n.result,
-                        "op_code_class": self._op_code_to_class(n.op_code),
-                        "jump_target": jump_target
-                    }
+                    {"result": n.result, "op_code_class": self._op_code_to_class(n.op_code), "jump_target": jump_target}
                 )
                 s2["next_steps"] = next_steps
 
@@ -118,10 +126,10 @@ class PyriProgramMainComponent(PyriVue):
         return to_js2(ret)
 
     @vue_method
-    async def reload(self, evt = None, show_error = True):
+    async def reload(self, evt=None, show_error=True):
         try:
             var_storage = self.core.device_manager.get_device_subscription("variable_storage").GetDefaultClient()
-            program = await var_storage.async_getf_variable_value("program",self.program_name,None)
+            program = await var_storage.async_getf_variable_value("program", self.program_name, None)
             self.program_steps = self._program_to_vue_program_steps(program.data)
             self.current_program = program.data
         except:
@@ -159,7 +167,7 @@ class PyriProgramMainComponent(PyriVue):
 
     @vue_method
     def stop_all(self, evt):
-        do_stop_all(self.core,self.core.device_manager)
+        do_stop_all(self.core, self.core.device_manager)
 
     @vue_method
     def add_step(self, evt):
@@ -170,10 +178,10 @@ class PyriProgramMainComponent(PyriVue):
             traceback.print_exc()
 
     @vue_method
-    async def move_cursor_to_step(self,index):
+    async def move_cursor_to_step(self, index):
         try:
             step_id = self.current_program.steps[index].step_id
-            await self._get_client().async_setf_step_pointer(step_id,None)
+            await self._get_client().async_setf_step_pointer(step_id, None)
         except:
             dialogs.alert(f"Move cursor to step failed :\n\n{traceback.format_exc()}")
 
@@ -199,8 +207,8 @@ class PyriProgramMainComponent(PyriVue):
                 return
 
             step = program.steps.pop(index)
-            program.steps.insert(index-1,step)
-            
+            program.steps.insert(index - 1, step)
+
             self.program_steps = self._program_to_vue_program_steps(program)
             self.current_program = program
 
@@ -211,11 +219,11 @@ class PyriProgramMainComponent(PyriVue):
     def move_step_down(self, index):
         try:
             program = self.current_program
-            if not index < len(program.steps)-1:
+            if not index < len(program.steps) - 1:
                 return
             step = program.steps.pop(index)
-            program.steps.insert(index+1,step)
-            
+            program.steps.insert(index + 1, step)
+
             self.program_steps = self._program_to_vue_program_steps(program)
             self.current_program = program
 
@@ -227,7 +235,7 @@ class PyriProgramMainComponent(PyriVue):
         try:
             program = self.current_program
             program.steps.pop(index)
-            
+
             self.program_steps = self._program_to_vue_program_steps(program)
             self.current_program = program
 
@@ -244,7 +252,7 @@ class PyriProgramMainComponent(PyriVue):
 
     async def run(self):
         await asyncio.sleep(0.1)
-        
+
         while True:
             try:
                 try:
@@ -333,7 +341,7 @@ class PyriProgramMainComponent(PyriVue):
             step_uuid = uuid.UUID(self.edit_step_uuid)
 
             client = self._get_client()
-            uuid_util = UuidUtil(client_obj = client)
+            uuid_util = UuidUtil(client_obj=client)
 
             if step_index < 0:
                 step = RRN.NewStructure("tech.pyri.program_master.PyriProgramStep", client)
@@ -351,7 +359,7 @@ class PyriProgramMainComponent(PyriVue):
                 n = RRN.NewStructure("tech.pyri.program_master.PyriProgramStepNext", client)
                 m = re.match(step_regex, p)
                 n.result = m.group(1)
-                n.jump_target = uuid_util.UuidFromPyUuid(uuid.UUID(bytes=b'\x00'*16))
+                n.jump_target = uuid_util.UuidFromPyUuid(uuid.UUID(bytes=b"\x00" * 16))
                 if m.group(2) is not None:
                     n.op_code = 1
                 elif m.group(3) is not None:
@@ -376,10 +384,10 @@ class PyriProgramMainComponent(PyriVue):
             if step_index < 0:
                 if self.current_program is None:
                     self.current_program = RRN.NewStructure("tech.pyri.program_master.PyriProgram", client)
-                    self.current_program.steps=[]
-                    self.current_program.name="main"
+                    self.current_program.steps = []
+                    self.current_program.name = "main"
                 self.current_program.steps.append(step)
-            
+
             self.program_steps = self._program_to_vue_program_steps(self.current_program)
             self.highlighted_step_class = None
             self.highlighted_step_uuid = None
@@ -414,14 +422,14 @@ class PyriProgramMainComponent(PyriVue):
                             jump_target = s3.step_name
                             break
                     if jump_target is None:
-                        next_steps.append(f"{n.result} error")    
+                        next_steps.append(f"{n.result} error")
                     else:
                         next_steps.append(f"{n.result} jump {str(jump_target)}")
                 elif n.op_code == 4:
                     next_steps.append(f"{n.result} error")
                 else:
                     next_steps.append(f"{n.result} error")
-            
+
             self.edit_step_next_steps = "\n".join(next_steps)
         else:
             new_ind = 0
@@ -434,12 +442,13 @@ class PyriProgramMainComponent(PyriVue):
                         if ind1 > new_ind:
                             new_ind = ind1
 
-            self.edit_step_name = f"step{new_ind+1}"
+            self.edit_step_name = f"step{new_ind + 1}"
             self.edit_step_uuid = str(uuid.uuid4())
             self.edit_step_index = -1
             self.edit_step_procedure_name = "my_procedure"
             self.edit_step_procedure_args = ""
             self.edit_step_next_steps = "DEFAULT next\nERROR error"
+
 
 def register_vue_components():
     vue_register_component("pyri-program-main", PyriProgramMainComponent)

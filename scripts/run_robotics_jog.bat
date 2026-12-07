@@ -12,4 +12,3 @@ cd %~dp0\..\..
 call venv\Scripts\activate.bat
 
 python -m pyri.robotics.robotics_jog_service
-

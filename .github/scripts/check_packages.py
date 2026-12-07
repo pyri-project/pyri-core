@@ -37,13 +37,15 @@ def main():
             import_all(package_dir)
         except Exception:
             import traceback
+
             traceback.print_exc()
             failed.append(f"{package_dir}: import")
         sys.stdout.flush()
         if (Path(package_dir) / "test").is_dir():
             # Exit code 5: no tests collected
-            res = subprocess.call([sys.executable, "-m", "pytest", "-v", "-p", "no:cacheprovider", "test"],
-                                  cwd=package_dir)
+            res = subprocess.call(
+                [sys.executable, "-m", "pytest", "-v", "-p", "no:cacheprovider", "test"], cwd=package_dir
+            )
             if res not in (0, 5):
                 failed.append(f"{package_dir}: tests")
         print("::endgroup::", flush=True)

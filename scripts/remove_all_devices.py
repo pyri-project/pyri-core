@@ -1,6 +1,6 @@
 from RobotRaconteur.Client import *
 
-c = RRN.ConnectService('rr+tcp://localhost:59902?service=device_manager')
+c = RRN.ConnectService("rr+tcp://localhost:59902?service=device_manager")
 
 active_devices = c.getf_active_devices()
 

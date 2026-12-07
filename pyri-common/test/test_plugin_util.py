@@ -39,6 +39,7 @@ def fake_entry_points(monkeypatch):
 
     def set_eps(eps):
         monkeypatch.setattr(plugin_util, "entry_points", lambda group: [ep for ep in eps if ep.group == group])
+
     return set_eps
 
 
@@ -49,8 +50,13 @@ def test_load_factories(fake_entry_points):
 
 
 def test_broken_plugin_is_skipped(fake_entry_points, caplog):
-    fake_entry_points([EntryPoint("missing", "no_such_module_pyri:f", GROUP),
-                       _ep("raises", "raising_factory"), _ep("good", "good_factory")])
+    fake_entry_points(
+        [
+            EntryPoint("missing", "no_such_module_pyri:f", GROUP),
+            _ep("raises", "raising_factory"),
+            _ep("good", "good_factory"),
+        ]
+    )
     with caplog.at_level(logging.ERROR, logger="pyri.plugins"):
         assert [f.name for f in plugin_util.get_plugin_factories(GROUP)] == ["good"]
     messages = [r.getMessage() for r in caplog.records]

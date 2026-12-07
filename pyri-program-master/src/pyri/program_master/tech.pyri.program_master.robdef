@@ -48,7 +48,7 @@ end
 struct PyriProgramStep
     field string step_name
     field UUID step_id
-    field string procedure_name 
+    field string procedure_name
     field string{list} procedure_args
     field PyriProgramStepNext{list} next
     field varvalue{string} extended
