@@ -1,0 +1,76 @@
+name: CI
+
+# Pushes to master, and pull requests (pushes to their branches run through the pull request, not twice)
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  # The runtime packages, installed together: every module imports, and each package's tests pass
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ['3.11', '3.12', '3.13', '3.14']
+    runs-on: ${{ matrix.os }}
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: ${{ matrix.python-version }}
+    - name: Install
+      shell: bash
+      run: >
+        python -m pip install pytest
+        "./pyri-common[test]" "./pyri-variable-storage[test]" "./pyri-device-manager[test]"
+        "./pyri-devices-states[test]" "./pyri-sandbox[test]" "./pyri-program-master[test]"
+        "./pyri-webui-resources[test]" "./pyri-webui-server[test]" "./pyri-cli[test]" "./pyri-core[test]"
+    - name: Import and test
+      shell: bash
+      run: >
+        python .github/scripts/check_packages.py
+        pyri-common pyri-variable-storage pyri-device-manager pyri-devices-states pyri-sandbox pyri-program-master
+        pyri-webui-resources pyri-webui-server pyri-cli pyri-core
+
+  # pyri-webui-browser runs in Pyodide (it imports the js module), so it is only built and byte-compiled here, and its
+  # tests cover the parts that do not need the browser. pyri-integration-tests tests it in the browser.
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.14'
+    - name: Build the wheel
+      run: python -m pip wheel --no-deps -w dist ./pyri-webui-browser
+    - name: Byte-compile
+      run: python -m compileall -q pyri-webui-browser/src
+    - name: Test
+      working-directory: pyri-webui-browser
+      run: |
+        python -m pip install ../pyri-common pytest
+        python -m pytest -v -p no:cacheprovider test
+    - uses: actions/upload-artifact@v4
+      with:
+        name: pyri-webui-browser-wheel
+        path: dist/*.whl
+
+  # The development scripts parse (PowerShell and shell)
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - name: PowerShell
+      shell: pwsh
+      run: |
+        $errors = $null
+        [System.Management.Automation.Language.Parser]::ParseFile("$PWD/scripts/setup_pyri_workspace.ps1", [ref]$null, [ref]$errors) | Out-Null
+        if ($errors) { $errors | ForEach-Object { Write-Error $_.ToString() }; exit 1 }
+    - name: Shell scripts
+      run: |
+        for f in scripts/*; do
+          if head -1 "$f" | grep -q '^#!.*\(ba\)\?sh'; then bash -n "$f" && echo "ok $f"; fi
+        done
