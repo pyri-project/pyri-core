@@ -22,14 +22,22 @@ This package contains the following WebUI panels:
   * Globals List
   * Output
 
-## Hosts
+## Showing the WebUI in another program
 
 By default the WebUI runs in a browser tab served by `pyri-webui-server`, with the panels in Golden Layout. Another
-program can show the same panels in its own way by passing a host to `PyriWebUIBrowser(loop, config, host=...)`: a
-subclass of `pyri.webui_browser.host.WebUIBrowserHost` that replaces what it handles differently. A host can supply
-its own loader for the plugins' JavaScript files and stylesheets (`create_js_loader`), its own Vue component holding
-the panels (`register_layout_component`), and its own editors for procedures (`open_procedure`). Each method's default
-is the browser WebUI's behavior. The PyRI VS Code extension is such a host.
+program can show the same panels in its own way with a subclass of `pyri.webui_browser.PyriWebUIBrowser`, as the
+PyRI VS Code extension does. The class lists its overridable methods in sections:
+
+- the parts: `create_js_loader`, `create_device_manager_client`, `resolve_service_url`
+- the startup phases, which `run()` calls in this order: `install_page_guards`, `init_plugins`,
+  `register_plugin_components`, `register_layout_component` (the Vue component holding the panels),
+  `load_plugin_default_panels`, `connect_core_services`, `show_initial_panel`, `hide_loading_screen`
+- used at any time: `show_error`, `open_procedure` (open a procedure in another editor)
+
+Each default is the browser WebUI's behavior, and an override may call `super()` to extend it. The other methods
+(`run`, `create_task`, `update` and `update_devices` are marked `@final`) and the properties are the API the plugins
+use, and are not meant to be overridden. `test/test_webui_browser_api.py` pins the overridable methods and the order
+of the phases: a new phase is added as a new method with the browser's behavior as its default.
 
 ## Acknowledgment
 

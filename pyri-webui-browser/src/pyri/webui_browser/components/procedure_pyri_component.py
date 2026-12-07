@@ -237,8 +237,8 @@ def register_vue_components():
 
 async def open_pyri_editor_panel(core, procedure_name, parent_panel_id="root"):
 
-    # A host may open procedures in its own editor (see host.py)
-    if await core.host.open_procedure(core, procedure_name, "pyri"):
+    # A subclass of PyriWebUIBrowser may open procedures in its own editor
+    if await core.open_procedure(procedure_name, "pyri"):
         return
 
     from ..golden_layout import PyriGoldenLayoutPanelConfig
