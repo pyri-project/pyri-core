@@ -1,8 +1,11 @@
 name: CI
 
+# Pushes to master, and pull requests (pushes to their branches run through the pull request, not twice)
 on:
   push:
+    branches: [master]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   # The runtime packages, installed together: every module imports, and each package's tests pass
