@@ -1,0 +1,38 @@
+# Run `pre-commit install` once in each clone to run the hooks on every commit. CI runs them on all the files.
+# Keep this file the same in the PyRI repositories (apart from the exclude and the protected branch).
+exclude: |
+  (?x)^(
+    pyri-sandbox/src/pyri/sandbox/blockly_js/(blockly_compressed|blocks_compressed|python_compressed|msg_en)\.js|
+    pyri-sandbox/src/pyri/sandbox/blockly_js/xmldom/.*|
+    pyri-sandbox/node/pyri_blockly_code_demo/.*|
+    pyri-webui-resources/src/pyri/webui_resources/files/.*
+  )$
+repos:
+- repo: https://github.com/pre-commit/pre-commit-hooks
+  rev: v6.0.0
+  hooks:
+  - id: check-added-large-files
+  - id: check-case-conflict
+  - id: check-merge-conflict
+  - id: check-symlinks
+  - id: check-yaml
+  - id: check-ast
+  - id: debug-statements
+  - id: end-of-file-fixer
+  - id: mixed-line-ending
+  - id: trailing-whitespace
+  - id: fix-byte-order-marker
+  - id: check-executables-have-shebangs
+  - id: check-shebang-scripts-are-executable
+  - id: check-json
+    exclude: ^scripts/launch\.json$
+  - id: check-toml
+  - id: detect-private-key
+  - id: no-commit-to-branch
+    args: ['--branch', 'master']
+  - id: forbid-submodules
+- repo: https://github.com/astral-sh/ruff-pre-commit
+  rev: v0.17.6
+  hooks:
+  - id: ruff-check
+  - id: ruff-format

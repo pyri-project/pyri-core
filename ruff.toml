@@ -1,0 +1,13 @@
+# Ruff settings for the PyRI repositories: keep this file the same in each
+line-length = 120
+target-version = "py311"
+extend-exclude = [
+  "pyri-sandbox/node",
+]
+
+[lint]
+# Errors that are usually bugs: pyflakes (undefined names, redefinitions, unused variables, ...) and a few others.
+# Unused imports (F401) are allowed: packages re-export names, and the plugins import modules for their side effects.
+# Star imports (F403, F405) are allowed: Robot Raconteur's client API is used as `from RobotRaconteur.Client import *`.
+select = ["F", "E9", "E711", "E712", "B006"]
+ignore = ["F401", "F403", "F405"]
