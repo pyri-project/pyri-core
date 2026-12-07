@@ -80,6 +80,10 @@ def register_vue_components():
 
 async def open_blockly_editor_panel(core, procedure_name, parent_panel_id="root"):
 
+    # A subclass of PyriWebUIBrowser may open procedures in its own editor
+    if await core.open_procedure(procedure_name, "blockly"):
+        return
+
     from ..golden_layout import PyriGoldenLayoutPanelConfig
 
     pyri_panel_config = PyriGoldenLayoutPanelConfig(
