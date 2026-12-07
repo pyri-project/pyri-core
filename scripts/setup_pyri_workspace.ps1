@@ -11,7 +11,7 @@ Run it in an empty folder (or give -Workspace). It:
   2. Creates the venv in the workspace folder (venv), with Python 3.11 to 3.14.
   3. Installs the PyRI packages as editable installs (pyri-cli dev --dev-install-runtime), and sets up the WebUI with
      the workspace's browser packages (pyri-cli dev --dev-install-webui, which runs pyri-webui-install).
-  4. Installs the training simulator (robotraconteur-mini-training-sim), as an editable install.
+  4. Installs the training simulator (robotraconteur-mini-training-sim) from PyPI.
 
 It needs git, Python (on Windows, the py launcher from python.org), and internet access.
 
@@ -32,7 +32,7 @@ The Python version for the venv, used with the py launcher on Windows (py -3.14)
 The Python to create the venv with, instead of the py launcher: a command or a path to python.exe.
 
 .PARAMETER NoSimulator
-Don't clone and install the training simulator.
+Don't install the training simulator.
 
 .PARAMETER CloneOnly
 Only clone or update the repositories: don't create the venv or install anything.
@@ -56,8 +56,8 @@ $Repos = @(
     @{ Name = "pyri-example-plugin";    Url = "https://github.com/pyri-project/pyri-example-plugin.git";    Branch = "master" },
     @{ Name = "pyri-integration-tests"; Url = "https://github.com/pyri-project/pyri-integration-tests.git"; Branch = "main" }
 )
-$SimulatorRepo = @{ Name = "robotraconteur-mini-training-sim"
-                    Url = "https://github.com/johnwason/robotraconteur-mini-training-sim.git"; Branch = "headless-mode" }
+# The training simulator, from PyPI (0.3.0 added --headless, which pyri-integration-tests uses)
+$SimulatorPackage = "robotraconteur-mini-training-sim>=0.3.0"
 
 $IsWindowsOS = [System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Win32NT
 
@@ -170,9 +170,6 @@ if ($oldClones.Count -gt 0) {
 foreach ($repo in $Repos) {
     Update-Repo $repo
 }
-if (-not $NoSimulator) {
-    Update-Repo $SimulatorRepo
-}
 
 if ($CloneOnly) {
     Write-Host "Done: the repositories are cloned" -ForegroundColor Green
@@ -212,7 +209,7 @@ try {
     Invoke-Native $PyriCli @("dev", "--dev-install-runtime", "--dev-install-webui")
     if (-not $NoSimulator) {
         Write-Host "== Installing the training simulator" -ForegroundColor Cyan
-        Invoke-Native $VenvPython @("-m", "pip", "install", "-e", $SimulatorRepo.Name)
+        Invoke-Native $VenvPython @("-m", "pip", "install", "--upgrade", $SimulatorPackage)
     }
 } finally {
     Pop-Location
