@@ -7,6 +7,7 @@ import js
 import traceback
 
 from ..pyri_vue import PyriVue, VueComponent, vue_register_component, vue_data, vue_method
+from ..variable_changes import VariableChangeWatcher
 from .procedure_util import run_procedure, stop_all_procedure, new_blockly_procedure, do_stop_all
 import json
 
@@ -79,6 +80,21 @@ class PyriProcedureListComponent(PyriVue):
 
     def __init__(self):
         super().__init__()
+        self._variable_changes = None
+
+    def core_ready(self):
+        super().core_ready()
+        # Keep the table up to date with changes from anywhere, such as another WebUI or the VS Code extension
+        self._variable_changes = VariableChangeWatcher(
+            self.core, '{"device": "procedure", "tags": {"$in": ["pyri", "blockly"]}}', self.refresh_procedure_table
+        )
+        self._variable_changes.start()
+
+    def before_destroy(self):
+        super().before_destroy()
+        if self._variable_changes is not None:
+            self._variable_changes.stop()
+            self._variable_changes = None
 
     @vue_method
     def procedure_run(self, name):
