@@ -1,5 +1,5 @@
 from . import dialogs
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 from .plugins.panel import get_all_webui_browser_panels_infos, get_all_webui_default_browser_panels
 from .plugins.component import register_all_webui_browser_components
 from .plugins.plugin_init import plugin_init_all_webui_plugins
@@ -10,6 +10,7 @@ import traceback
 from pyri.util.robotraconteur import robotraconteur_data_to_plain
 import jinja2
 from .js_loader import JsLoader
+from .host import WebUIBrowserHost
 import importlib.resources
 from .util import to_js2
 import time
@@ -42,8 +43,10 @@ def show_load_error(title: str, details: str, message: str = None) -> None:
 
 
 class PyriWebUIBrowser:
-    def __init__(self, loop: "RobotRaconteur.WebLoop", config: Dict[str, Any]):
+    def __init__(self, loop: "RobotRaconteur.WebLoop", config: Dict[str, Any], host: Optional[WebUIBrowserHost] = None):
+        """host: what shows the WebUI (see host.py). The default is the browser WebUI, with Golden Layout."""
         self._loop = loop
+        self._host = host if host is not None else WebUIBrowserHost()
         self._config = config
         self._layout = None
         self._seqno = 0
@@ -59,7 +62,7 @@ class PyriWebUIBrowser:
         self._device_infos_update_running = False
         self._last_device_infos_refresh = 0.0
 
-        self.js_loader = JsLoader()
+        self.js_loader = self._host.create_js_loader()
         # Set when the loading screen is hidden
         self._loaded = False
 
@@ -102,6 +105,10 @@ class PyriWebUIBrowser:
         return t
 
     @property
+    def host(self) -> WebUIBrowserHost:
+        return self._host
+
+    @property
     def layout(self):
         return self._layout
 
@@ -140,11 +147,10 @@ class PyriWebUIBrowser:
 
             self.register_plugin_components()
 
-            from . import golden_layout
+            # The component that holds the panels: Golden Layout, unless the host has its own
+            layout_component = self._host.register_layout_component()
 
-            golden_layout.register_vue_components()
-
-            await self._vue_core.add_component("pyri-golden-layout", "pyri-golden-layout")
+            await self._vue_core.add_component(layout_component, "pyri-golden-layout")
             self._layout = await self._vue_core.get_ref_pyobj_wait("pyri-golden-layout", index=0)
 
             await self.load_plugin_default_panels("default")
