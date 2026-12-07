@@ -35,8 +35,7 @@ import urllib.request
 from pathlib import Path, PurePosixPath
 
 from . import INSTALL_MANIFEST, get_static_data_dir
-from .plugins import (canonical_name, declarations_summary, find_declarations, merge_declarations,
-                      validate_resources)
+from .plugins import canonical_name, declarations_summary, find_declarations, merge_declarations, validate_resources
 
 PYODIDE_INDEX_URL = "https://pypi.anaconda.org/pyodide/simple"
 PYPI_INDEX_URL = "https://pypi.org/simple"
@@ -144,8 +143,9 @@ def install_runtime(static_dir: Path, deps, offline=False):
 
     installed = {}
     for pkg in deps["npm"]:
-        n = _extract_npm_package(pkg, _download_npm_tarball(pkg, downloads, offline),
-                                 static_dir.joinpath("deps", *pkg["name"].split("/")))
+        n = _extract_npm_package(
+            pkg, _download_npm_tarball(pkg, downloads, offline), static_dir.joinpath("deps", *pkg["name"].split("/"))
+        )
         installed[pkg["name"]] = pkg["version"]
         _log(f"Installed {pkg['name']} {pkg['version']} ({n} files, for {', '.join(pkg['declared_by'])})")
 
@@ -165,6 +165,7 @@ def install_runtime(static_dir: Path, deps, offline=False):
     # golden-layout 2.6.0 has no UMD bundle on npm, so this package has one
     if "golden-layout" in installed:
         import importlib.resources
+
         gl = importlib.resources.files(__package__).joinpath("files", "golden-layout.js").read_bytes()
         gl_dest = static_dir / "deps" / "golden-layout" / "dist" / "bundle" / "umd" / "golden-layout.js"
         gl_dest.parent.mkdir(parents=True, exist_ok=True)
@@ -201,8 +202,17 @@ def pyodide_target(info):
         "python_version": py,
         "sys_platform": "emscripten",
     }
-    pip_args = ["--platform", platform_tag, "--python-version", py, "--implementation", "cp", "--abi", abi,
-                "--only-binary=:all:"]
+    pip_args = [
+        "--platform",
+        platform_tag,
+        "--python-version",
+        py,
+        "--implementation",
+        "cp",
+        "--abi",
+        abi,
+        "--only-binary=:all:",
+    ]
     return pip_args, markers, platform_tag, py
 
 
@@ -225,7 +235,7 @@ def _unavailable_packages(pip_output):
         if m:
             names.add(m.group(1))
         if "no matching distributions available for your environment" in line:
-            for line2 in lines[i + 1:]:
+            for line2 in lines[i + 1 :]:
                 if not line2.startswith(" ") or not line2.strip():
                     break
                 names.add(line2.strip())
@@ -293,8 +303,15 @@ def resolve_wheels(packages, info, pip_args, work_dir: Path, index_url=None, ext
     # The packages pip cannot find are read from its output, so it must not be quiet
     resolve_args = [a for a in pip_args if a not in ("-q", "--quiet", "-qq", "-qqq")]
     while True:
-        cmd = _pip_cmd(["install", "--dry-run", "--ignore-installed", "--report", str(report)]
-                       + target_args + index_args + ["--find-links", str(sdist_dir)] + resolve_args + reqs, markers)
+        cmd = _pip_cmd(
+            ["install", "--dry-run", "--ignore-installed", "--report", str(report)]
+            + target_args
+            + index_args
+            + ["--find-links", str(sdist_dir)]
+            + resolve_args
+            + reqs,
+            markers,
+        )
         res = subprocess.run(cmd, capture_output=True, text=True)
         if res.returncode == 0:
             return json.loads(report.read_text(encoding="utf-8"))["install"]
@@ -351,8 +368,16 @@ def download_wheels(install, wheels_dir: Path):
     return names
 
 
-def install(static_data_dir=None, packages=None, pip_args=(), skip_runtime=False, skip_wheels=False, offline=False,
-            index_url=None, extra_index_urls=None):
+def install(
+    static_data_dir=None,
+    packages=None,
+    pip_args=(),
+    skip_runtime=False,
+    skip_wheels=False,
+    offline=False,
+    index_url=None,
+    extra_index_urls=None,
+):
     static_dir = get_static_data_dir(static_data_dir)
     static_dir.mkdir(parents=True, exist_ok=True)
     manifest_path = static_dir / INSTALL_MANIFEST
@@ -380,8 +405,7 @@ def install(static_data_dir=None, packages=None, pip_args=(), skip_runtime=False
             pip_args.append("--no-index")
         with tempfile.TemporaryDirectory() as tmp:
             declared = {k: b["requirement"] for k, b in merged["browser_packages"].items()}
-            entries = resolve_wheels(packages or [], info, pip_args, Path(tmp), index_url, extra_index_urls,
-                                     declared)
+            entries = resolve_wheels(packages or [], info, pip_args, Path(tmp), index_url, extra_index_urls, declared)
             manifest["wheels"] = download_wheels(entries, static_dir / "wheels")
         for w in manifest["wheels"]:
             _log(f"  {w}")
@@ -431,34 +455,58 @@ def main(argv=None):
     pip_args = []
     if "--" in argv:
         i = argv.index("--")
-        argv, pip_args = argv[:i], argv[i + 1:]
+        argv, pip_args = argv[:i], argv[i + 1 :]
 
-    parser = argparse.ArgumentParser(prog="pyri-webui-install", description=__doc__.split("\n\n")[0],
-                                     formatter_class=argparse.RawDescriptionHelpFormatter,
-                                     epilog="\n\n".join(__doc__.split("\n\n")[1:]))
-    parser.add_argument("packages", nargs="*",
-                        help="More packages for the browser (requirements or local directories)")
-    parser.add_argument("--update-deps", metavar="FILE", default=None,
-                        help="Fill in the npm tarball URLs and integrity of a webui_resources.json file, then exit")
-    parser.add_argument("--static-data-dir", default=None,
-                        help="Static data directory (default: PYRI_WEBUI_STATIC_DATA_DIR, else the user data "
-                             "directory of pyri-webui-server)")
-    parser.add_argument("--skip-runtime", action="store_true",
-                        help="Do not install Pyodide and the JavaScript packages (they must already be installed)")
+    parser = argparse.ArgumentParser(
+        prog="pyri-webui-install",
+        description=__doc__.split("\n\n")[0],
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="\n\n".join(__doc__.split("\n\n")[1:]),
+    )
+    parser.add_argument("packages", nargs="*", help="More packages for the browser (requirements or local directories)")
+    parser.add_argument(
+        "--update-deps",
+        metavar="FILE",
+        default=None,
+        help="Fill in the npm tarball URLs and integrity of a webui_resources.json file, then exit",
+    )
+    parser.add_argument(
+        "--static-data-dir",
+        default=None,
+        help="Static data directory (default: PYRI_WEBUI_STATIC_DATA_DIR, else the user data "
+        "directory of pyri-webui-server)",
+    )
+    parser.add_argument(
+        "--skip-runtime",
+        action="store_true",
+        help="Do not install Pyodide and the JavaScript packages (they must already be installed)",
+    )
     parser.add_argument("--skip-wheels", action="store_true", help="Do not install the browser wheels")
-    parser.add_argument("--offline", action="store_true",
-                        help="Use only downloaded npm tarballs, and pip --no-index (give --find-links after --)")
+    parser.add_argument(
+        "--offline",
+        action="store_true",
+        help="Use only downloaded npm tarballs, and pip --no-index (give --find-links after --)",
+    )
     parser.add_argument("--index-url", default=None, help=f"Index for the Pyodide wheels (default {PYODIDE_INDEX_URL})")
-    parser.add_argument("--extra-index-url", action="append", default=None,
-                        help=f"Other indexes (default {PYPI_INDEX_URL})")
+    parser.add_argument(
+        "--extra-index-url", action="append", default=None, help=f"Other indexes (default {PYPI_INDEX_URL})"
+    )
     args = parser.parse_args(argv)
 
     if args.update_deps:
         update_resources_file(Path(args.update_deps))
         return
 
-    install(args.static_data_dir, args.packages, pip_args, args.skip_runtime, args.skip_wheels, args.offline,
-            args.index_url, args.extra_index_url)
+    install(
+        args.static_data_dir,
+        args.packages,
+        pip_args,
+        args.skip_runtime,
+        args.skip_wheels,
+        args.offline,
+        args.index_url,
+        args.extra_index_url,
+    )
 
 
 if __name__ == "__main__":

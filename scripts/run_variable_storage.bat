@@ -12,4 +12,3 @@ cd %~dp0\..\..
 call venv\Scripts\activate.bat
 
 python -m pyri.variable_storage --db-file=test3.db
-

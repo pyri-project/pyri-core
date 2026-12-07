@@ -63,9 +63,11 @@ def validate_resources(resources, what):
         raise Exception(f"{what}: unknown keys {sorted(unknown)}")
     browser_packages = resources.get("browser_packages", [])
     if not isinstance(browser_packages, list) or not all(
-            isinstance(p, str) and re.fullmatch(r"[A-Za-z0-9._-]+", p) for p in browser_packages):
-        raise Exception(f"{what}: browser_packages must be a list of package names (the version is the declaring "
-                        f"package's)")
+        isinstance(p, str) and re.fullmatch(r"[A-Za-z0-9._-]+", p) for p in browser_packages
+    ):
+        raise Exception(
+            f"{what}: browser_packages must be a list of package names (the version is the declaring package's)"
+        )
     npm = resources.get("npm", [])
     if not isinstance(npm, list):
         raise Exception(f"{what}: npm must be a list")
@@ -78,8 +80,10 @@ def validate_resources(resources, what):
             raise Exception(f"{what}: npm package {name}: unknown keys {sorted(unknown)}")
         for key in ("name", "version", "tarball", "integrity"):
             if not isinstance(pkg.get(key), str) or not pkg[key]:
-                raise Exception(f"{what}: npm package {name}: {key} is missing (run pyri-webui-install "
-                                f"--update-deps to fill in tarball and integrity)")
+                raise Exception(
+                    f"{what}: npm package {name}: {key} is missing (run pyri-webui-install "
+                    f"--update-deps to fill in tarball and integrity)"
+                )
         for key in ("files", "exclude"):
             if key in pkg and not (isinstance(pkg[key], list) and all(isinstance(g, str) for g in pkg[key])):
                 raise Exception(f"{what}: npm package {name}: {key} must be a list of globs")
@@ -95,8 +99,9 @@ def find_declarations():
     found = {}
     for ep in importlib.metadata.entry_points(group=ENTRY_POINT_GROUP):
         if ep.attr:
-            raise Exception(f"Entry point {ep.name} = {ep.value} in {ENTRY_POINT_GROUP} must name a module, not an "
-                            f"attribute")
+            raise Exception(
+                f"Entry point {ep.name} = {ep.value} in {ENTRY_POINT_GROUP} must name a module, not an attribute"
+            )
         dist = ep.dist
         package = dist.name if dist is not None else ep.name
         key = canonical_name(package)
@@ -110,8 +115,13 @@ def find_declarations():
         except ValueError as e:
             raise Exception(f"{what}: invalid JSON: {e}") from e
         validate_resources(resources, what)
-        found[key] = {"package": package, "version": dist.version if dist is not None else None,
-                      "entry_point": ep.name, "file": str(f), "resources": resources}
+        found[key] = {
+            "package": package,
+            "version": dist.version if dist is not None else None,
+            "entry_point": ep.name,
+            "file": str(f),
+            "resources": resources,
+        }
     return [found[k] for k in sorted(found)]
 
 
@@ -131,11 +141,14 @@ def merge_declarations(declarations):
     if not exactly one declares Pyodide."""
     pyodide = [d for d in declarations if "pyodide" in d["resources"]]
     if not pyodide:
-        raise Exception(f"No installed package declares the Pyodide runtime in its {RESOURCES_FILE}. Is "
-                        f"pyri-webui-server installed?")
+        raise Exception(
+            f"No installed package declares the Pyodide runtime in its {RESOURCES_FILE}. Is "
+            f"pyri-webui-server installed?"
+        )
     if len(pyodide) > 1:
-        raise Exception(f"More than one package declares the Pyodide runtime: "
-                        f"{', '.join(d['package'] for d in pyodide)}")
+        raise Exception(
+            f"More than one package declares the Pyodide runtime: {', '.join(d['package'] for d in pyodide)}"
+        )
     pyodide_entry = dict(pyodide[0]["resources"]["pyodide"], declared_by=[pyodide[0]["package"]])
 
     npm = {}
@@ -144,16 +157,22 @@ def merge_declarations(declarations):
             select = {"files": pkg["files"], "exclude": pkg.get("exclude", [])}
             m = npm.get(pkg["name"])
             if m is None:
-                npm[pkg["name"]] = {"name": pkg["name"], "version": pkg["version"], "tarball": pkg["tarball"],
-                                    "integrity": pkg["integrity"], "select": [select],
-                                    "declared_by": [d["package"]]}
+                npm[pkg["name"]] = {
+                    "name": pkg["name"],
+                    "version": pkg["version"],
+                    "tarball": pkg["tarball"],
+                    "integrity": pkg["integrity"],
+                    "select": [select],
+                    "declared_by": [d["package"]],
+                }
                 continue
             if _npm_identity(m) != _npm_identity(pkg):
-                raise Exception(f"{d['package']} needs npm package {pkg['name']} {pkg['version']}, but "
-                                f"{', '.join(m['declared_by'])} needs {m['version']}"
-                                + (" (with a different tarball or integrity)" if m["version"] == pkg["version"]
-                                   else "")
-                                + ". Only one version can be installed.")
+                raise Exception(
+                    f"{d['package']} needs npm package {pkg['name']} {pkg['version']}, but "
+                    f"{', '.join(m['declared_by'])} needs {m['version']}"
+                    + (" (with a different tarball or integrity)" if m["version"] == pkg["version"] else "")
+                    + ". Only one version can be installed."
+                )
             m["select"].append(select)
             m["declared_by"].append(d["package"])
 
@@ -167,8 +186,9 @@ def merge_declarations(declarations):
                 browser[key] = {"name": name, "requirement": requirement, "declared_by": [d["package"]]}
                 continue
             if b["requirement"] != requirement:
-                raise Exception(f"{d['package']} needs {requirement}, but {', '.join(b['declared_by'])} needs "
-                                f"{b['requirement']}")
+                raise Exception(
+                    f"{d['package']} needs {requirement}, but {', '.join(b['declared_by'])} needs {b['requirement']}"
+                )
             b["declared_by"].append(d["package"])
 
     return {"pyodide": pyodide_entry, "npm": [npm[k] for k in sorted(npm)], "browser_packages": browser}

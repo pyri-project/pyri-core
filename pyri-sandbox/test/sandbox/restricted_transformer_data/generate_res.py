@@ -17,10 +17,9 @@ policy = PyriRestrictingNodeTransformer
 
 policy_instance = policy(collected_errors)
 policy_instance.visit(c_ast)
-if (len(collected_errors) > 0):
-    print (collected_errors)
+if len(collected_errors) > 0:
+    print(collected_errors)
     raise Exception("Got errors")
 
-with open(fname + ".res","w") as f:
+with open(fname + ".res", "w") as f:
     f.write(ast.unparse(c_ast) + "\n")
-

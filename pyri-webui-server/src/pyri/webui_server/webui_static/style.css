@@ -11,11 +11,11 @@
     /*height: auto;*/
     height: 24px;
   }
-  
+
   .lm_header .lm_tab .lm_title {
    padding-top:5px;
   }
-  
+
   .lm_controls>li {
    position:relative;
    background-position:center bottom;
@@ -23,13 +23,13 @@
    opacity:.4;
    transition:opacity 300ms ease
   }
-  
+
   .lm_tab:hover,
   .lm_tab.lm_active {
    background:#e1e1e1;
    font-weight: bold;
   }
-  
+
   /*.lm_splitter { visibility: hidden; pointer-events: none; }*/
   /*.lm_splitter.lm_horizontal{
     width: 15px;
@@ -37,130 +37,130 @@
   .lm_splitter.lm_vertical{
     height: 15px;
   }*/
-  
+
   /*h2{
     font: 14px Arial, sans-serif;
     color:#fff;
     padding: 10px;
     text-align: center;
   }*/
-  
+
   html, body{
     height: 100%;
   }
-  
+
   /*body .lm_content{
     overflow: auto;
   }*/
-  
-    
+
+
   table#table_RobotStatus {
     table-layout: fixed;
     /*word-break: break-all;*/
     /*word-wrap: break-word;*/
-    text-align: center; 
+    text-align: center;
     /*display: block; */
     display: table;
-    margin: 0px; 
-    padding:0px; 
-    width: 100%; 
+    margin: 0px;
+    padding:0px;
+    width: 100%;
     height: 100%;
     object-fit:cover;
   }
-  
+
   /*table#table_Blockly td{
-    width: 100%; 
+    width: 100%;
     height: 100%;
   }*/
-  
+
   table#table_BlocklyCode{
     line-height: 30%;
-  
+
     table-layout: fixed;
     /*word-break: break-all;*/
     /*word-wrap: break-word;*/
-    text-align: center; 
+    text-align: center;
     /*display: block; */
     display: table;
-    margin: 0px; 
-    padding:0px; 
-    width: 100%; 
+    margin: 0px;
+    padding:0px;
+    width: 100%;
     height: 100%;
     object-fit:cover;
   }
-  
+
   table#table_calibration_modal{
     table-layout: fixed;
     /*word-break: break-all;*/
     /*word-wrap: break-word;*/
-    text-align: center; 
+    text-align: center;
     /*display: block; */
     display: table-cell;
-    margin: 0px; 
-    padding:0px; 
+    margin: 0px;
+    padding:0px;
     /*width: 100%; */
     /*height: 100%;*/
     object-fit:cover;
-  
+
     /*zoom: .5;*/
     /*transform: scale(.5);*/
   }
-  
+
   table#table_CameraFeedback tr{
-    text-align: left; 
-    margin:auto;  
+    text-align: left;
+    margin:auto;
     /*display:block;  */
   }
-  
+
   table#table_CameraFeedback td{
-    text-align: left; 
-    margin:auto;  
+    text-align: left;
+    margin:auto;
     /*display:block;  */
   }
-  
+
   table#table_TrainVision tr{
-    text-align: left; 
-    margin:auto;  
+    text-align: left;
+    margin:auto;
     /*display:block;  */
     /*height: 1%;*/
   }
-  
+
   table#table_TrainVision td{
-    text-align: left; 
-    margin:auto;  
+    text-align: left;
+    margin:auto;
     /*display:block;  */
   }
-  
+
   table#table_CameraTracking td{
-    text-align: left; 
-    margin:auto;  
+    text-align: left;
+    margin:auto;
     /*display:block;  */
   }
-  
+
   /*table#table_JointSpaceControl td {
     width: 16.666666% ;
   }*/
-  
+
   table#table_TaskSpaceControl td {
     width: 50% ;
   }
-  
+
   table#table_SavePlaybackPoses td {
-    width: 50%; 
+    width: 50%;
   }
-  
+
   table#table_RobotStatus td {
     width: 70% ;
   }
-  
+
   table#table_calibration_modal td {
     width: 80% ;
   }
-  
+
   canvas {
     border:0px solid #000000;
   }
-  
+
   /**/
   .btn-default {
     -moz-box-shadow:inset 0px 1px 0px 0px #777;
@@ -191,7 +191,7 @@
     text-shadow:0px 1px 0px #000000;
     /*width: 100%;
     height: 100%;*/
-    
+
   }
   /*button:hover {
     background:-webkit-gradient(linear, left top, left bottom, color-stop(0.05, #1f1f1f), color-stop(1, #403f40));
@@ -208,7 +208,7 @@
     top:1px;
   }*/
   /**/
-    
+
   input{
     /*text-align:center;*/
     width: 100%;
@@ -217,8 +217,8 @@
     padding: 12px 12px;
     box-sizing: border-box;
   }
-  
-  hr { 
+
+  hr {
     display: block;
     margin-top: 0.5em;
     margin-bottom: 0.5em;
@@ -226,15 +226,15 @@
     margin-right: auto;
     border-style: inset;
     border-width: 1px;
-  } 
-  
+  }
+
   textarea{
     width: 100%;
     height: 100%;
     /*font-family: "Lucida Console", Courier, monospace;*/
     font-family: monospace;
   }
-  
+
   *{
     margin: 0;
     padding: 0;
@@ -243,14 +243,14 @@
     /*font-family: sans-serif;*/
     font-family: Arial, Helvetica, sans-serif;
   }
-  
+
   #wrapper{
     height: 100%;
     position: relative;
     width: 100%;
     overflow: hidden;
   }
-  
+
   #menuContainer{
     width: 0.1%;
     height: 80%;
@@ -260,7 +260,7 @@
     background: #222;
     overflow: auto;
   }
-  
+
   #menuContainer li{
     cursor: move;
     border-bottom: 1px solid #000;
@@ -271,12 +271,12 @@
     background: #1a1a1a;
     font: 12px Arial, sans-serif;
   }
-  
+
   #menuContainer li:hover{
     background: #111;
     color: #CCC;
   }
-  
+
   #saveLayoutStateContainer{
     overflow: auto;
     width: 0.1%;
@@ -287,21 +287,21 @@
     background: #222222;
     /*background: #555;*/
   }
-  
-  
+
+
   .btn-group button {
     /*font: 12px Arial, sans-serif;*/
     /*height: 33.333333% ;*/
     /*display: block;  Make the buttons appear below each other */
   }
-  
+
   #table_BlocklyBrowser button {
     /*font: 12px Arial, sans-serif;*/
     /*height: 33.333333% ;*/
     padding: 0;
   }
-  
-  
+
+
   #pyri-webui-browser-app{
     width: 99.9%;
     height: 100%;
@@ -314,7 +314,7 @@
     background-repeat: no-repeat;
     background-size: contain;
   }
-  
+
   /*#titleContainer{
     width: 90%;
     height: 5%;
@@ -325,27 +325,27 @@
     background: #222;
     overflow: auto;
   }*/
-  
+
   #available_robots{
     display: block;
     /*font-size: 14pt;*/
     width: 100%;
   }
-  
+
   #start_robot_btn{
     height: unset;
   }
-  
+
   #blocklyDiv{
     /*height: 480px; */
     /*width: 600px;*/
     /*position: absolute;*/
   }
-  
+
   #toolbox{
     display: none;
   }
-  
+
   #table_TrainVision button{
     height: unset ;
     width: unset ;
@@ -371,7 +371,7 @@
     background-color: rgba(0,0,0,0.4); /* Black w/ opacity */
     /*text-align: center;*/
   }
-  
+
   /* Modal Content */
   .modal-content {
     position: relative;
@@ -388,18 +388,18 @@
     animation-duration: 0.4s;
     /*display: inline-block;*/
   }
-  
+
   /* Add Animation */
   @-webkit-keyframes animatetop {
-    from {top:-300px; opacity:0} 
+    from {top:-300px; opacity:0}
     to {top:0; opacity:1}
   }
-  
+
   @keyframes animatetop {
     from {top:-300px; opacity:0}
     to {top:0; opacity:1}
   }
-  
+
   /* The Close Button */
   .close {
     color: white;
@@ -407,7 +407,7 @@
     font-size: 28px;
     font-weight: bold;
   }
-  
+
   .close:hover,
   .close:focus {
     /*color: #000;*/
@@ -416,22 +416,22 @@
     background: #111;
     color: #CCC;
   }
-  
+
   .modal-header {
     padding: 2px 16px;
     /*background-color: #5cb85c;*/
     /*color: black;*/
     color: #BBB;
     background-color: #1a1a1a;
-    
-  
+
+
   }
-  
+
   .modal-body {
     padding: 2px 16px;
   }
-  
- 
+
+
   .modal-footer {
     padding: 2px 16px;
     /*background-color: #5cb85c;
@@ -439,7 +439,7 @@
     color: #BBB;
     background-color: #1a1a1a;
   }
-  
+
   .modal-footer button {
     /*font: 12px Arial, sans-serif;*/
     height: unset ;
@@ -466,7 +466,7 @@
 .modal-fullscreen2 .modal-dialog {
   max-width: 100%;
   height: calc(100vh - 3.5rem);
-  max-height: calc(100vh - 3.5rem);  
+  max-height: calc(100vh - 3.5rem);
   margin: 0;
 }
 .modal-fullscreen2 .modal-content {

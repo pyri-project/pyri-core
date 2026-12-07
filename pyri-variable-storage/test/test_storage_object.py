@@ -7,6 +7,7 @@ import pytest
 import os
 import tempfile
 
+
 def test_storage_object_basic():
     node = RR.RobotRaconteurNode()
     node.Init(1)
@@ -14,10 +15,11 @@ def test_storage_object_basic():
     RRC.RegisterStdRobDefServiceTypes(node)
     robdef_plugins.register_all_plugin_robdefs(node)
 
-    db = VariableStorageDB('sqlite:///:memory:', node = node)
+    db = VariableStorageDB("sqlite:///:memory:", node=node)
     db.RRServiceObjectInit(None, "")
 
-    _run_test_on_db(node,None,db)
+    _run_test_on_db(node, None, db)
+
 
 def test_storage_object_rr():
 
@@ -25,7 +27,7 @@ def test_storage_object_rr():
         tmpdbfile = os.path.join(tmpdirname, "tempdb.db")
 
         node = RR.RobotRaconteurNode()
-        
+
         node.SetNodeName("test_variable_db")
         node.Init()
         node.SetLogLevelFromString("INFO")
@@ -33,13 +35,11 @@ def test_storage_object_rr():
         RRC.RegisterStdRobDefServiceTypes(node)
         robdef_plugins.register_all_plugin_robdefs(node)
 
-        
-
         node_transport = RR.IntraTransport(node)
         node.RegisterTransport(node_transport)
         node_transport.StartServer()
-        db = VariableStorageDB(f'sqlite:///{tmpdbfile}?check_same_thread=False', node = node)    
-        node.RegisterService("db","tech.pyri.variable_storage.VariableStorage",db)
+        db = VariableStorageDB(f"sqlite:///{tmpdbfile}?check_same_thread=False", node=node)
+        node.RegisterService("db", "tech.pyri.variable_storage.VariableStorage", db)
 
         client_node = RR.RobotRaconteurNode()
         client_node.Init()
@@ -47,44 +47,59 @@ def test_storage_object_rr():
 
         client_node_transport = RR.IntraTransport(client_node)
         client_node.RegisterTransport(client_node_transport)
-        
-        client_db = client_node.ConnectService('rr+intra:///?nodename=test_variable_db&service=db')
 
+        client_db = client_node.ConnectService("rr+intra:///?nodename=test_variable_db&service=db")
 
-        _run_test_on_db(node,client_db,client_db)
+        _run_test_on_db(node, client_db, client_db)
 
         node.Shutdown()
         client_node.Shutdown()
         db.close()
 
-def _run_test_on_db(node,obj,db : VariableStorageDB):
 
-    storage_consts = node.GetConstants("tech.pyri.variable_storage",obj)
+def _run_test_on_db(node, obj, db: VariableStorageDB):
+
+    storage_consts = node.GetConstants("tech.pyri.variable_storage", obj)
     variable_persistence = storage_consts["VariablePersistence"]
     variable_protection_level = storage_consts["VariableProtectionLevel"]
-    variable_user_permission = node.GetStructureType("tech.pyri.variable_storage.VariableUserPermission",obj)
-    variable_group_permission = node.GetStructureType("tech.pyri.variable_storage.VariableGroupPermission",obj)
+    variable_user_permission = node.GetStructureType("tech.pyri.variable_storage.VariableUserPermission", obj)
+    variable_group_permission = node.GetStructureType("tech.pyri.variable_storage.VariableGroupPermission", obj)
 
     # Test add_variable and add_variable2
-    db.add_variable("test_device1", "test_var1", "string", RR.VarValue("This is a test string","string"), ["tag1", "tag2"])
+    db.add_variable(
+        "test_device1", "test_var1", "string", RR.VarValue("This is a test string", "string"), ["tag1", "tag2"]
+    )
     with pytest.raises(RR.InvalidOperationException):
-        db.add_variable("test_device1", "test_var1", "string", RR.VarValue("This is a test string","string"), ["tag1", "tag2"])
+        db.add_variable(
+            "test_device1", "test_var1", "string", RR.VarValue("This is a test string", "string"), ["tag1", "tag2"]
+        )
 
-    db.add_variable("test_device2", "test_var1", "string", RR.VarValue("1342543","string"), ["tag1", "tag7", "tag9"])
+    db.add_variable("test_device2", "test_var1", "string", RR.VarValue("1342543", "string"), ["tag1", "tag7", "tag9"])
 
     test_var2_perms = []
     test_var2_perms_1 = variable_user_permission()
     test_var2_perms_1.username = "testuser1"
     test_var2_perms_1.permission = variable_protection_level["private"]
-    test_var2_perms.append(RR.VarValue(test_var2_perms_1,"tech.pyri.variable_storage.VariableUserPermission"))
+    test_var2_perms.append(RR.VarValue(test_var2_perms_1, "tech.pyri.variable_storage.VariableUserPermission"))
     test_var2_perms_2 = variable_group_permission()
     test_var2_perms_2.groupname = "testgroup1"
     test_var2_perms_2.permission = variable_protection_level["read_only"]
-    test_var2_perms.append(RR.VarValue(test_var2_perms_2,"tech.pyri.variable_storage.VariableGroupPermission"))
+    test_var2_perms.append(RR.VarValue(test_var2_perms_2, "tech.pyri.variable_storage.VariableGroupPermission"))
 
-    db.add_variable2("test_device1", "test_var2", "string", RR.VarValue("This is another test string","string"), ["tag3", "tag2"], \
-        {"attr1": "some_value1", "attr2": "some_value2"}, variable_persistence["persistent"], RR.VarValue("This has been reset!","string"), \
-        variable_protection_level["read_write"], test_var2_perms, "This is a doc string", True)
+    db.add_variable2(
+        "test_device1",
+        "test_var2",
+        "string",
+        RR.VarValue("This is another test string", "string"),
+        ["tag3", "tag2"],
+        {"attr1": "some_value1", "attr2": "some_value2"},
+        variable_persistence["persistent"],
+        RR.VarValue("This has been reset!", "string"),
+        variable_protection_level["read_write"],
+        test_var2_perms,
+        "This is a doc string",
+        True,
+    )
 
     # Test filter_variables
 
@@ -106,7 +121,7 @@ def _run_test_on_db(node,obj,db : VariableStorageDB):
     assert test_var1.datatype == "string"
 
     # Test setf_variable_value
-    db.setf_variable_value("test_device1", "test_var1", RR.VarValue("This is a different test string!","string"))
+    db.setf_variable_value("test_device1", "test_var1", RR.VarValue("This is a different test string!", "string"))
     test_var1_2 = db.getf_variable_value("test_device1", "test_var1")
     assert test_var1_2.data == "This is a different test string!"
     assert test_var1_2.datatype == "string"
@@ -117,7 +132,7 @@ def _run_test_on_db(node,obj,db : VariableStorageDB):
     assert test_var2_reset.datatype == "string"
 
     # Test setf_variable_reset_value
-    db.setf_variable_reset_value("test_device1", "test_var2", RR.VarValue("This is a different reset!","string"))
+    db.setf_variable_reset_value("test_device1", "test_var2", RR.VarValue("This is a different reset!", "string"))
     test_var2_reset_2 = db.getf_variable_reset_value("test_device1", "test_var2")
     assert test_var2_reset_2.data == "This is a different reset!"
     assert test_var2_reset_2.datatype == "string"
@@ -134,9 +149,9 @@ def _run_test_on_db(node,obj,db : VariableStorageDB):
     # Test list_all_tags
     all_tags = db.list_all_tags()
     assert set(all_tags) == set(["tag1", "tag2", "tag3", "tag7", "tag9", "tag11", "tag12", "tag13"])
-    
+
     # Test remove_variable_tags
-    db.remove_variable_tags("test_device1", "test_var1", ["tag1","tag12"])
+    db.remove_variable_tags("test_device1", "test_var1", ["tag1", "tag12"])
     test_var1_tags_3 = db.getf_variable_tags("test_device1", "test_var1")
     assert set(test_var1_tags_3) == set(["tag2", "tag11", "tag13"])
 

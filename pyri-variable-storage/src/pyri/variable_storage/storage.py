@@ -16,32 +16,36 @@ def _rr_varvalue_to_bytes(val, node):
     m = PackMessageElement(val, "varvalue", node=node)
     return MessageElementToBytes(m)
 
+
 def _rr_varvalue_from_bytes(b, node):
     m = MessageElementFromBytes(b)
     return UnpackMessageElement(m, "varvalue", node=node)
 
+
 class VariableStorageDB(object):
-    def __init__(self, connect_string : str = 'sqlite:///:memory:', device_info = None, node : RR.RobotRaconteurNode = None):
+    def __init__(
+        self, connect_string: str = "sqlite:///:memory:", device_info=None, node: RR.RobotRaconteurNode = None
+    ):
         self._lock = threading.Lock()
         if node is None:
             self._node = RR.RobotRaconteurNode.s
         else:
             self._node = node
         self.device_info = device_info
-                        
+
         self._engine = create_engine(connect_string)
         self._Session = sessionmaker(bind=self._engine)
-        self._session : Session = self._Session()
+        self._session: Session = self._Session()
         models.Base.metadata.create_all(self._engine)
 
     def RRServiceObjectInit(self, ctx, service_path):
         self._datetime_util = rr_datetime_util.DateTimeUtil(self._node)
-        self._rr_user_permission = self._node.GetStructureType('tech.pyri.variable_storage.VariableUserPermission')
-        self._rr_group_permission = self._node.GetStructureType('tech.pyri.variable_storage.VariableGroupPermission')
-        self._variable_not_found = self._node.GetExceptionType('tech.pyri.variable_storage.VariableNotFound')
-        self._variable_info = self._node.GetStructureType('tech.pyri.variable_storage.VariableInfo')
+        self._rr_user_permission = self._node.GetStructureType("tech.pyri.variable_storage.VariableUserPermission")
+        self._rr_group_permission = self._node.GetStructureType("tech.pyri.variable_storage.VariableGroupPermission")
+        self._variable_not_found = self._node.GetExceptionType("tech.pyri.variable_storage.VariableNotFound")
+        self._variable_info = self._node.GetStructureType("tech.pyri.variable_storage.VariableInfo")
 
-    #TODO: Don't read all columns when not needed
+    # TODO: Don't read all columns when not needed
     def getf_device_names(self) -> List[str]:
         with self._lock:
             query = self._session.query(models.Variable.device.label("device_name")).distinct()
@@ -50,7 +54,11 @@ class VariableStorageDB(object):
 
     def getf_variable_names(self, device: str) -> List[str]:
         with self._lock:
-            query = self._session.query(models.Variable.name.label("variable_name")).distinct().filter(models.Variable.device == device)
+            query = (
+                self._session.query(models.Variable.name.label("variable_name"))
+                .distinct()
+                .filter(models.Variable.device == device)
+            )
             variable_names = [row.variable_name for row in query.all()]
             return variable_names
 
@@ -65,21 +73,20 @@ class VariableStorageDB(object):
             res.datatype = var.datatype
             res.persistence = var.persistence
             res.default_protection = var.default_protection
-            res.created_on = _rr_varvalue_from_bytes(var.created_on,self._node).data
-            res.updated_on = _rr_varvalue_from_bytes(var.updated_on,self._node).data
+            res.created_on = _rr_varvalue_from_bytes(var.created_on, self._node).data
+            res.updated_on = _rr_varvalue_from_bytes(var.updated_on, self._node).data
             res.tags = [t.tag for t in var.tags]
             res.attributes = {a.name: a.value for a in var.attributes}
             # TODO: permissions
 
         return res
 
-
     def add_variable(self, device: str, name: str, datatype: str, value: Any, tags: List[str]) -> None:
 
         assert name is not None and len(name) > 0
         assert device is not None and len(device) > 0
-        
-        ts_now = RR.VarValue(self._datetime_util.UtcNow(),"com.robotraconteur.datetime.DateTimeUTC")
+
+        ts_now = RR.VarValue(self._datetime_util.UtcNow(), "com.robotraconteur.datetime.DateTimeUTC")
 
         with self._lock:
             try:
@@ -93,36 +100,50 @@ class VariableStorageDB(object):
                         model_tag = models.VariableTag()
                         model_tag.tag = tag
                         var.tags.append(model_tag)
-                var.updated_on = _rr_varvalue_to_bytes(ts_now,self._node)
-                var.created_on = _rr_varvalue_to_bytes(ts_now,self._node)
+                var.updated_on = _rr_varvalue_to_bytes(ts_now, self._node)
+                var.created_on = _rr_varvalue_to_bytes(ts_now, self._node)
                 self._session.add(var)
                 self._session.commit()
             except exc.IntegrityError as e:
                 self._session.rollback()
                 error_info = e.orig.args
                 if len(error_info) > 0:
-                    if error_info[0] == 'UNIQUE constraint failed: pyri_variables.name, pyri_variables.device':
-                        raise RR.InvalidOperationException(f'Variable {name} already exists')
+                    if error_info[0] == "UNIQUE constraint failed: pyri_variables.name, pyri_variables.device":
+                        raise RR.InvalidOperationException(f"Variable {name} already exists")
                 raise
             except:
                 self._session.rollback()
                 raise
 
-    def add_variable2(self, device: str, name: str, datatype: str, value: Any, tags: List[str], attributes: Dict[str,str], \
-        persistence: int, reset_value: Any, default_protection: int, permissions: List[Any], doc: str, overwrite: bool) -> None:
-        
+    def add_variable2(
+        self,
+        device: str,
+        name: str,
+        datatype: str,
+        value: Any,
+        tags: List[str],
+        attributes: Dict[str, str],
+        persistence: int,
+        reset_value: Any,
+        default_protection: int,
+        permissions: List[Any],
+        doc: str,
+        overwrite: bool,
+    ) -> None:
+
         assert name is not None and len(name) > 0
         assert device is not None and len(device) > 0
-        assert persistence >=0 and persistence <=3
+        assert persistence >= 0 and persistence <= 3
         assert default_protection >= 0 and default_protection <= 2
 
-        ts_now = RR.VarValue(self._datetime_util.UtcNow(),"com.robotraconteur.datetime.DateTimeUTC")
+        ts_now = RR.VarValue(self._datetime_util.UtcNow(), "com.robotraconteur.datetime.DateTimeUTC")
 
         with self._lock:
             try:
-
                 if overwrite:
-                    self._session.query(models.Variable).filter(models.Variable.name==name, models.Variable.device==device).delete()
+                    self._session.query(models.Variable).filter(
+                        models.Variable.name == name, models.Variable.device == device
+                    ).delete()
                     self._session.commit()
 
                 var = models.Variable()
@@ -141,7 +162,7 @@ class VariableStorageDB(object):
                         model_attr.name, model_attr.value = attribute
                         var.attributes.append(model_attr)
                 var.persistence = persistence
-                var.reset_value = _rr_varvalue_to_bytes(reset_value,self._node)
+                var.reset_value = _rr_varvalue_to_bytes(reset_value, self._node)
                 var.default_protection = default_protection
                 if permissions is not None:
                     for p in permissions:
@@ -156,62 +177,66 @@ class VariableStorageDB(object):
                             model_group_permission.permission = p.data.permission
                             var.group_permissions.append(model_group_permission)
                         else:
-                            raise RR.InvalidArgumentException("permissions must be a list of VariableUserPermission or VariableGroupPermission")
+                            raise RR.InvalidArgumentException(
+                                "permissions must be a list of VariableUserPermission or VariableGroupPermission"
+                            )
                 var.doc = doc
-                var.created_on = _rr_varvalue_to_bytes(ts_now,self._node)
-                var.updated_on = _rr_varvalue_to_bytes(ts_now,self._node)
+                var.created_on = _rr_varvalue_to_bytes(ts_now, self._node)
+                var.updated_on = _rr_varvalue_to_bytes(ts_now, self._node)
                 self._session.add(var)
                 self._session.commit()
             except exc.IntegrityError as e:
                 self._session.rollback()
                 error_info = e.orig.args
                 if len(error_info) > 0:
-                    if error_info[0] == 'UNIQUE constraint failed: pyri_variables.name, pyri_variables.device':
-                        raise RR.InvalidOperationException(f'Variable {name} already exists')
+                    if error_info[0] == "UNIQUE constraint failed: pyri_variables.name, pyri_variables.device":
+                        raise RR.InvalidOperationException(f"Variable {name} already exists")
                 raise
             except:
                 self._session.rollback()
                 raise
 
-
     def _query_variable(self, device: str, name: str) -> models.Variable:
         # CALL LOCKED!
         try:
-            return self._session.query(models.Variable).filter(models.Variable.device == device, models.Variable.name == name).one()
+            return (
+                self._session.query(models.Variable)
+                .filter(models.Variable.device == device, models.Variable.name == name)
+                .one()
+            )
         except orm_exc.NoResultFound:
             raise self._variable_not_found(f"Variable {device},{name} not found")
 
     def getf_variable_value(self, device: str, name: str) -> Any:
-        
-        with self._lock:            
-            var = self._query_variable(device,name)
-            return _rr_varvalue_from_bytes(var.value,self._node)
+
+        with self._lock:
+            var = self._query_variable(device, name)
+            return _rr_varvalue_from_bytes(var.value, self._node)
 
     def setf_variable_value(self, device: str, name: str, value: Any) -> None:
-        with self._lock:       
-
-            ts_now = RR.VarValue(self._datetime_util.UtcNow(),"com.robotraconteur.datetime.DateTimeUTC")
-            var = self._query_variable(device,name)
+        with self._lock:
+            ts_now = RR.VarValue(self._datetime_util.UtcNow(), "com.robotraconteur.datetime.DateTimeUTC")
+            var = self._query_variable(device, name)
             try:
                 var.value = _rr_varvalue_to_bytes(value, self._node)
-                var.updated_on = _rr_varvalue_to_bytes(ts_now,self._node)
+                var.updated_on = _rr_varvalue_to_bytes(ts_now, self._node)
                 self._session.commit()
             except:
                 self._session.rollback()
                 raise
 
     def getf_variable_reset_value(self, device: str, name: str) -> Any:
-        
-        with self._lock:            
-            var = self._query_variable(device,name)
-            return _rr_varvalue_from_bytes(var.reset_value,self._node)
 
-    def setf_variable_reset_value(self, device: str, name: str, value: Any) -> None:        
         with self._lock:
-            ts_now = RR.VarValue(self._datetime_util.UtcNow(),"com.robotraconteur.datetime.DateTimeUTC")
-            var = self._query_variable(device,name)
+            var = self._query_variable(device, name)
+            return _rr_varvalue_from_bytes(var.reset_value, self._node)
+
+    def setf_variable_reset_value(self, device: str, name: str, value: Any) -> None:
+        with self._lock:
+            ts_now = RR.VarValue(self._datetime_util.UtcNow(), "com.robotraconteur.datetime.DateTimeUTC")
+            var = self._query_variable(device, name)
             try:
-                var.reset_value = _rr_varvalue_to_bytes(value,self._node)
+                var.reset_value = _rr_varvalue_to_bytes(value, self._node)
                 var.updated_on = _rr_varvalue_to_bytes(ts_now, self._node)
                 self._session.commit()
             except:
@@ -220,7 +245,7 @@ class VariableStorageDB(object):
 
     def delete_variable(self, device: str, name: str) -> None:
         with self._lock:
-            var = self._query_variable(device,name)
+            var = self._query_variable(device, name)
             try:
                 self._session.delete(var)
                 self._session.commit()
@@ -239,7 +264,12 @@ class VariableStorageDB(object):
 
     def filter_variables(self, device: str, name_regex: str, tags: List[str]) -> List[str]:
         with self._lock:
-            query : Query = self._session.query(models.Variable.name.label("name")).distinct().outerjoin(models.VariableTag).filter(models.Variable.device == device)
+            query: Query = (
+                self._session.query(models.Variable.name.label("name"))
+                .distinct()
+                .outerjoin(models.VariableTag)
+                .filter(models.Variable.device == device)
+            )
             assert device is not None and len(device) > 0
 
             if name_regex is not None and len(name_regex) > 0:
@@ -252,13 +282,18 @@ class VariableStorageDB(object):
 
             res = []
             for r in query_res:
-                res.append(r.name)  
+                res.append(r.name)
 
             return res
 
     def getf_variable_tags(self, device: str, name: str):
         with self._lock:
-            query = self._session.query(models.VariableTag.tag.label("tag")).distinct().outerjoin(models.Variable).filter(models.Variable.device == device,models.Variable.name == name)
+            query = (
+                self._session.query(models.VariableTag.tag.label("tag"))
+                .distinct()
+                .outerjoin(models.Variable)
+                .filter(models.Variable.device == device, models.Variable.name == name)
+            )
             all_tags = query.all()
             res = []
             for tag in all_tags:
@@ -269,9 +304,8 @@ class VariableStorageDB(object):
 
         assert len(tags) > 0
         with self._lock:
-            
-            #TODO: make this more efficient?
-            var = self._query_variable(device,name)
+            # TODO: make this more efficient?
+            var = self._query_variable(device, name)
 
             try:
                 for tag in tags:
@@ -284,7 +318,7 @@ class VariableStorageDB(object):
                     if not tag_found:
                         new_var_tag = models.VariableTag()
                         new_var_tag.tag = tag
-                        var.tags.append(new_var_tag)                
+                        var.tags.append(new_var_tag)
                 self._session.commit()
             except:
                 self._session.rollback()
@@ -300,29 +334,41 @@ class VariableStorageDB(object):
             return res
 
     def remove_variable_tags(self, device: str, name: str, tags: List[str]):
-        
+
         assert len(tags) > 0
         with self._lock:
             try:
-                var_id = self._session.query(models.Variable.id).filter(models.Variable.device == device, models.Variable.name == name).scalar()
-                
-                query : Query = self._session.query(models.VariableTag).filter(models.VariableTag.tag.in_(tags)).filter(models.VariableTag.variable_id == var_id)
+                var_id = (
+                    self._session.query(models.Variable.id)
+                    .filter(models.Variable.device == device, models.Variable.name == name)
+                    .scalar()
+                )
+
+                query: Query = (
+                    self._session.query(models.VariableTag)
+                    .filter(models.VariableTag.tag.in_(tags))
+                    .filter(models.VariableTag.variable_id == var_id)
+                )
                 query.delete()
-                                
+
                 self._session.commit()
             except:
                 self._session.rollback()
                 raise
 
     def clear_variable_tags(self, device: str, name: str):
-        
+
         with self._lock:
             try:
-                var_id = self._session.query(models.Variable.id).filter(models.Variable.device == device, models.Variable.name == name).scalar()
-                
-                query : Query = self._session.query(models.VariableTag).filter(models.VariableTag.variable_id == var_id)
+                var_id = (
+                    self._session.query(models.Variable.id)
+                    .filter(models.Variable.device == device, models.Variable.name == name)
+                    .scalar()
+                )
+
+                query: Query = self._session.query(models.VariableTag).filter(models.VariableTag.variable_id == var_id)
                 query.delete()
-                                
+
                 self._session.commit()
             except:
                 self._session.rollback()
@@ -330,7 +376,7 @@ class VariableStorageDB(object):
 
     def getf_variable_attributes(self, device: str, name: str):
         with self._lock:
-            var = self._query_variable(device, name)            
+            var = self._query_variable(device, name)
             res = dict()
             for attribute in var.attributes:
                 res[attribute.name] = attribute.value
@@ -340,49 +386,61 @@ class VariableStorageDB(object):
 
         assert len(attribute_name) > 0
         with self._lock:
-            
-            #TODO: make this more efficient?
-            var = self._query_variable(device,name)
+            # TODO: make this more efficient?
+            var = self._query_variable(device, name)
 
             try:
                 model_attr = models.VariableAttribute()
                 model_attr.name = attribute_name
                 model_attr.value = attribute_value
-                var.attributes.append(model_attr)            
+                var.attributes.append(model_attr)
                 self._session.commit()
             except:
                 self._session.rollback()
                 raise
 
     def remove_variable_attribute(self, device: str, name: str, attribute_name: str):
-        
+
         assert len(attribute_name) > 0
         with self._lock:
             try:
-                var_id = self._session.query(models.Variable.id).filter(models.Variable.device == device, models.Variable.name == name).scalar()
-                
-                query : Query = self._session.query(models.VariableAttribute).filter(models.VariableAttribute.name == attribute_name).filter(models.VariableAttribute.variable_id == var_id)
+                var_id = (
+                    self._session.query(models.Variable.id)
+                    .filter(models.Variable.device == device, models.Variable.name == name)
+                    .scalar()
+                )
+
+                query: Query = (
+                    self._session.query(models.VariableAttribute)
+                    .filter(models.VariableAttribute.name == attribute_name)
+                    .filter(models.VariableAttribute.variable_id == var_id)
+                )
                 query.delete()
-                                
+
                 self._session.commit()
             except:
                 self._session.rollback()
                 raise
 
     def clear_variable_attributes(self, device: str, name: str):
-                
+
         with self._lock:
             try:
-                var_id = self._session.query(models.Variable.id).filter(models.Variable.device == device, models.Variable.name == name).scalar()
-                
-                query : Query = self._session.query(models.VariableAttribute).filter(models.VariableAttribute.variable_id == var_id)
+                var_id = (
+                    self._session.query(models.Variable.id)
+                    .filter(models.Variable.device == device, models.Variable.name == name)
+                    .scalar()
+                )
+
+                query: Query = self._session.query(models.VariableAttribute).filter(
+                    models.VariableAttribute.variable_id == var_id
+                )
                 query.delete()
-                                
+
                 self._session.commit()
             except:
                 self._session.rollback()
                 raise
-
 
     def getf_variable_permissions(self, device: str, name: str):
         raise RR.NotImplementedException("Permissions not implemented")
@@ -397,15 +455,15 @@ class VariableStorageDB(object):
         raise RR.NotImplementedException("Permissions not implemented")
 
     def getf_variable_doc(self, device, name):
-        with self._lock:            
-            var = self._query_variable(device,name)
+        with self._lock:
+            var = self._query_variable(device, name)
             return var.doc
 
     def setf_variable_doc(self, device, name, doc):
         with self._lock:
-            var = self._query_variable(device,name)
+            var = self._query_variable(device, name)
             try:
-                var.doc = doc            
+                var.doc = doc
                 self._session.commit()
             except:
                 self._session.rollback()

@@ -8,6 +8,7 @@ import ipaddress
 import uuid
 
 from RobotRaconteurCompanion.Util.RobustFunctionCaller import RobustPollingAsyncFunctionCaller
+
 try:
     import RobotRaconteurCompanion.Util.LocalIdentifiersManager as local_ident_manager
 except:
@@ -17,7 +18,14 @@ from RobotRaconteurCompanion.Util.DeviceConnector import DeviceConnector, Device
 
 
 class DeviceManagerClient:
-    def __init__(self,device_manager_url: str = None, device_manager_identifier = None, node: RR.RobotRaconteurNode = None, autoconnect = True, tcp_ipv4_only = False):
+    def __init__(
+        self,
+        device_manager_url: str = None,
+        device_manager_identifier=None,
+        node: RR.RobotRaconteurNode = None,
+        autoconnect=True,
+        tcp_ipv4_only=False,
+    ):
         self._lock = threading.RLock()
         if node is None:
             self._node = RR.RobotRaconteurNode.s
@@ -32,24 +40,28 @@ class DeviceManagerClient:
         self._device_connector = DeviceConnector(node=self._node, autoconnect=autoconnect)
         self._tcp_ipv4_only = tcp_ipv4_only
 
-        self._device_added=RR.EventHook()
-        self._device_removed=RR.EventHook()
-        self._device_updated=RR.EventHook()
+        self._device_added = RR.EventHook()
+        self._device_removed = RR.EventHook()
+        self._device_updated = RR.EventHook()
         if device_manager_url is not None:
             self._device_manager = self._node.SubscribeService(device_manager_url)
         else:
             if device_manager_identifier is None:
                 device_manager_identifier = "pyri_device_manager"
             filter = _DeviceManagerConnectFilter(self._node, device_manager_identifier)
-            self._device_manager = self._node.SubscribeServiceByType("tech.pyri.device_manager.DeviceManager", filter.get_filter())
-        
+            self._device_manager = self._node.SubscribeServiceByType(
+                "tech.pyri.device_manager.DeviceManager", filter.get_filter()
+            )
+
         self._device_manager.ClientConnected += self._device_manager_client_connected
 
-        self._poller = RobustPollingAsyncFunctionCaller(self._update_poll_f, (), error_handler=self._poller_err_handler, poll_interval=25, node=self._node)
+        self._poller = RobustPollingAsyncFunctionCaller(
+            self._update_poll_f, (), error_handler=self._poller_err_handler, poll_interval=25, node=self._node
+        )
         self._poller.poll_data += self._refresh_devices2
 
     def _update_poll_f(self, h, t):
-        dev_client = self._device_manager.GetDefaultClient()                    
+        dev_client = self._device_manager.GetDefaultClient()
         dev_client.async_getf_active_devices(h, t)
 
     def _poller_err_handler(self, err):
@@ -74,10 +86,10 @@ class DeviceManagerClient:
 
     def _evt_refresh_devices(self):
         self._poller.request_poll()
-            
-    async def async_refresh_devices(self, timeout = 0):
+
+    async def async_refresh_devices(self, timeout=0):
         try:
-           dev_client = await self._device_manager.AsyncGetDefaultClient(None, timeout)
+            dev_client = await self._device_manager.AsyncGetDefaultClient(None, timeout)
         except Exception:
             raise Exception("Could not connect to device manager")
 
@@ -86,7 +98,7 @@ class DeviceManagerClient:
 
         self._refresh_devices2(active_devices)
 
-    def refresh_devices(self, timeout = 0):
+    def refresh_devices(self, timeout=0):
         try:
             dev_res, dev_client = self._device_manager.TryGetDefaultClientWait(timeout)
             if not dev_res:
@@ -96,23 +108,20 @@ class DeviceManagerClient:
 
             self._refresh_devices2(active_devices)
         except:
-            
             traceback.print_exc()
 
-    def _filter_urls(self,urls):
+    def _filter_urls(self, urls):
         if not self._tcp_ipv4_only:
             return urls
-        
+
         ret = []
 
         for u in urls:
             u1 = urllib.parse.urlparse(u)
 
-            if re.match(r"^rrs?\+tcp$",u1.scheme) is not None \
-                or re.match(r"^rrs?\+wss?$",u1.scheme) is not None:
-                
+            if re.match(r"^rrs?\+tcp$", u1.scheme) is not None or re.match(r"^rrs?\+wss?$", u1.scheme) is not None:
                 netloc = u1.netloc
-                netloc_re = re.match(r"^(.*?)(\:\d+)?$",netloc)
+                netloc_re = re.match(r"^(.*?)(\:\d+)?$", netloc)
                 if netloc_re is None:
                     ret.append(u)
                     continue
@@ -126,21 +135,23 @@ class DeviceManagerClient:
                     # Assume a hostname?
                     ret.append(u)
                 else:
-                    if isinstance(ipaddr,ipaddress.IPv4Address):
+                    if isinstance(ipaddr, ipaddress.IPv4Address):
                         ret.append(u)
 
         return ret
 
-
-    def _refresh_devices2(self,active_devices):
+    def _refresh_devices2(self, active_devices):
         with self._lock:
             current_devices = list(self._device_connector.DeviceNicknames)
-            self._active_device_specs = {a.local_device_name: a for a in active_devices}       
+            self._active_device_specs = {a.local_device_name: a for a in active_devices}
             for a in active_devices:
-                if a.local_device_name not in current_devices:                   
-                    enabled =  self._autoconnect or a.local_device_name in self._connect_request_devices or \
-                        a.root_object_type in self._connect_request_device_types or \
-                        not self._connect_request_device_types.isdisjoint(a.root_object_implements)
+                if a.local_device_name not in current_devices:
+                    enabled = (
+                        self._autoconnect
+                        or a.local_device_name in self._connect_request_devices
+                        or a.root_object_type in self._connect_request_device_types
+                        or not self._connect_request_device_types.isdisjoint(a.root_object_implements)
+                    )
 
                     urls = self._filter_urls(a.urls)
                     if len(urls) == 0:
@@ -149,17 +160,15 @@ class DeviceManagerClient:
                     print(f"Adding device {a_name} with urls {urls}")
                     a_details = DeviceConnectorDetails(device_nickname=a_name, urls=urls)
                     self._device_connector.AddDevice(a_details, force_connect=enabled)
-                    
+
                     self._node.PostToThreadPool(lambda a_name=a_name: self._device_added.fire(a_name))
-                        
+
             a_names = [a.local_device_name for a in active_devices]
             for a in list(self._device_connector.DeviceNicknames):
                 if a not in a_names:
                     self._device_connector.RemoveDevice(a)
-                    
-                    self._node.PostToThreadPool(lambda a=a: self._device_removed.fire(a))
-                    
 
+                    self._node.PostToThreadPool(lambda a=a: self._device_removed.fire(a))
 
     def get_device_names(self):
         with self._lock:
@@ -169,7 +178,7 @@ class DeviceManagerClient:
         with self._lock:
             return self._active_device_specs[local_device_name]
 
-    def get_device_client(self, local_device_name,timeout = 0,force_create=False):
+    def get_device_client(self, local_device_name, timeout=0, force_create=False):
         with self._lock:
             known = local_device_name in self._device_connector.DeviceNicknames
         if not known and not force_create:
@@ -186,14 +195,15 @@ class DeviceManagerClient:
     def connect_device(self, local_device_name):
         with self._lock:
             self._device_connector.ConnectDevice(local_device_name)
-                    
 
     def connect_device_type(self, device_type):
         with self._lock:
             self._connect_request_device_types.add(device_type)
             for a in self._active_device_specs.values():
-                if a.root_object_type not in self._connect_request_device_types \
-                    and self._connect_request_device_types.isdisjoint(a.root_object_implements):
+                if (
+                    a.root_object_type not in self._connect_request_device_types
+                    and self._connect_request_device_types.isdisjoint(a.root_object_implements)
+                ):
                     continue
                 self._device_connector.ConnectDevice(a.local_device_name)
 
@@ -205,29 +215,33 @@ class DeviceManagerClient:
     @property
     def device_added(self):
         return self._device_added
+
     @device_added.setter
-    def device_added(self,value):
+    def device_added(self, value):
         assert value == self._device_added
-        
+
     @property
     def device_removed(self):
         return self._device_removed
+
     @device_removed.setter
-    def device_removed(self,value):
+    def device_removed(self, value):
         assert value == self._device_removed
 
     @property
     def device_updated(self):
         return self._device_updated
+
     @device_updated.setter
-    def device_updated(self,value):
+    def device_updated(self, value):
         assert value == self._device_updated
 
     def close(self):
         self._poller.close()
 
+
 class _DeviceManagerConnectFilter:
-    def __init__(self,node,  device_manager_identifier):
+    def __init__(self, node, device_manager_identifier):
         self._node = node
         ident_str, ident_uuid = _parse_identifier(device_manager_identifier)
 
@@ -241,7 +255,7 @@ class _DeviceManagerConnectFilter:
                 if device_ident_file.is_file():
                     with open(device_ident_file) as f:
                         ident_data = f.read()
-                    ident_uuid = uuid.UUID(ident_data)                
+                    ident_uuid = uuid.UUID(ident_data)
             except:
                 traceback.print_exc()
                 pass
@@ -257,7 +271,7 @@ class _DeviceManagerConnectFilter:
 
     def _predicate(self, service_info2):
         try:
-            d_ident = service_info2.Attributes.get("device",None)
+            d_ident = service_info2.Attributes.get("device", None)
             if not d_ident:
                 return False
             d_ident_n, d_ident_id = _parse_identifier(d_ident.data)
@@ -272,11 +286,14 @@ class _DeviceManagerConnectFilter:
             traceback.print_exc()
         return False
 
+
 def _parse_identifier(string_ident):
-    
+
     name_regex_str = "(?:[a-zA-Z](?:[a-zA-Z0-9_]*[a-zA-Z0-9])?)(?:\\.[a-zA-Z](?:[a-zA-Z0-9_]*[a-zA-Z0-9])?)*"
     uuid_regex_str = "\\{?[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}\\}?"
-    identifier_regex = "(?:(" + name_regex_str + ")\\|(" + uuid_regex_str + "))|(" + name_regex_str + ")|(" + uuid_regex_str + ")"
+    identifier_regex = (
+        "(?:(" + name_regex_str + ")\\|(" + uuid_regex_str + "))|(" + name_regex_str + ")|(" + uuid_regex_str + ")"
+    )
 
     r_res = re.match(identifier_regex, string_ident)
     if r_res is None:

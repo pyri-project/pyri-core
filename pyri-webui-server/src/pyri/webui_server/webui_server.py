@@ -25,13 +25,17 @@ def check_install_current(manifest, static_dir):
     except Exception as e:
         changes = [f"Could not read the browser resources the installed packages declare: {e}"]
     if changes:
-        _logger.warning("The WebUI static data directory %s does not match the installed packages. Run "
-                        "pyri-webui-install again, or the WebUI may not work:\n  %s", static_dir, "\n  ".join(changes))
+        _logger.warning(
+            "The WebUI static data directory %s does not match the installed packages. Run "
+            "pyri-webui-install again, or the WebUI may not work:\n  %s",
+            static_dir,
+            "\n  ".join(changes),
+        )
     return changes
 
 
 class PyriWebUIServer:
-    def __init__(self, device_manager_url: str, host : str='0.0.0.0', port: int =8000, static_data_dir: Path=None):
+    def __init__(self, device_manager_url: str, host: str = "0.0.0.0", port: int = 8000, static_data_dir: Path = None):
         static_dir = get_static_data_dir(static_data_dir)
         manifest = read_install_manifest(static_dir)
         if manifest is None or "wheels" not in manifest:
@@ -46,26 +50,27 @@ class PyriWebUIServer:
         asyncio.set_event_loop(self._loop)
         self._stop_event = asyncio.Event()
         self._socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        self._socket.bind((host,port))
+        self._socket.bind((host, port))
 
         # Workaround for invalid js mimetime on Windows
-        if mimetypes.guess_type('test.js')[0] != 'text/javascript':
-            _mimetype_db = mimetypes.__dict__['_db']
-            _mimetype_db.add_type('text/javascript','.js',True)
-            _mimetype_db.add_type('text/jsx','.jsx',True)
-            assert mimetypes.guess_type('test.js')[0] == 'text/javascript'
-            assert mimetypes.guess_type('test.jsx')[0] == 'text/jsx'
+        if mimetypes.guess_type("test.js")[0] != "text/javascript":
+            _mimetype_db = mimetypes.__dict__["_db"]
+            _mimetype_db.add_type("text/javascript", ".js", True)
+            _mimetype_db.add_type("text/jsx", ".jsx", True)
+            assert mimetypes.guess_type("test.js")[0] == "text/javascript"
+            assert mimetypes.guess_type("test.jsx")[0] == "text/jsx"
         # Pyodide's files
-        mimetypes.add_type('application/wasm', '.wasm')
-        mimetypes.add_type('text/javascript', '.mjs')
+        mimetypes.add_type("application/wasm", ".wasm")
+        mimetypes.add_type("text/javascript", ".mjs")
 
-        
         blockly_block_handler = PryiWebUIBlocklyBlocksRouteHandler()
         self._app.add_route(blockly_block_handler.handler, "/blockly_blocks/<path:path>", name="blockly_blocks")
         self._blockly_block_names = blockly_block_handler.get_block_names()
 
         sandbox_function_handler = PryiWebUISandboxFunctionsRouteHandler()
-        self._app.add_route(sandbox_function_handler.handler, "/sandbox_functions/<path:path>", name="sandbox_functions")
+        self._app.add_route(
+            sandbox_function_handler.handler, "/sandbox_functions/<path:path>", name="sandbox_functions"
+        )
         self._sandbox_function_names = sandbox_function_handler.get_function_names()
 
         plugin_route_factories = get_webui_server_plugin_factories()
@@ -75,40 +80,36 @@ class PyriWebUIServer:
         for plugin_route_factory in plugin_route_factories:
             r_name = plugin_route_factory.get_plugin_name()
             r = plugin_route_factory.get_plugin_route_handler()
-            self._app.add_route(r,f"/plugins/{r_name}/<path:path>", name=f"plugin_{r_name}")
+            self._app.add_route(r, f"/plugins/{r_name}/<path:path>", name=f"plugin_{r_name}")
             self._route_plugin_names.append(r_name)
 
-
         # Pyodide, the JavaScript packages and the browser wheels, installed by pyri-webui-install
-        self._app.static('/pyodide', str(static_dir / "pyodide"), name='pyodide')
-        self._app.static('/deps', str(static_dir / "deps"), name='deps')
-        self._app.static('/wheels', str(static_dir / "wheels"), name='wheels')
+        self._app.static("/pyodide", str(static_dir / "pyodide"), name="pyodide")
+        self._app.static("/deps", str(static_dir / "deps"), name="deps")
+        self._app.static("/wheels", str(static_dir / "wheels"), name="wheels")
 
-        self._app.add_route(self.config_req_handler,"/config", name="config")
+        self._app.add_route(self.config_req_handler, "/config", name="config")
         main_handler = PyriWebUIResourceRouteHandler(__package__)
-        self._app.add_route(main_handler.handler,"/", name="main")
-        self._app.add_route(main_handler.handler,"/<path:[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)*>", name="main2")
+        self._app.add_route(main_handler.handler, "/", name="main")
+        self._app.add_route(main_handler.handler, "/<path:[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)*>", name="main2")
 
         self._device_manager_url = device_manager_url
 
-
-
-    def config_req_handler(self,request):
+    def config_req_handler(self, request):
 
         dev_url = self._device_manager_url
-        if dev_url.startswith('rr+tcp://localhost'):
-            dev_url = dev_url.replace('localhost',urllib.parse.urlsplit("//" + request.host).hostname,1)
+        if dev_url.startswith("rr+tcp://localhost"):
+            dev_url = dev_url.replace("localhost", urllib.parse.urlsplit("//" + request.host).hostname, 1)
         ret = {
-            'device_manager_url': dev_url,
-            'pyodide_version': self._manifest.get('pyodide_version'),
-            'wheels': self._manifest['wheels'],
-            'blockly_block_names': self._blockly_block_names,
-            'sandbox_function_names': self._sandbox_function_names,
-            'plugin_names': self._route_plugin_names
+            "device_manager_url": dev_url,
+            "pyodide_version": self._manifest.get("pyodide_version"),
+            "wheels": self._manifest["wheels"],
+            "blockly_block_names": self._blockly_block_names,
+            "sandbox_function_names": self._sandbox_function_names,
+            "plugin_names": self._route_plugin_names,
         }
 
         return res.json(ret)
-        
 
     async def _run_server(self):
         server = await self._app.create_server(self._host, self._port, return_asyncio_server=True, sock=self._socket)

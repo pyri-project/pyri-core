@@ -31,6 +31,7 @@ def get_static_data_dir(static_data_dir=None) -> Path:
     if env:
         return Path(env)
     import platformdirs
+
     return Path(platformdirs.user_data_dir(appname="pyri-webui-server", appauthor="pyri-project", roaming=False))
 
 
@@ -46,4 +47,3 @@ def read_install_manifest(static_data_dir=None):
     if not p.is_file():
         return None
     return json.loads(p.read_text(encoding="utf-8"))
-

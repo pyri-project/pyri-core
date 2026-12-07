@@ -1,4 +1,3 @@
-
 import pytest
 import importlib.resources as resources
 import guards_data
@@ -9,11 +8,12 @@ from RestrictedPython import compile_restricted
 
 _policy = PyriRestrictingNodeTransformer
 
-def _get_test_module(module_name, sandbox_globals = None, print_collector = None):
+
+def _get_test_module(module_name, sandbox_globals=None, print_collector=None):
 
     if sandbox_globals is None:
         sandbox_builtins = guards.get_pyri_builtins_with_name_guard()
-        sandbox_globals = {'__builtins__': sandbox_builtins}
+        sandbox_globals = {"__builtins__": sandbox_builtins}
 
     if print_collector is None:
         print_collector = PrintCollector()
@@ -21,16 +21,18 @@ def _get_test_module(module_name, sandbox_globals = None, print_collector = None
     sandbox_globals["_print_"] = print_collector
 
     module_src = resources.files(guards_data).joinpath(module_name).read_text(encoding="utf-8")
-    byte_code = compile_restricted(module_src, '<robotraconteur_sandbox>', 'exec', policy = _policy)
+    byte_code = compile_restricted(module_src, "<robotraconteur_sandbox>", "exec", policy=_policy)
 
     loc = dict()
     exec(byte_code, sandbox_globals, loc)
 
     return loc
 
+
 def test_constants():
     mod = _get_test_module("constants.py.test")
     mod["test_constants"]()
+
 
 def test_types():
     mod = _get_test_module("types.py.test")
@@ -46,6 +48,7 @@ def test_types():
     mod["test_set"]()
     mod["test_dict"]()
     mod["test_tuple"]()
+
 
 """def test_abs():
     mod = _get_test_module()

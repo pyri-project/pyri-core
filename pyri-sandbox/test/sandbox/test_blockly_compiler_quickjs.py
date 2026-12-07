@@ -10,44 +10,59 @@ from pyri.sandbox.blockly_compiler import BlocklyCompiler
 
 
 def _procedure(statement_block):
-    return json.dumps({
-        "blocks": {
-            "languageVersion": 0,
-            "blocks": [{
-                "type": "procedures_defnoreturn",
-                "id": "proc",
-                "fields": {"NAME": "my_procedure"},
-                "inputs": {"STACK": {"block": statement_block}},
-            }]
+    return json.dumps(
+        {
+            "blocks": {
+                "languageVersion": 0,
+                "blocks": [
+                    {
+                        "type": "procedures_defnoreturn",
+                        "id": "proc",
+                        "fields": {"NAME": "my_procedure"},
+                        "inputs": {"STACK": {"block": statement_block}},
+                    }
+                ],
+            }
         }
-    })
+    )
 
 
 def _print_procedure(text):
-    return _procedure({
-        "type": "text_print", "id": "print",
-        "inputs": {"TEXT": {"shadow": {"type": "text", "id": "text", "fields": {"TEXT": text}}}},
-    })
+    return _procedure(
+        {
+            "type": "text_print",
+            "id": "print",
+            "inputs": {"TEXT": {"shadow": {"type": "text", "id": "text", "fields": {"TEXT": text}}}},
+        }
+    )
 
 
 def test_python_generator_blockly8_style():
     """A block whose generator is JavaScript written for Blockly 8 (Blockly.Python[...], ORDER_* constants)"""
     blocks = dict(get_all_blockly_blocks())
-    add_blockly_block(blocks, category="Test", blockly_json={
-        "type": "test_legacy_beep",
-        "message0": "beep %1",
-        "args0": [{"type": "input_value", "name": "TIMES"}],
-        "previousStatement": None,
-        "nextStatement": None,
-    }, python_generator="""(function(block) {
+    add_blockly_block(
+        blocks,
+        category="Test",
+        blockly_json={
+            "type": "test_legacy_beep",
+            "message0": "beep %1",
+            "args0": [{"type": "input_value", "name": "TIMES"}],
+            "previousStatement": None,
+            "nextStatement": None,
+        },
+        python_generator="""(function(block) {
         var times = Blockly.Python.valueToCode(block, 'TIMES', Blockly.Python.ORDER_ATOMIC) || '1';
         return 'beep(' + times + ')\\n';
-    })""")
+    })""",
+    )
 
-    src = _procedure({
-        "type": "test_legacy_beep", "id": "beep",
-        "inputs": {"TIMES": {"block": {"type": "math_number", "id": "n", "fields": {"NUM": 3}}}},
-    })
+    src = _procedure(
+        {
+            "type": "test_legacy_beep",
+            "id": "beep",
+            "inputs": {"TIMES": {"block": {"type": "math_number", "id": "n", "fields": {"NUM": 3}}}},
+        }
+    )
     compiler = BlocklyCompiler()
     try:
         assert compiler.compile("my_procedure", src, blocks) == "def my_procedure():\n  beep(3)\n"
@@ -73,8 +88,10 @@ def test_compiler_reused_and_thread_safe():
         try:
             for j in range(5):
                 text = f"thread {i} compile {j}"
-                assert compiler.compile("my_procedure", _print_procedure(text)) == \
-                    f"def my_procedure():\n  print('{text}')\n"
+                assert (
+                    compiler.compile("my_procedure", _print_procedure(text))
+                    == f"def my_procedure():\n  print('{text}')\n"
+                )
         except Exception as e:
             errors.append(e)
 

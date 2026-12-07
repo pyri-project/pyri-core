@@ -42,49 +42,49 @@ There are also a number of devices loaded by default which provide important fun
    </td>
    <td>executes procedures in python or blockly, stateless
    </td>
-   
+
   </tr>
   <tr>
    <td>device_states
    </td>
    <td>aggregates data from other devices and provides wire of state information to gui at 10 hz update rate for all data to gui
    </td>
-   
+
   </tr>
     <tr>
    <td>robotics_motion
    </td>
    <td>manages commanding robots from programmed motions/trajectories, outputs motion commands to the robot RR interface
    </td>
-   
+
   </tr>
     <tr>
    <td>robotics_jog
    </td>
    <td>manages commanding robots with user commanded jog motions, outputs commands to the robot RR interface
    </td>
-   
+
   </tr>
     <tr>
    <td>variable_storage
    </td>
    <td>keeps track of all variables, device data, any persistent data, also functions as a save for the program, stores this data in an sqlite file
    </td>
-   
+
   </tr>
 </table>
 <br><br>
 
 ## 2.0: Jogging Menu
 
-The Jogging Menu allows the operator to select robots to jog and move around as well as actuate defined tools. On system start the Jogging Menu will appear as shown in Figure 6. To connect to an added Robot Device, simply press on the drop-down Robot menu in the upper left of the screen. The status indicator should then change to Halt. You can then press the "Enable Jog" mode and the status indicator should change to Ready as shown in Figure 7. You can also select a tool to connect to in a similar manner, but with tools you can normally only open or close them using the appropriate buttons. There are a variety of jogging modes available, and joint angles are presented along with their maximum ranges. The robot can also be jogged in cartesian using the Task Space Jog menu, the position is usually calculated relative to the base of the robot for this. 
+The Jogging Menu allows the operator to select robots to jog and move around as well as actuate defined tools. On system start the Jogging Menu will appear as shown in Figure 6. To connect to an added Robot Device, simply press on the drop-down Robot menu in the upper left of the screen. The status indicator should then change to Halt. You can then press the "Enable Jog" mode and the status indicator should change to Ready as shown in Figure 7. You can also select a tool to connect to in a similar manner, but with tools you can normally only open or close them using the appropriate buttons. There are a variety of jogging modes available, and joint angles are presented along with their maximum ranges. The robot can also be jogged in cartesian using the Task Space Jog menu, the position is usually calculated relative to the base of the robot for this.
 <br><br>
 
 <figure><img src="figures/pyri_software_architecture/erroredjogmenu.png"><figcaption>Figure 6: Jogging Menu Shown without Connected Robot</figcaption></figure>
 <br><br>
 <figure><img src="figures/pyri_software_architecture/jogmenu.PNG"><figcaption>Figure 7: Jogging Menu Shown with Connected Robot</figcaption></figure>
 <br><br>
-Taught points can also be implemented in the jogging menu by using the "Edit Standby" button. This button opens up the "Joint Angle Standby Editor" pop-up window as shown in Figure 8 below. This window allows you to specify a standby pose that functions like a robot home, which can be easily returned to by using the "Move to Standby" button on the Jog Screen. The Standby pose defaults to all 0 joint angles, but can be changed by pressing the "Set Standby to Current" button. Make sure that the angles have been set correctly before moving to standby otherwise unexpected robot motions could occur. In addition to the standby pose, other poses can be saved by pressing "Save Standby Joint Pose" which saves the current pose to a name that you specify in a pop-up. this pose is then created as a Global Variable in the system and can be viewed under the Programs tab in the Globals List window. These function like taught points and can be referred to by name in the code of the system. Created points should show up in the Joint Angle Specifier Menu where they can be loaded and then moved to. 
+Taught points can also be implemented in the jogging menu by using the "Edit Standby" button. This button opens up the "Joint Angle Standby Editor" pop-up window as shown in Figure 8 below. This window allows you to specify a standby pose that functions like a robot home, which can be easily returned to by using the "Move to Standby" button on the Jog Screen. The Standby pose defaults to all 0 joint angles, but can be changed by pressing the "Set Standby to Current" button. Make sure that the angles have been set correctly before moving to standby otherwise unexpected robot motions could occur. In addition to the standby pose, other poses can be saved by pressing "Save Standby Joint Pose" which saves the current pose to a name that you specify in a pop-up. this pose is then created as a Global Variable in the system and can be viewed under the Programs tab in the Globals List window. These function like taught points and can be referred to by name in the code of the system. Created points should show up in the Joint Angle Specifier Menu where they can be loaded and then moved to.
 <br><br>
 <figure><img src="figures/pyri_software_architecture/angleeditor.PNG"><figcaption>Figure 8: Joint Angle Specifier Menu</figcaption></figure>
 <br><br>
@@ -95,7 +95,7 @@ In addition to the buttons, a joystick input can be used to jog the robot. This 
 
 ## 3.0: Program Menu
 
-The program menu is where blockly and python code to be used by the system is created and stored. The Program menu also contains a number of submenus that provide different functions as well. These submenus include the following: Main, Procedure List, Output and Globals List. Output is simply an output window that displays any output from the code running on the system, this is very useful for debugging purposes and monitoring any system functions. Globals List contains any saved robot poses, camera calibration data and images, image ROIs, image templates for template matching and any other defined global variables for the system. 
+The program menu is where blockly and python code to be used by the system is created and stored. The Program menu also contains a number of submenus that provide different functions as well. These submenus include the following: Main, Procedure List, Output and Globals List. Output is simply an output window that displays any output from the code running on the system, this is very useful for debugging purposes and monitoring any system functions. Globals List contains any saved robot poses, camera calibration data and images, image ROIs, image templates for template matching and any other defined global variables for the system.
 <br><br>
 
 ### 3.1: Main Program Menu
@@ -116,4 +116,3 @@ The Procedure List menu shows all the currently loaded programs in both Blockly 
 <figure><img src="figures/pyri_software_architecture/exampleblockly.PNG"><figcaption>Figure 12: Example Empty Blockly Procedure</figcaption></figure>
 <br><br>
 <figure><img src="figures/pyri_software_architecture/examplepyri.PNG"><figcaption>Figure 13: Example Empty PyRI Procedure</figcaption></figure>
-

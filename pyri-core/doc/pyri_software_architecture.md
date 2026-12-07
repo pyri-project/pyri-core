@@ -9,8 +9,8 @@
 Last Updated: August 17, 2021
 
 John Wason, Ph.D.
-Owner, Wason Technology, LLC  
-Visiting Researcher, Rensselaer Polytechnic Institute  
+Owner, Wason Technology, LLC
+Visiting Researcher, Rensselaer Polytechnic Institute
 
 ## Introduction
 
@@ -39,7 +39,7 @@ from the initial 0.1 version.
 
 The objective of the teach pendant is to allow for high-level
 programming of industrial equipment, such as robots, without
-requiring extensive software development experience. 
+requiring extensive software development experience.
 
 The teach pendant software is designed to be highly configurable
 for a variety of industrial applications. For that reason,
@@ -48,7 +48,7 @@ to implement the programming environment. All capabilities that
 involve performing a specific task or operating a specific
 type of equipment are contained in extensions.
 
-The teach pendant software consists of a "runtime" component that 
+The teach pendant software consists of a "runtime" component that
 interacts with the system and runs user programs, and a "WebUI"
 which provides a browser-based user graphical user interface. The
 runtime component provides an HTTP web service, to which a browser
@@ -111,7 +111,7 @@ Both the additional services and plugins are distributed as standard
 Python packages. This is done using either Wheels or Conda packages.
 
 Adding additional services is straightforward. Develop a Python
-Robot Raconteur service that is compatible with the `Device` concept 
+Robot Raconteur service that is compatible with the `Device` concept
 (see below), and use the `PyriServiceNodeSetup` class included
 in `pyri-common` for node and lifecycle management. These services
 are effectively independent of the rest of the runtime, and can use
@@ -122,7 +122,7 @@ using the `entry_points` specification that is part of the
 Python `setup.py` package file. Services that use plugins
 will scan for the appropriate `entry_points` specified by
 Python packages, and instantiate the provided "factories". Each plugin
-type expects a certain "factory" type instance to be returned by 
+type expects a certain "factory" type instance to be returned by
 the `entry_points`. For example, the sandbox searches for the
 `pyri.plugins.sandbox_functions` entry point. It expects a factory
 instance of type `PyriSandboxFunctionsPluginFactory` to be returned
@@ -148,8 +148,8 @@ Every standard Robot Raconteur type for physical devices
 already implements `com.robotraconteur.device.Device`, including
 `com.robotraconteur.robotics.robot.Robot`, the standard type for robots.
 
-The `com.robotraconteur.device.Device` type provides the 
-`com.robotraconteur.device.DeviceInfo` structure through a property 
+The `com.robotraconteur.device.Device` type provides the
+`com.robotraconteur.device.DeviceInfo` structure through a property
 member. This structure contains extensive information about the device,
 its class, and its capabilities. This information is used by the
 teach pendant to connect and interact with the device.
@@ -163,7 +163,7 @@ mostly written in Python. This is made possible by Pyodide,
 a Python scientific software stack that runs in the browser
 using WebAssembly. A highly modified version of Robot Raconteur
 has been combined with Pyodide to create Robot Raconteur Pyodide.
-Robot Raconteur Pyodide implements client communication functionality 
+Robot Raconteur Pyodide implements client communication functionality
 for use within web browsers using Web Sockets. Pyodide
 includes NumPy, which is a critical library for robotics. Several
 other common JavaScript libraries are used, including but not limited
@@ -181,7 +181,7 @@ extensions, the WebUI has the following default panels:
   * Globals List
   * Output
 
-The `pyri-robotics-browser` and `pyri-vision-browser` extension packages 
+The `pyri-robotics-browser` and `pyri-vision-browser` extension packages
 add the following panels:
 
 * Jog
@@ -206,7 +206,7 @@ for more details.
 
 “User Programs” refers to programs that are developed using the teach
 pendant software. User programs are stored in a database file, which
-serves as the save file for project. Typically SQLite is used. 
+serves as the save file for project. Typically SQLite is used.
 
 User programs are made up of the following
 components:
@@ -221,7 +221,7 @@ Python Dialect
   - May have four persistence levels: temporary, normal, persistent, or constant
   - (Resources used by the program are stored as constants)
 
-User programs interact with the rest of the teach pendant software and 
+User programs interact with the rest of the teach pendant software and
 devices in the system using "sandbox" and "blockly" plugins. These
 concepts are explained further in the sandbox service section.
 
@@ -318,7 +318,7 @@ called by the state-machine steps, or from other procedures/functions.
 Procedures accept parameters, can read and write global variables, can
 interact with plugins, can raise errors, and can specify a result value
 string. The result value or exception is used to determine the next step
-the state machine should execute. Procedure variables are not persisted 
+the state machine should execute. Procedure variables are not persisted
 between
 system restarts. Any local data and stack information is lost when the
 procedure is exited or aborted by a shutdown. Data that must be retained
@@ -333,7 +333,7 @@ environment is available using plugins, which can be called from the
 restricted Python environment. It is expected that plugin developers
 will have the experience to reliably use the full feature set of Python.
 These plugins are then available to less skilled developers using the
-teach pendant interface. See 
+teach pendant interface. See
 [pyri_dialect_specification.md](pyri_dialect_specification.md) for more
 information on the restricted Python dialect.
 
@@ -343,7 +343,7 @@ programmers. Blockly and the closely related MIT Scratch visual
 programming languages are very popular in education and are widely used
 in primary and secondary schools. Programs written in Blockly are
 compiled to Python for execution. To allow for more granular control,
-Blockly has the option to insert prefixes before and after statements. 
+Blockly has the option to insert prefixes before and after statements.
 This can be used to track and regulate the execution of the
 Blockly programs. The following figures demonstrate this behavior.
 (Blocks are assigned random strings as identifiers, as shown in the
@@ -479,17 +479,17 @@ treated as a plain array. Attributes are string key/value pair that
 can be used to store arbitrary data.
 
 The variable values are stored as serialized Robot Raconteur types.
-In order to correctly serialize the data, the `variable_storage` 
+In order to correctly serialize the data, the `variable_storage`
 service must have the corresponding `robdef` registered with the node.
 This requirement is due to the peculiar asymmetry of Robot Raconteur.
-Robot Raconteur is designed to provide arbitrary `robdef` type 
+Robot Raconteur is designed to provide arbitrary `robdef` type
 definitions to the client, so that the client does not need to have
 any a priori information to access the service. The reverse is not true.
 The service is not able to receive and understand an arbitrary type.
 `variable_storage` uses the `pyri.plugins.robdef` plugin type
 to add additional `robdef` service definitions to the node. The plugin
 instances provide the full text of the service definition, which is
-registered with the node on startup. **If the plugin configuration 
+registered with the node on startup. **If the plugin configuration
 is changed, the `variable_storage` service must be restarted.**
 
 The variable storage service exposes the Robot Raconteur service
@@ -634,9 +634,9 @@ with the device name `device_manager`. Each device is stored in a single variabl
 with local name of the device used as the variable name. The variable
 entry has the type `tech.pyri.device_manager.PyriDeviceInfo`.
 
-The device manager attempts to create a persistent connection to 
+The device manager attempts to create a persistent connection to
 the `variable_storage` service. It either finds the `variable_storage`
-service using discovery, discovery with a specified Identifier, 
+service using discovery, discovery with a specified Identifier,
 or through a provided URL. The connection options are configured
 using command line options for the device manager. By default,
 it will look for `variable_storage` available using the local
@@ -708,7 +708,7 @@ due to restrictions on WebSocket networking
 incoming state data at high rates, which can be
 beyond 1kHz from many devices
 
-The `devices_states` service provides updated data at approximately 
+The `devices_states` service provides updated data at approximately
 10 Hz.
 It is intended to be used for display and data logging. It is
 not recommended it be used for real-time control. The WebUI
@@ -748,13 +748,13 @@ device specific state information. It has the following fields:
 | `display_flags`| `string{list}` | A human readable list of state flags that should be displayed to the user |
 | `state_data` | `varvalue` | The device specific state data, as a `varvalue` |
 
-The `PyriDeviceStateTypes` is contained in the `state` 
+The `PyriDeviceStateTypes` is contained in the `state`
 map of `PyriDeviceState`. The key of this map value
 should be the same as `type`.
 
-The `devices_states` service requires plugins to understand 
+The `devices_states` service requires plugins to understand
 the type specific state data and info structures. This is
-implemented using the `pyri.plugins.device_type_adapter`. 
+implemented using the `pyri.plugins.device_type_adapter`.
 The associated plugin factory `PyriDeviceTypeAdapterPluginFactory`
 is expected to create adapters that extend
 `PyriDeviceTypeAdapter`. Upon creation, the adapter will
@@ -770,7 +770,7 @@ important functions:
 | `get_extended_device_states` | Return the device type specific state information, contained in `PyriDeviceTypeAdapterExtendedState` instances |
 
 The devices states service exposes the Robot Raconteur service
-`devices_states` with type 
+`devices_states` with type
 `tech.pyri.devices_states.PyriDevicesStatesService`.
 
 The `devices_states` service is started by `pyri-core` and is added
@@ -787,7 +787,7 @@ plugin type. The command name is `pyri-devices-states-service`.
 
 The sandbox is responsible for executing user developed
 procedures in the Python Restricted Industrial (PyRI)
-python dialect. (See 
+python dialect. (See
 [pyri_dialect_specification.md](pyri_dialect_specification.md) for
 more information on the Python dialect.) PyRI procedures
 are single Python functions that take zero or more arguments,
@@ -822,7 +822,7 @@ It uses three strategies to accomplish this:
 is an intermediate step in the compilation of Python source
 code to byte code. RestrictedPython intercepts the Abstract
 Syntax Tree to restrict which node types are allowed
-to exist, and to add "guard functions" when necessary. 
+to exist, and to add "guard functions" when necessary.
 This behavior is customized using "Policies".
 2. Guard Functions: "Guard functions" intercept certain
 Python operations, and either check that the operation
@@ -838,7 +838,7 @@ contains the standard built-in language Python functions.
 RestrictedPython modifies the contents of `__builtins__`
 by either removing functions or replacing them
 with guard functions. Additional functions
-can be added to `locals`, `globals`, or 
+can be added to `locals`, `globals`, or
 `__builtins__` to make them available to
 code running inside the sandbox.
 
@@ -958,8 +958,8 @@ available to the user.
 
 The sandbox provides a `PyriSandboxContext`
 object as a thread-local storage for data needed
-by sandbox functions and access to devices. The fields 
-can be accessed as static fields, for example 
+by sandbox functions and access to devices. The fields
+can be accessed as static fields, for example
 `node = PyriSandboxContext.node` will retrieve the
 current Robot Raconteur node. The sandbox
 context has the following fields:
@@ -1110,7 +1110,7 @@ behavior to be modified. It has the following fields:
 | `jump_target` | `UUID` | The target step if the op-code is `jump` |
 | `extended` | `varvalue{string}` | Future-proofing field |
 
-The result of the procedure will be matched to the 
+The result of the procedure will be matched to the
 `next` entry with a matching `result`. If no match occurs
 and the current result is `ERROR`, the program is stopped
 and error is set. If no match occurs and the result is not `ERROR`,
@@ -1294,9 +1294,9 @@ languages such as Python and C\# to run inside
 a web browser. This technological advance has allowed
 for greatly expanding the capabilities of the web browser.
 
-The WebUI uses a Wasm/Emscripten implementation of 
+The WebUI uses a Wasm/Emscripten implementation of
 Python called Pyodide. Pyodide patches and compiles
-the CPython implementation to run inside a web 
+the CPython implementation to run inside a web
 browser. It also includes many standard scientific
 Python packages, including `numpy` and `matplotlib`.
 Pyodide allows for existing Python robotics packages
@@ -1402,7 +1402,7 @@ process has the following steps:
 1. Initialize the GoldenLayout window manager
 1. Load the panels from plugins. All panels, including
 the standard ones, are loaded using plugin factories.
-1. Create `DeviceManagerClient` and connect to the 
+1. Create `DeviceManagerClient` and connect to the
 `device_manager` service using the connection URL
 provided in `config`.
 1. Connect the `DeviceManagerClient` to necessary
@@ -1430,7 +1430,7 @@ and `add_panel(...)`. The `get_panels_infos()`
 function returns a list of the panels that
 the plugin provides. Each panel has a name,
 a type, and a priority. Once
-all available panels have been enumerated, 
+all available panels have been enumerated,
 the `add_panel(...)` function is called,
 which adds the panel to the GoldenLayout.
 The order `add_panel(...)` is called is determined
@@ -1490,7 +1490,7 @@ The `entry_points` plugin type
 for variable editor plugins, with factory
 type `PyriWebUIBrowserVariableDialogPluginFactory`.
 The factory provides supported
-variable types using a list of 
+variable types using a list of
 `PyriWebUIBrowserVariableDialogInfo` named tuples,
 and has functions to show dialogs for new variables
 or to edit a existing variable.
@@ -1508,7 +1508,7 @@ the browser. Instead, all access should be done using
 runtime services which isolate the WebUI from the device.
 The `PyriServiceNodeSetup` helper class should be used
 for services that the WebUI will connect. This helper
-class is a more capable version of the standard node 
+class is a more capable version of the standard node
 setup classes that will configure the service to allow
 WebUI connections.
 
@@ -1553,7 +1553,7 @@ that are not available on other channels.
 Packages are built using `conda-smithy`
 (https://github.com/conda-forge/conda-smithy)
 The feedstocks are located on GitHub, and
-use GitHub Actions to build 
+use GitHub Actions to build
 (https://github.com/pyri-project-conda).
 
 Because of the complexity of the various
@@ -1582,4 +1582,3 @@ by the Conda environment to point to the correct location:
 Instructions an creating packages is being developed
 for the Robot Raconteur ecosystem, and should
 be referred to for instructions on creating packages.
-

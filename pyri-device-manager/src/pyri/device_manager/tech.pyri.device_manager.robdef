@@ -46,7 +46,7 @@ object DeviceManager
     function void replace_device(Identifier device, string local_device_name, string{list} associated_devices)
     function void remove_device(string local_device_name)
 
-    event device_added(Identifier device, string local_device_name)    
+    event device_added(Identifier device, string local_device_name)
     event device_removed(string local_device_name)
     event device_updated(string local_device_name)
 

@@ -10,4 +10,3 @@ def testfunc():
     del b.c[10:20].d
     del b.c[e]
     del b.c[e:1,10:20].d
-    

@@ -81,4 +81,3 @@ Parameters:
 * value (float): The new pose component value in meters or degrees
 
 Return (Pose): The new pose with updated value
-

@@ -13,8 +13,13 @@ import pytest
 from pyri.webui_resources import INSTALL_MANIFEST
 
 WHEEL = "my_pkg-1.0-py3-none-any.whl"
-MANIFEST = {"pyodide_version": "314.0.8", "python_version": "3.14.2", "platform_tag": "pyemscripten_2026_0_wasm32",
-            "deps": {"blockly": "13.5.0"}, "wheels": [WHEEL]}
+MANIFEST = {
+    "pyodide_version": "314.0.8",
+    "python_version": "3.14.2",
+    "platform_tag": "pyemscripten_2026_0_wasm32",
+    "deps": {"blockly": "13.5.0"},
+    "wheels": [WHEEL],
+}
 DEVICE_MANAGER_URL = "rr+tcp://localhost:59902?service=device_manager"
 
 
@@ -35,6 +40,7 @@ def static_dir(tmp_path_factory):
 @pytest.fixture(scope="module")
 def server_url(static_dir):
     from pyri.webui_server.webui_server import PyriWebUIServer
+
     started = threading.Event()
     state = {}
 
@@ -73,6 +79,7 @@ def get(url, path):
         except urllib.error.URLError:
             # The server may still be starting
             import time
+
             time.sleep(0.2)
     raise AssertionError(f"Could not connect to {url}")
 
@@ -118,19 +125,22 @@ def test_not_found(server_url):
 
 def test_not_installed(tmp_path):
     from pyri.webui_server.webui_server import PyriWebUIServer
+
     with pytest.raises(Exception, match="pyri-webui-install"):
         PyriWebUIServer(DEVICE_MANAGER_URL, "127.0.0.1", 0, tmp_path)
 
 
 def test_version():
-    out = subprocess.run([sys.executable, "-m", "pyri.webui_server", "--version"], capture_output=True, text=True,
-                         check=True).stdout
+    out = subprocess.run(
+        [sys.executable, "-m", "pyri.webui_server", "--version"], capture_output=True, text=True, check=True
+    ).stdout
     assert "0.4.0" in out
 
 
 def test_check_install_current(tmp_path, caplog):
     from pyri.webui_resources.plugins import declarations_summary, find_declarations
     from pyri.webui_server.webui_server import check_install_current
+
     current = {"plugins": declarations_summary(find_declarations())}
     assert "pyri-webui-server" in current["plugins"]
     with caplog.at_level("WARNING"):
@@ -145,6 +155,7 @@ def test_check_install_current(tmp_path, caplog):
 def test_webui_resources_declared():
     """pyri-webui-server declares Pyodide and the WebUI's JavaScript packages"""
     from pyri.webui_resources.plugins import find_declarations, merge_declarations
+
     server = [d for d in find_declarations() if d["package"] == "pyri-webui-server"]
     merged = merge_declarations(server)
     assert merged["pyodide"]["name"] == "pyodide"

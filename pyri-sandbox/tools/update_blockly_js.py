@@ -17,24 +17,30 @@ from pathlib import Path
 
 # npm package -> (version, {file in the package: file in blockly_js})
 PACKAGES = {
-    "blockly": ("13.5.0", {
-        "package/blockly_compressed.js": "blockly_compressed.js",
-        "package/blocks_compressed.js": "blocks_compressed.js",
-        "package/python_compressed.js": "python_compressed.js",
-        "package/msg/en.js": "msg_en.js",
-        "package/LICENSE": "LICENSE-blockly.txt",
-    }),
-    "@xmldom/xmldom": ("0.9.12", {
-        "package/lib/conventions.js": "xmldom/conventions.js",
-        "package/lib/dom.js": "xmldom/dom.js",
-        "package/lib/dom-parser.js": "xmldom/dom-parser.js",
-        "package/lib/entities.js": "xmldom/entities.js",
-        "package/lib/errors.js": "xmldom/errors.js",
-        "package/lib/grammar.js": "xmldom/grammar.js",
-        "package/lib/index.js": "xmldom/index.js",
-        "package/lib/sax.js": "xmldom/sax.js",
-        "package/LICENSE": "LICENSE-xmldom.txt",
-    }),
+    "blockly": (
+        "13.5.0",
+        {
+            "package/blockly_compressed.js": "blockly_compressed.js",
+            "package/blocks_compressed.js": "blocks_compressed.js",
+            "package/python_compressed.js": "python_compressed.js",
+            "package/msg/en.js": "msg_en.js",
+            "package/LICENSE": "LICENSE-blockly.txt",
+        },
+    ),
+    "@xmldom/xmldom": (
+        "0.9.12",
+        {
+            "package/lib/conventions.js": "xmldom/conventions.js",
+            "package/lib/dom.js": "xmldom/dom.js",
+            "package/lib/dom-parser.js": "xmldom/dom-parser.js",
+            "package/lib/entities.js": "xmldom/entities.js",
+            "package/lib/errors.js": "xmldom/errors.js",
+            "package/lib/grammar.js": "xmldom/grammar.js",
+            "package/lib/index.js": "xmldom/index.js",
+            "package/lib/sax.js": "xmldom/sax.js",
+            "package/LICENSE": "LICENSE-xmldom.txt",
+        },
+    ),
 }
 
 OUT_DIR = Path(__file__).resolve().parent.parent / "src" / "pyri" / "sandbox" / "blockly_js"

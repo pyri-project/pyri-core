@@ -1,7 +1,7 @@
 from RobotRaconteur.Client import *
 from RobotRaconteurCompanion.Util import IdentifierUtil
 
-c=RRN.ConnectService('rr+tcp://localhost:59902?service=device_manager')
+c = RRN.ConnectService("rr+tcp://localhost:59902?service=device_manager")
 
 ident_util = IdentifierUtil.IdentifierUtil(RRN, c)
 
@@ -17,16 +17,16 @@ print("Active devices:")
 for d in active_devices:
     print(d.local_device_name)
 
-#robot_device_info = c.getf_detected_device_info(ident_util.CreateIdentifierFromName("sawyer_robot"))
+# robot_device_info = c.getf_detected_device_info(ident_util.CreateIdentifierFromName("sawyer_robot"))
 
-#print(ident_util.IdentifierToString(robot_device_info.device))
+# print(ident_util.IdentifierToString(robot_device_info.device))
 
-#c.add_device(robot_device_info.device,"robot",[])
+# c.add_device(robot_device_info.device,"robot",[])
 
 # pyri-core adds variable_storage with the other default devices
 if "variable_storage" not in [d.local_device_name for d in active_devices]:
     variable_storage_info = c.getf_detected_device_info(ident_util.CreateIdentifierFromName("pyri_variable_storage"))
-    c.add_device(variable_storage_info.device,"variable_storage",[])
+    c.add_device(variable_storage_info.device, "variable_storage", [])
 
 
 c.device_detected += lambda d: print(f"Device detected: {d.name}")

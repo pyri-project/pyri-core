@@ -12,4 +12,3 @@ cd %~dp0\..\..
 call venv\Scripts\activate.bat
 
 python -m pyri.vision.camera_calibration_service
-
