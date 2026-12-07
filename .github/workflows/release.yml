@@ -4,10 +4,13 @@ name: Release
 # publishes them to PyPI with trusted publishing (no token). The release tag is the version, with or without a
 # leading v (0.4.0 or v0.4.0), and must match the version of every package.
 #
-# Running the workflow by hand (workflow_dispatch) only builds and checks the packages, without publishing.
+# Running the workflow by hand (workflow_dispatch), and pull requests that change it, only build and check the
+# packages, without publishing.
 on:
   release:
     types: [published]
+  pull_request:
+    paths: [.github/workflows/release.yml]
   workflow_dispatch:
 
 jobs:
