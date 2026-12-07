@@ -34,6 +34,43 @@ This service may use any standard `--robotraconteur-*` service node options.
 
 This service adds the `--db-file=` and `--db-url=` options to `pyri-core`.
 
+## Change notifications
+
+`getf_variable_changes(filter)` returns a generator of the changes to variables, as they happen, so a client can
+keep its copy up to date without polling. Each `Next()` returns a `VariableChangeList` of the changes since the
+previous `Next()`, waiting up to 10 seconds for one, and otherwise returns an empty list. A change names the
+variable (`device`, `name`, `datatype`, `tags`), what changed (`change_type`: `added`, `value`, `info`, `deleted`,
+or `reset`), and the variable's `updated_on` after the change, the same as `getf_variable_info` returns. It does
+not carry the value.
+
+`filter` is a MongoDB query, in JSON, on the change, with `change_type` by name. An empty string matches every
+change. For example, the changes to Python and Blockly procedures:
+
+```json
+{"device": "procedure", "tags": {"$in": ["pyri", "blockly"]}}
+```
+
+Filters are evaluated by [mingo](https://github.com/kofrasa/mingo), run in QuickJS, with the same allowed operators
+as [robotraconteur_mcp](https://github.com/johnwason/robotraconteur_mcp): query operators, and in `$expr`
+arithmetic, comparison, logical, conditional, type, string, and simple array operators. Operators that run code, use
+regular expressions, or loop over or build arrays are refused when the generator is created. To match a name in any
+case, use `$expr` with `$toLower`, such as `{"$expr": {"$eq": [{"$toLower": "$name"}, "pick"]}}`. To update mingo,
+change its version in `tools/update_filter_js.py`, and run it.
+
+To keep a copy of variables up to date:
+
+1. Start the generator, then read the variables. Read `getf_variable_info` before the value, so that a change
+   between the two reads is seen as newer than the value read.
+2. Call `Next()` in a loop. For each change, read the variable again if the change's `updated_on` is newer than the
+   one read, or remove it if it was deleted. A change seen twice is harmless.
+3. Reload every variable of `device` (every variable, if `device` is empty) on a `reset` change, which
+   `delete_device` sends whatever the filter, and reload everything if `complete` is false: the client fell more
+   than 10000 changes behind and missed some.
+4. If the generator fails, such as when the service restarts, start again from step 1.
+
+Every change to a variable, including its tags, attributes, and doc, sets its `updated_on`, which increases with
+every change.
+
 ## Acknowledgment
 
 This work was supported in part by Subaward No. ARM-TEC-19-01-F-24 from the Advanced Robotics for Manufacturing ("ARM") Institute under Agreement Number W911NF-17-3-0004 sponsored by the Office of the Secretary of Defense. ARM Project Management was provided by Christopher Adams. The views and conclusions contained in this document are those of the authors and should not be interpreted as representing the official policies, either expressed or implied, of either ARM or the Office of the Secretary of Defense of the U.S. Government. The U.S. Government is authorized to reproduce and distribute reprints for Government purposes, notwithstanding any copyright notation herein.

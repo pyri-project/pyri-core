@@ -5,6 +5,7 @@ exclude: |
     pyri-sandbox/src/pyri/sandbox/blockly_js/(blockly_compressed|blocks_compressed|python_compressed|msg_en)\.js|
     pyri-sandbox/src/pyri/sandbox/blockly_js/xmldom/.*|
     pyri-sandbox/node/pyri_blockly_code_demo/.*|
+    pyri-variable-storage/src/pyri/variable_storage/filter_js/mingo\.min\.js|
     pyri-webui-resources/src/pyri/webui_resources/files/.*
   )$
 repos:
