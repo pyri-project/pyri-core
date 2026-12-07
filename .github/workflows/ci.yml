@@ -74,3 +74,7 @@ jobs:
         for f in scripts/*; do
           if head -1 "$f" | grep -q '^#!.*\(ba\)\?sh'; then bash -n "$f" && echo "ok $f"; fi
         done
+
+  # The service and browser tests of pyri-integration-tests, with this repository at the commit being tested
+  integration:
+    uses: pyri-project/pyri-integration-tests/.github/workflows/ci.yml@main
