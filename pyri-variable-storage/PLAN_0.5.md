@@ -37,7 +37,8 @@ commit per repository.
 
 A tag is `category:name` or `category:name=param`.
 
-- `category` and `name`: letters, digits, `_`, `-` and `.`. `name` is unique within its category.
+- `category` and `name` follow the variable name rules: they start with a letter, then letters, digits and
+  `_`. No hyphens, so a bundle name can match the variable names in it. `name` is unique within its category.
 - `param`: optional, after the first `=`. Its type comes from the tag's definition (or, for open-name categories
   such as `bundle`, from the category):
   - `none`: no param allowed.
@@ -60,10 +61,10 @@ A category says what the tag is for. Each category has a color, so the UI can te
 | `kind` | What the data is: `kind:joint_pose`, `kind:image`, ... | defined | many |
 | `procedure` | Procedure language: `procedure:pyri`, `procedure:blockly` | defined | one |
 | `bundle` | Groups related variables (section 3) | open: any name | many |
-| `display` | How the UI shows the variable: `display:quiet`, `display:quiet-bundle` | defined | many |
+| `display` | How the UI shows the variable: `display:quiet`, `display:quiet_bundle` | defined | many |
 | `system` | Used by PyRI itself: `system:active_device`, `system:program`, `system:program_state` | defined | many |
-| `image-sequence` | Bundle attribute: the bundle is a captured image sequence (pyri-vision) | open | many |
-| `image-capture` | Bundle attribute: the bundle is one image and its state (pyri-vision) | open | many |
+| `image_sequence` | Bundle attribute: the bundle is a captured image sequence (pyri-vision) | open | many |
+| `image_capture` | Bundle attribute: the bundle is one image and its state (pyri-vision) | open | many |
 
 Notes:
 
@@ -74,16 +75,16 @@ Notes:
 ### Bundle attribute categories
 
 A category's definition can mark it as a bundle attribute (`bundle_attribute`). A tag in such a category names a
-bundle and says what kind of bundle it is: `image-sequence:seq1` means "bundle `seq1` is an image sequence".
+bundle and says what kind of bundle it is: `image_sequence:seq1` means "bundle `seq1` is an image sequence".
 
-- Every member of the bundle carries both tags: `bundle:seq1` for the grouping, and `image-sequence:seq1` for the
+- Every member of the bundle carries both tags: `bundle:seq1` for the grouping, and `image_sequence:seq1` for the
   purpose. The `bundle` tag stays the one generic mechanism that the UI and the bundle functions use. The
   attribute tag is what services and dialogs query: "list all image sequences" is a query on the
-  `image-sequence` category.
-- The service keeps the two consistent. Adding `image-sequence:seq1` to a variable that isn't in `seq1` adds
+  `image_sequence` category.
+- The service keeps the two consistent. Adding `image_sequence:seq1` to a variable that isn't in `seq1` adds
   `bundle:seq1` too. Removing the variable from `seq1` removes its attribute tags for `seq1`.
 - Plugins declare their bundle attribute categories, like any other category. pyri-vision declares
-  `image-sequence` and `image-capture`. Users can add their own, for example `test-run`.
+  `image_sequence` and `image_capture`. Users can add their own, for example `test_run`.
 - The UI colors a bundle's row with its members' bundle attribute category color, so the kind of a bundle shows
   at a glance. The color comes from the category definition, not from the bundle.
 
@@ -160,7 +161,7 @@ replace that (section 3). Tag params and `extended` cover any other need.
 - In change notifications, `VariableChange.tags` are strings in the new form. The filter document also gets the
   structured tags.
 
-## 3. Bundles, `display:quiet` and `display:quiet-bundle`
+## 3. Bundles, `display:quiet` and `display:quiet_bundle`
 
 A bundle is a tag, not a variable: `bundle:<name>`, optionally `bundle:<name>=<key>`. The key orders the members
 or pairs them, for example the sample index. The `bundle` category's param type is `numbers`, so a key can be one
@@ -175,12 +176,12 @@ key, element by element.
 - Bundles don't nest. This is deliberately flat, because technicians struggle with hierarchy.
 - A bundle stores nothing of its own: no row, no doc, no color. It exists while at least one variable has its
   `bundle:` tag, and services interpret it from the tags. Anything more to say about a bundle is another tag on
-  each member (a bundle attribute such as `image-sequence:seq1`, or a `kind:` tag), which keeps everything flat.
+  each member (a bundle attribute such as `image_sequence:seq1`, or a `kind:` tag), which keeps everything flat.
   Open-name tags, such as bundle names, have no row in `pyri_tag_definitions`.
 - Display tags:
   - `display:quiet` on a variable hides it in the flat lists. The UI shows each of its bundles as one row, and the
     variable appears under every bundle it is in when the row is expanded.
-  - `display:quiet-bundle=<bundle>` on a variable says that this bundle should not get a row of its own. If every
+  - `display:quiet_bundle=<bundle>` on a variable says that this bundle should not get a row of its own. If every
     member of a bundle has it, the bundle isn't shown separately: its members are still reachable through their
     other bundles. If only some members have it, the bundle is shown as usual. The param names the bundle, because
     a variable can be in several bundles and only some of them are quiet. Without a param it applies to all the
@@ -198,20 +199,20 @@ key, element by element.
     others in place. Each change sends its notification.
 - Vision captures move to bundles, with two levels of grouping that stay flat (no bundle contains a bundle):
   - The sequence bundle holds the whole capture: every image and every system state. Each member has
-    `bundle:seq1=<i>`, whose key orders the members, and `image-sequence:seq1`, which marks the bundle as an image
+    `bundle:seq1=<i>`, whose key orders the members, and `image_sequence:seq1`, which marks the bundle as an image
     sequence.
   - Each image and its metadata (system state) also get a pair bundle named after the capture,
-    `seq1-capture-01`, `seq1-capture-02`, .... Both members have `bundle:seq1-capture-01` and
-    `image-capture:seq1-capture-01`. The pair bundle is how a calibration finds the state that belongs to an image.
-  - Members are tagged `display:quiet` and `display:quiet-bundle=<pair bundle>`. In the lists, the user sees one
+    `seq1_capture_01`, `seq1_capture_02`, .... Both members have `bundle:seq1_capture_01` and
+    `image_capture:seq1_capture_01`. The pair bundle is how a calibration finds the state that belongs to an image.
+  - Members are tagged `display:quiet` and `display:quiet_bundle=<pair bundle>`. In the lists, the user sees one
     row, `seq1`. Expanding it shows the images and states, and the pair bundles stay out of the way.
-  - Variable names stay unique, as for every variable: `seq1-capture-01-image` and `seq1-capture-01-state` (the
+  - Variable names stay unique, as for every variable: `seq1_capture_01_image` and `seq1_capture_01_state` (the
     exact names are an open question).
   - Tags: `kind:image` and `kind:system_state`.
   - The newline-separated string variable and the `system_state` attribute go away.
   - The calibration services and dialogs take the sequence bundle's name instead of an image sequence global. The
-    dialogs list sequences by the `image-sequence` tags. For each `kind:image` member, in key order, the services
-    find its state through its `image-capture` bundle.
+    dialogs list sequences by the `image_sequence` tags. For each `kind:image` member, in key order, the services
+    find its state through its `image_capture` bundle.
 - UI: in the Globals panel and the VS Code Globals tree, bundles are rows or folders that expand
   to their members. A variable in several bundles appears in each. Each tag shows in its category's color.
 
@@ -358,7 +359,7 @@ can't read. Examples: compressed values, large values kept outside the row, encr
 
 - **WebUI:**
   - Procedures and Globals lists: tags in their category's colors, bundles collapsed (`display:quiet`,
-    `display:quiet-bundle`), a "Show quiet" option, and a current-configuration selector.
+    `display:quiet_bundle`), a "Show quiet" option, and a current-configuration selector.
   - A dialog for creating a new tag type.
   - The Devices panel says "Nickname".
 - **pyri-robotics:** the jog panel's joint poses use `kind:joint_pose`.
@@ -377,7 +378,7 @@ can't read. Examples: compressed values, large values kept outside the row, encr
 2. Capabilities, `extended` fields and `subpath` (section 6, schema only). They are small, and the robdef should
    have them first.
 3. Tags: schema, plugin factory, definitions, queries, mapping, removal of attributes, the clients.
-4. Bundles, `display:quiet`, `display:quiet-bundle`, "Show quiet", and vision captures moving to bundles.
+4. Bundles, `display:quiet`, `display:quiet_bundle`, "Show quiet", and vision captures moving to bundles.
 5. Configurations and per-configuration values, and the device manager's `real`/`sim`.
 6. Field access (section 6, functions).
 7. Version capturing, as its own package, after its open questions are settled.
@@ -389,10 +390,8 @@ can't read. Examples: compressed values, large values kept outside the row, encr
 - Tag colors: a fixed palette, or any color the user picks?
 - Can users delete or edit tag definitions that a plugin declared? (Proposed: they can edit doc and color, and
   can't delete them.)
-- Vision captures: names of the pair bundles and of the variables in them (`seq1-capture-01`,
-  `seq1-capture-01-image`, `seq1-capture-01-state`)?
-- Category names: `image-sequence` uses `-`, while the existing tag names use `_` (`joint_pose`). Pick one
-  convention for all categories and names.
+- Vision captures: names of the pair bundles and of the variables in them (`seq1_capture_01`,
+  `seq1_capture_01_image`, `seq1_capture_01_state`)?
 - Should a configuration change be refused while a program runs, or only warn?
 - Snapshots: when are they taken (by hand, when a program runs, on a schedule)? Do they include images? Should the
   git repository live next to the database file or somewhere configured? `git` CLI or dulwich?
