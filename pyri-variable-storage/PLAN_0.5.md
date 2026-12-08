@@ -38,7 +38,16 @@ commit per repository.
 A tag is `category:name` or `category:name=param`.
 
 - `category` and `name`: letters, digits, `_`, `-` and `.`. `name` is unique within its category.
-- `param`: optional free text after the first `=`.
+- `param`: optional, after the first `=`. Its type comes from the tag's definition (or, for open-name categories
+  such as `bundle`, from the category):
+  - `none`: no param allowed.
+  - `string`: free text.
+  - `number`: one number, such as `3` or `-0.5`.
+  - `numbers`: comma-separated numbers, such as `3`, `2,7` or `0.1,0.2,0.3`. No spaces; the service normalizes
+    the text and refuses anything else.
+  - `bool`.
+- Number params are stored as text and also parsed, so that queries and sorting use the numbers: `2,10` sorts
+  after `2,9`. Lists compare element by element, and a shorter list sorts first when it is a prefix.
 - The string form is what the API and change notifications use. The database stores the parts in separate
   columns.
 
@@ -83,9 +92,9 @@ bundle and says what kind of bundle it is: `image-sequence:seq1` means "bundle `
 - A new plugin factory type, `pyri.plugins.variable_tags` (`PyriVariableTagsPluginFactory`), lets plugins declare
   categories and tags:
   - `get_tag_categories()` returns, for each category, its name, doc, color, cardinality, whether its names
-    are open, and whether it is a bundle attribute.
+    are open, whether it is a bundle attribute, and the param type for open names.
   - `get_tag_definitions()` returns, for each tag, its category, name, doc, and the type of its param (none,
-    string, number or bool).
+    string, number, numbers or bool).
 - pyri-common declares the categories above, plus the `kind` tags that core uses. pyri-robotics declares
   `kind:joint_pose`. pyri-vision declares `kind:image`, `kind:image_roi`, `kind:image_template`,
   `kind:camera_calibration_intrinsic`, `kind:camera_calibration_extrinsic` and `kind:robot_origin_calibration`.
@@ -100,7 +109,8 @@ bundle and says what kind of bundle it is: `image-sequence:seq1` means "bundle `
 ### Schema
 
 - `pyri_tag_categories`:
-  - category (primary key), doc, color, cardinality (`one` or `many`), open_names, bundle_attribute.
+  - category (primary key), doc, color, cardinality (`one` or `many`), open_names, bundle_attribute,
+    param_type (for open names).
   - source: the plugin name, or `user`.
   - created_on, extended.
 - `pyri_tag_definitions`:
@@ -145,14 +155,17 @@ replace that (section 3). Tag params and `extended` cover any other need.
   any param: `bundle:seq1` matches `bundle:seq1=3`.
 - New `query_variables(string filter)` uses the same mingo filters as the change notifications. It works on a
   document for each variable, holding the device, the name, the datatype and the tags, both as strings and as
-  `{category, name, param}`.
+  `{category, name, param}`, where a number param is a number and a numbers param is a list, so filters such as
+  `{"param.0": 2}` work.
 - In change notifications, `VariableChange.tags` are strings in the new form. The filter document also gets the
   structured tags.
 
 ## 3. Bundles, `display:quiet` and `display:quiet-bundle`
 
 A bundle is a tag, not a variable: `bundle:<name>`, optionally `bundle:<name>=<key>`. The key orders the members
-or pairs them, for example the sample index.
+or pairs them, for example the sample index. The `bundle` category's param type is `numbers`, so a key can be one
+index (`bundle:seq1=4`) or several (`bundle:grid=2,7` for row and column, `bundle:scan=1,3,0`). Members sort by
+key, element by element.
 
 - A variable can be in any number of bundles, for example a calibration image that is in both its capture
   bundle and a "used for calibration X" bundle. It is in each bundle at most once: tags stay unique on
