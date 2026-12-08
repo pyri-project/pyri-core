@@ -15,12 +15,17 @@ General rules for everything below:
 
 - Units: everything stored or passed as a parameter is in radians and meters (ROS REP 103). Only UI inputs and
   displays use degrees.
-- Future-proofing: every new or changed robdef struct gets `field varvalue{string} extended`. New database tables
-  get an `extended` column (a packed `varvalue{string}`), so later features can add data without a schema change.
+- Future-proofing: every new or changed robdef struct gets `field varvalue{string} extended`, so later versions can
+  pass more data without changing the struct. `extended` is in the robdef only: the database has no `extended`
+  columns, and this version returns it empty and ignores what clients send. A later feature that stores more data
+  adds nullable columns (see "Adding columns" below).
 - Each item is its own set of commits, with tests, so that it can be reviewed and reverted on its own.
 - Format version 1 is frozen once 0.5 ships. A unit test creates a fresh database and compares its schema (tables,
   columns, types, indexes, `application_id`) with a committed copy. Any later schema change fails that test until
   the format version is bumped and the copy is updated on purpose.
+- Adding columns: an older version reads and writes only the columns it knows (SQLAlchemy names them), so a new
+  column must be nullable or have a server default. The version that adds it also adds it to an older database it
+  opens (`ALTER TABLE ... ADD COLUMN`), and records a capability if older versions must not ignore it.
 
 ## 1. Rename "local device name" to "nickname"
 
@@ -129,15 +134,14 @@ bundle and says what kind of bundle it is: `image_sequence:seq1` means "bundle `
   - category (primary key), doc, color, cardinality (`one` or `many`), open_names, bundle_attribute,
     param_type (for open names).
   - source: the plugin name, or `user`.
-  - created_on, extended.
+  - created_on.
 - `pyri_tag_definitions`:
   - category and name (primary key), doc, param_type.
   - color: optional, overrides the category's color.
-  - source, created_on, extended.
+  - source, created_on.
 - `pyri_variables_tags` gets new columns:
   - category, name and param, replacing the single tag column.
   - Hidden metadata: created_on, and source (the user, the service or the plugin that added the tag).
-  - extended.
   - It is unique on (variable_id, category, name). The service enforces the `one` cardinality.
   - Indexed on (category, name, variable_id). Queries use the in-memory cache, but the index keeps SQL lookups
     (start-up, deletes, the freeze test's schema) cheap, and costs nothing.
@@ -273,11 +277,11 @@ which would have doubled the number of variables and needed naming rules for the
 
 ### Schema
 
-- `pyri_configurations`: name (primary key), doc, created_on, is_current, extended. Exactly one row is current.
+- `pyri_configurations`: name (primary key), doc, created_on, is_current. Exactly one row is current.
   A new database has one configuration, `default`, which is current.
 - `pyri_variables` gets `per_configuration` (bool). For a per-configuration variable, the row's own value and
   reset_value columns are unused.
-- `pyri_variable_values`: variable_id, configuration, value, reset_value, updated_on, extended. Unique on
+- `pyri_variable_values`: variable_id, configuration, value, reset_value, updated_on. Unique on
   (variable_id, configuration). Deleting a variable or a configuration deletes its values.
 
 ### Behavior
@@ -321,8 +325,8 @@ The active devices are per-configuration variables, so a cell can have a `real` 
 
 ### Later
 
-Only one configuration is current at a time. Layered configurations (cell, then tool) could come later, through
-`extended`.
+Only one configuration is current at a time. Layered configurations (cell, then tool) could come later, with new columns and `extended`
+robdef fields.
 
 ## 5. Version capturing (snapshots in git): 0.5.x
 

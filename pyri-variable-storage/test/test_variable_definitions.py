@@ -60,7 +60,8 @@ def test_add_variable3(db, node):
     info = v.info
     assert info.persistence == 2 and info.default_protection == 1
     assert list(info.tags) == ["bundle:t1"]
-    assert info.extended["note"].data == "hello"
+    # extended is in the robdef for later versions; this version doesn't store it
+    assert dict(info.extended) == {}
     assert dict(v.extended) == {}
 
     # The reset value defaults to the value

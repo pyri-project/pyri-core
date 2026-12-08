@@ -40,7 +40,6 @@ class DatabaseCapability(Base):
     # The pyri-variable-storage version that started using it in this database
     required_since = Column(String(128))
     database_required = Column(Boolean(), nullable=False, default=False)
-    extended = Column(LargeBinary())  # packed varvalue{string}
 
 
 class Variable(Base):
@@ -63,7 +62,6 @@ class Variable(Base):
     # A per-configuration variable keeps its values in pyri_variable_values, one per configuration; value and
     # reset_value are then unused (None)
     per_configuration = Column(Boolean(), nullable=False, default=False)
-    extended = Column(LargeBinary())  # packed varvalue{string}
 
 
 class Configuration(Base):
@@ -75,7 +73,6 @@ class Configuration(Base):
     doc = Column(Text())
     created_on = Column(String(64))  # ISO 8601, UTC
     is_current = Column(Boolean(), nullable=False, default=False)
-    extended = Column(LargeBinary())  # packed varvalue{string}
 
 
 class VariableValue(Base):
@@ -92,7 +89,6 @@ class VariableValue(Base):
     value = Column(LargeBinary())
     reset_value = Column(LargeBinary())
     updated_on = Column(LargeBinary())  # com.robotraconteur.datetime.TimeSpec2
-    extended = Column(LargeBinary())  # packed varvalue{string}
 
 
 class TagCategory(Base):
@@ -112,7 +108,6 @@ class TagCategory(Base):
     param_type = Column(String(16), nullable=False, default="none")  # for open names
     source = Column(String(128), nullable=False)  # the plugin name, or "user"
     created_on = Column(String(64))  # ISO 8601, UTC
-    extended = Column(LargeBinary())  # packed varvalue{string}
 
 
 class TagDefinition(Base):
@@ -128,7 +123,6 @@ class TagDefinition(Base):
     param_type = Column(String(16), nullable=False, default="none")
     source = Column(String(128), nullable=False)
     created_on = Column(String(64))
-    extended = Column(LargeBinary())
 
 
 class VariableTag(Base):
@@ -149,7 +143,6 @@ class VariableTag(Base):
     # Hidden metadata: when, and by whom (the client's node name, or the service) the tag was added
     created_on = Column(String(64))
     source = Column(String(256))
-    extended = Column(LargeBinary())
 
 
 class VariableUserPermission(Base):

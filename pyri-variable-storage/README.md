@@ -79,6 +79,9 @@ with their changes sent together. A `VariableDefinition` has the device, name, d
 persistence, default protection, doc, `per_configuration` and `extended`. Clients build one with
 `pyri.util.variable_storage.new_variable_definition` (pyri-common).
 
+The `extended` fields of the robdef structs are for later versions: this version returns them empty and ignores
+what clients send. They are not stored.
+
 ## Tags
 
 A tag is `category:name` or `category:name=param`. `category` and `name` start with a letter, followed by letters,

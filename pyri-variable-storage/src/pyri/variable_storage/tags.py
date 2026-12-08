@@ -27,7 +27,6 @@ class CategoryInfo:
     param_type: str
     source: str
     created_on: str
-    extended: Optional[bytes]
 
 
 @dataclasses.dataclass
@@ -39,7 +38,6 @@ class DefinitionInfo:
     param_type: str
     source: str
     created_on: str
-    extended: Optional[bytes]
 
 
 def _category_info(r: models.TagCategory) -> CategoryInfo:
@@ -53,7 +51,6 @@ def _category_info(r: models.TagCategory) -> CategoryInfo:
         r.param_type,
         r.source,
         r.created_on or "",
-        r.extended,
     )
 
 
@@ -66,7 +63,6 @@ def _definition_info(r: models.TagDefinition) -> DefinitionInfo:
         r.param_type,
         r.source,
         r.created_on or "",
-        r.extended,
     )
 
 
@@ -188,7 +184,7 @@ class TagRegistry:
     # Users
 
     def add_category(
-        self, session, category, doc, color, cardinality, open_names, bundle_attribute, param_type, now_iso, extended
+        self, session, category, doc, color, cardinality, open_names, bundle_attribute, param_type, now_iso
     ):
         _check_category_fields(category, cardinality, param_type)
         if category in self._categories:
@@ -205,11 +201,10 @@ class TagRegistry:
                 param_type=param_type,
                 source=USER_SOURCE,
                 created_on=now_iso,
-                extended=extended,
             )
         )
 
-    def add_definition(self, session, category, name, doc, color, param_type, now_iso, extended):
+    def add_definition(self, session, category, name, doc, color, param_type, now_iso):
         c = self._categories.get(category)
         if c is None:
             raise TagNotDefinedError(f"The tag category {category!r} is not defined")
@@ -228,7 +223,6 @@ class TagRegistry:
                 param_type=param_type,
                 source=USER_SOURCE,
                 created_on=now_iso,
-                extended=extended,
             )
         )
 

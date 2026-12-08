@@ -32,22 +32,6 @@ def _rr_varvalue_from_bytes(b, node):
     return UnpackMessageElement(m, "varvalue", node=node)
 
 
-def _pack_extended(extended, node):
-    """Pack an `extended` map (varvalue{string}) for an extended column: None when it is empty"""
-    if not extended:
-        return None
-    m = PackMessageElement(dict(extended), "varvalue{string}", node=node)
-    return MessageElementToBytes(m)
-
-
-def _unpack_extended(b, node):
-    if b is None:
-        return {}
-    m = MessageElementFromBytes(b)
-    res = UnpackMessageElement(m, "varvalue{string}", node=node)
-    return dict(res) if res is not None else {}
-
-
 # A PyRI variable database has a pyri_database_info table (models.DatabaseInfo) with these rows, written when the
 # database is created:
 #   magic           PYRI_DATABASE_MAGIC: identifies a PyRI variable database
@@ -188,7 +172,6 @@ class _VarMeta:
         "per_configuration",
         "tags",
         "required_capabilities",
-        "extended",
         "query_doc",
         "query_json",
     )
@@ -331,7 +314,6 @@ class VariableStorageDB(object):
         m.per_configuration = bool(var.per_configuration)
         m.tags = [vt.Tag(t.category, t.name, t.param) for t in var.tags]
         m.required_capabilities = var.required_capabilities or ""
-        m.extended = var.extended
         m.query_doc = self._query_doc(m)
         m.query_json = json.dumps(m.query_doc)
         self._cache[(m.device, m.name)] = m
@@ -454,7 +436,7 @@ class VariableStorageDB(object):
         res.configuration = self._current_configuration if m.per_configuration else ""
         res.user_permissions = []
         res.group_permissions = []
-        res.extended = _unpack_extended(m.extended, self._node)
+        res.extended = {}
         return res
 
     def _check_capabilities(self, m):
@@ -631,7 +613,6 @@ class VariableStorageDB(object):
         var.default_protection = int(d.default_protection)
         var.doc = d.doc or ""
         var.required_capabilities = ""
-        var.extended = _pack_extended(d.extended, self._node)
         var.created_on = _rr_varvalue_to_bytes(ts_now, self._node)
         var.updated_on = _rr_varvalue_to_bytes(ts_now, self._node)
         return var
@@ -950,7 +931,7 @@ class VariableStorageDB(object):
                 r.doc = c.doc or ""
                 r.created_on = self._rr_datetime_from_iso(c.created_on)
                 r.is_current = bool(c.is_current)
-                r.extended = _unpack_extended(c.extended, self._node)
+                r.extended = {}
                 res.append(r)
             return res
 
@@ -1133,7 +1114,7 @@ class VariableStorageDB(object):
                 r.param_type = c.param_type
                 r.source = c.source
                 r.created_on = self._rr_datetime_from_iso(c.created_on)
-                r.extended = _unpack_extended(c.extended, self._node)
+                r.extended = {}
                 res.append(r)
             return res
 
@@ -1149,7 +1130,7 @@ class VariableStorageDB(object):
                 r.param_type = d.param_type
                 r.source = d.source
                 r.created_on = self._rr_datetime_from_iso(d.created_on)
-                r.extended = _unpack_extended(d.extended, self._node)
+                r.extended = {}
                 res.append(r)
             return res
 
@@ -1182,7 +1163,6 @@ class VariableStorageDB(object):
                     category.bundle_attribute,
                     category.param_type or "none",
                     _iso_now(),
-                    _pack_extended(category.extended, self._node),
                 )
             )
 
@@ -1197,7 +1177,6 @@ class VariableStorageDB(object):
                     definition.color,
                     definition.param_type or "none",
                     _iso_now(),
-                    _pack_extended(definition.extended, self._node),
                 )
             )
 

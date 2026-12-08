@@ -21,11 +21,6 @@
           "name": "is_current",
           "type": "BOOLEAN",
           "nullable": false
-        },
-        {
-          "name": "extended",
-          "type": "BLOB",
-          "nullable": true
         }
       ],
       "primary_key": [
@@ -61,11 +56,6 @@
           "name": "database_required",
           "type": "BOOLEAN",
           "nullable": false
-        },
-        {
-          "name": "extended",
-          "type": "BLOB",
-          "nullable": true
         }
       ],
       "primary_key": [
@@ -151,11 +141,6 @@
           "name": "created_on",
           "type": "VARCHAR(64)",
           "nullable": true
-        },
-        {
-          "name": "extended",
-          "type": "BLOB",
-          "nullable": true
         }
       ],
       "primary_key": [
@@ -211,11 +196,6 @@
           "name": "created_on",
           "type": "VARCHAR(64)",
           "nullable": true
-        },
-        {
-          "name": "extended",
-          "type": "BLOB",
-          "nullable": true
         }
       ],
       "primary_key": [
@@ -255,11 +235,6 @@
         },
         {
           "name": "updated_on",
-          "type": "BLOB",
-          "nullable": true
-        },
-        {
-          "name": "extended",
           "type": "BLOB",
           "nullable": true
         }
@@ -374,11 +349,6 @@
           "name": "per_configuration",
           "type": "BOOLEAN",
           "nullable": false
-        },
-        {
-          "name": "extended",
-          "type": "BLOB",
-          "nullable": true
         }
       ],
       "primary_key": [
@@ -488,11 +458,6 @@
         {
           "name": "source",
           "type": "VARCHAR(256)",
-          "nullable": true
-        },
-        {
-          "name": "extended",
-          "type": "BLOB",
           "nullable": true
         }
       ],
