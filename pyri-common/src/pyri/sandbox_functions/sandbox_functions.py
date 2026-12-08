@@ -766,22 +766,23 @@ def _convert_to_pose(a):
 
 def geometry_pose_new(x, y, z, r_r, r_p, r_y):
     """
-    Create a new pose using XYZ-RPY format. Units are meters and degrees
+    Create a new pose using XYZ-RPY format. Units are meters and radians (use
+    `geometry_degrees_to_radians()` to convert from degrees)
 
     Parameters:
 
     * x (float): X position in meters
     * y (float): Y position in meters
     * z (float): Z position in meters
-    * r_r (float): Roll in degrees
-    * r_p (float): Pitch in degrees
-    * r_y (float): Yaw in degrees
+    * r_r (float): Roll in radians
+    * r_p (float): Pitch in radians
+    * r_y (float): Yaw in radians
 
     Return (Pose): Pose named array
     """
 
     xyz = np.array([x, y, z], dtype=np.float64)
-    rpy = np.deg2rad(np.array([r_r, r_p, r_y], dtype=np.float64))
+    rpy = np.array([r_r, r_p, r_y], dtype=np.float64)
 
     geom_util = GeometryUtil(node=PyriSandboxContext.node)
 
@@ -790,19 +791,18 @@ def geometry_pose_new(x, y, z, r_r, r_p, r_y):
 
 def geometry_pose_component_get(pose, component_name):
     """
-    Get an XYZ-RPY component of a pose.
+    Get an XYZ-RPY component of a pose, in meters or radians.
 
     Parameters:
 
     * pose (Pose): The pose
     * component_name (str): The component to get. May be `X`, `Y`, `Z`, `R_R`, `R_P`, or `R_Y`
 
-    Return (float): The pose value
+    Return (float): The pose value, in meters or radians
     """
 
     geom_util = GeometryUtil(node=PyriSandboxContext.node)
     xyz, rpy = geom_util.pose_to_xyz_rpy(_convert_to_pose(pose))
-    rpy = np.rad2deg(rpy)
 
     if component_name == "X":
         return float(xyz[0])
@@ -828,14 +828,16 @@ def geometry_pose_component_set(pose, component_name, value):
 
     * pose (Pose): The pose
     * component_name (str): The component to get. May be `X`, `Y`, `Z`, `R_R`, `R_P`, or `R_Y`
-    * value (float): The new pose component value in meters or degrees
+    * value (float): The new pose component value in meters or radians
 
     Return (Pose): The new pose with updated value
 
     """
     geom_util = GeometryUtil(node=PyriSandboxContext.node)
     xyz, rpy = geom_util.pose_to_xyz_rpy(_convert_to_pose(pose))
-    rpy = np.rad2deg(rpy)
+    # Copies that can be changed (pose_to_xyz_rpy may return tuples)
+    xyz = np.array(xyz, dtype=np.float64)
+    rpy = np.array(rpy, dtype=np.float64)
 
     if component_name == "X":
         xyz[0] = value
@@ -852,7 +854,6 @@ def geometry_pose_component_set(pose, component_name, value):
     else:
         assert False, "Invalid pose component"
 
-    rpy = np.deg2rad(rpy)
     return geom_util.xyz_rpy_to_pose(xyz, rpy)
 
 
@@ -899,7 +900,7 @@ def _convert_angles(value, convert):
 def geometry_degrees_to_radians(value):
     """
     Convert an angle, or a list of angles such as a joint position, from degrees to radians. Joint positions
-    are in radians.
+    and pose orientations (RPY) are in radians.
 
     Parameters:
 
@@ -913,7 +914,7 @@ def geometry_degrees_to_radians(value):
 def geometry_radians_to_degrees(value):
     """
     Convert an angle, or a list of angles such as a joint position, from radians to degrees. Joint positions
-    are in radians.
+    and pose orientations (RPY) are in radians.
 
     Parameters:
 
