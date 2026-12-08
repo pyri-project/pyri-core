@@ -102,7 +102,9 @@ configuration's value's) has the source (an `Identifier`) of the `source_info` i
 `com.robotraconteur.sensordata.SensorDataHeader`, such as the camera that captured an image. The service finds the
 header in the value's `data_header` or `sensor_data` field, or, if it has neither, in those of its first field whose
 name contains `_info`: `image_info` (images), `scan_info` (laser scans), `octree_info`, and the `*SensorData` types
-(robot, tool, servo, joystick states, fiducials, recognized objects, generic sensors, IMU, point clouds). A value
+(robot, tool, servo, joystick states, fiducials, recognized objects, generic sensors, point clouds). A freeform
+image's header is one level further, in `image_info.image_info`. `ImuState` has no header. A list of values is not
+searched. A value
 without a header can be given a source when it is added, with `VariableDefinition.source_info` (such as the file it
 was loaded from). The source follows the value: setting a value takes the new value's header's source, or none;
 setting the reset value leaves it. Only the source is kept: the rest of the source info (pose, nonce, params) is in

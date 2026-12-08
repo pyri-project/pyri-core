@@ -186,26 +186,32 @@ def _sensor_data_header(data):
     """The com.robotraconteur.sensordata.SensorDataHeader in a value of a standard sensor data type, or None.
 
     The standard types have it in a data_header or sensor_data field, or, if the struct has neither, in one of those
-    in its first field whose name contains "_info" (ImageInfo, LaserScanInfo, OcTreeInfo). A sensor_data field can
-    also be a SensorData (PointCloudSensorData), which has the header in its data_header"""
+    in its first field whose name contains "_info" (ImageInfo, LaserScanInfo, OcTreeInfo), or, for a FreeformImage,
+    in the first "_info" field of that (FreeformImageInfo.image_info). A sensor_data field can also be a SensorData
+    (PointCloudSensorData), which has the header in its data_header"""
+    return _sensor_data_header_in(data, 2)
+
+
+def _sensor_data_header_in(data, info_depth):
+    # _sensor_data_header, looking at most info_depth levels into "_info" fields
     fields = getattr(type(data), "__slots__", None)
     if not fields:
         return None
-    holders = [data]
     if "data_header" not in fields and "sensor_data" not in fields:
+        if info_depth == 0:
+            return None
         info = next((f for f in fields if "_info" in f), None)
         if info is None:
             return None
-        holders = [getattr(data, info, None)]
-    for holder in holders:
-        for name in ("data_header", "sensor_data"):
-            h = getattr(holder, name, None) if holder is not None else None
-            if h is None:
-                continue
-            if not hasattr(h, "source_info"):
-                h = getattr(h, "data_header", None)  # SensorData
-            if h is not None and hasattr(h, "source_info"):
-                return h
+        return _sensor_data_header_in(getattr(data, info, None), info_depth - 1)
+    for name in ("data_header", "sensor_data"):
+        h = getattr(data, name, None)
+        if h is None:
+            continue
+        if not hasattr(h, "source_info"):
+            h = getattr(h, "data_header", None)  # SensorData
+        if h is not None and hasattr(h, "source_info"):
+            return h
     return None
 
 

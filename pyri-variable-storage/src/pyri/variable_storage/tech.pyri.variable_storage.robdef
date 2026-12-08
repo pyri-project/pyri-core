@@ -62,7 +62,8 @@ struct VariableInfo
     field string configuration
     # Where the value (the current configuration's, for a per-configuration variable) came from, such as the camera
     # that captured an image: the source of the source_info in the value's SensorDataHeader (data_header or
-    # sensor_data, or in the first *_info field), or VariableDefinition.source_info for a value without one. Only
+    # sensor_data, or in the first *_info field, or in that field's first *_info field for a FreeformImage), or
+    # VariableDefinition.source_info for a value without one. Only
     # source is kept: the value's header has the rest. All empty (zero) when it has none
     field SensorDataSourceInfo source_info
     # The Robot Raconteur node (NodeName, NodeID) that added the variable, and that last changed it (its value, for

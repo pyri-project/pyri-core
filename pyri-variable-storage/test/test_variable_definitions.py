@@ -420,6 +420,18 @@ def test_sensor_data_header():
         scan.scan_info = node.NewStructure("com.robotraconteur.laserscan.LaserScanInfo")
         scan.scan_info.data_header = _header(node, si)
         assert storage._sensor_data_header(scan).seqno == 7  # scan_info.data_header
+        # FreeformImage and FreeformImagePart: a FreeformImageInfo, whose image_info has the header
+        for t in ("FreeformImage", "FreeformImagePart"):
+            ff = node.NewStructure(f"com.robotraconteur.image.{t}")
+            ff.image_info = node.NewStructure("com.robotraconteur.image.FreeformImageInfo")
+            ff.image_info.image_info = _image(node, si).data.image_info
+            assert storage._sensor_data_header(ff).seqno == 7  # image_info.image_info.data_header
+            ff.image_info.image_info = None
+            assert storage._sensor_data_header(ff) is None
+        # A device info is not sensor data, although its first *_info field is a struct
+        cam = node.NewStructure("com.robotraconteur.imaging.camerainfo.CameraInfo")
+        cam.device_info = node.NewStructure("com.robotraconteur.device.DeviceInfo")
+        assert storage._sensor_data_header(cam) is None
         # Not sensor data
         assert storage._sensor_data_header("text") is None
         assert storage._sensor_data_header(np.zeros(6)) is None
