@@ -10,6 +10,7 @@ from ..pyri_vue import PyriVue, VueComponent, vue_register_component, vue_data, 
 from ..variable_changes import VariableChangeWatcher
 from .procedure_util import run_procedure, stop_all_procedure, new_blockly_procedure, do_stop_all
 import json
+from pyri.util.variable_storage import new_variable_definition
 
 
 @VueComponent
@@ -125,22 +126,21 @@ class PyriProcedureListComponent(PyriVue):
             var_storage = self.core.device_manager.get_device_subscription("variable_storage").GetDefaultClient()
             var_consts = RRN.GetConstants("tech.pyri.variable_storage", var_storage)
             variable_persistence = var_consts["VariablePersistence"]
-            variable_protection_level = var_consts["VariableProtectionLevel"]
             procedure = await var_storage.async_getf_variable_value("procedure", name, None)
             tags = await var_storage.async_getf_variable_tags("procedure", name, None)
             doc = await var_storage.async_getf_variable_doc("procedure", name, None)
-            await var_storage.async_add_variable2(
-                "procedure",
-                copy_name,
-                "string",
-                procedure,
-                tags,
-                {},
-                variable_persistence["const"],
-                None,
-                variable_protection_level["read_write"],
-                [],
-                doc,
+            await var_storage.async_add_variable3(
+                new_variable_definition(
+                    RRN,
+                    var_storage,
+                    "procedure",
+                    copy_name,
+                    "string",
+                    procedure,
+                    tags,
+                    persistence=variable_persistence["const"],
+                    doc=doc,
+                ),
                 False,
                 None,
             )
@@ -225,20 +225,19 @@ class PyriProcedureListComponent(PyriVue):
 
             var_consts = RRN.GetConstants("tech.pyri.variable_storage", variable_manager)
             variable_persistence = var_consts["VariablePersistence"]
-            variable_protection_level = var_consts["VariableProtectionLevel"]
 
-            await variable_manager.async_add_variable2(
-                "procedure",
-                procedure_name,
-                "string",
-                RR.VarValue(procedure_json, "string"),
-                ["blockly"],
-                {},
-                variable_persistence["const"],
-                None,
-                variable_protection_level["read_write"],
-                [],
-                "User defined procedure",
+            await variable_manager.async_add_variable3(
+                new_variable_definition(
+                    RRN,
+                    variable_manager,
+                    "procedure",
+                    procedure_name,
+                    "string",
+                    RR.VarValue(procedure_json, "string"),
+                    ["blockly"],
+                    persistence=variable_persistence["const"],
+                    doc="User defined procedure",
+                ),
                 False,
                 None,
             )
@@ -259,20 +258,19 @@ class PyriProcedureListComponent(PyriVue):
 
             var_consts = RRN.GetConstants("tech.pyri.variable_storage", variable_manager)
             variable_persistence = var_consts["VariablePersistence"]
-            variable_protection_level = var_consts["VariableProtectionLevel"]
 
-            await variable_manager.async_add_variable2(
-                "procedure",
-                procedure_name,
-                "string",
-                RR.VarValue(pyri_src, "string"),
-                ["pyri"],
-                {},
-                variable_persistence["const"],
-                None,
-                variable_protection_level["read_write"],
-                [],
-                "User defined procedure",
+            await variable_manager.async_add_variable3(
+                new_variable_definition(
+                    RRN,
+                    variable_manager,
+                    "procedure",
+                    procedure_name,
+                    "string",
+                    RR.VarValue(pyri_src, "string"),
+                    ["pyri"],
+                    persistence=variable_persistence["const"],
+                    doc="User defined procedure",
+                ),
                 False,
                 None,
             )

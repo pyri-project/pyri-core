@@ -6,6 +6,7 @@ from RobotRaconteurCompanion.Util.UuidUtil import UuidUtil
 import numpy as np
 import uuid
 import traceback
+from pyri.util.variable_storage import new_variable_definition
 
 
 class PyriProgramMaster:
@@ -135,7 +136,6 @@ class PyriProgramMaster:
 
         var_consts = self._node.GetConstants("tech.pyri.variable_storage", var_storage)
         variable_persistence = var_consts["VariablePersistence"]
-        variable_protection_level = var_consts["VariableProtectionLevel"]
 
         step_str = self._uuid_util.UuidToString(self._current_step_id)
         try:
@@ -143,18 +143,18 @@ class PyriProgramMaster:
         except:
             traceback.print_exc()
             pass
-        var_storage.add_variable2(
-            "program",
-            "program_master_current_step",
-            "string",
-            RR.VarValue(step_str, "string"),
-            ["program_current_step"],
-            {},
-            variable_persistence["temporary"],
-            None,
-            variable_protection_level["read_write"],
-            [],
-            "program state machine current step uuid",
+        var_storage.add_variable3(
+            new_variable_definition(
+                self._node,
+                var_storage,
+                "program",
+                "program_master_current_step",
+                "string",
+                RR.VarValue(step_str, "string"),
+                ["program_current_step"],
+                persistence=variable_persistence["temporary"],
+                doc="program state machine current step uuid",
+            ),
             True,
         )
 

@@ -6,6 +6,7 @@ from RobotRaconteurCompanion.Util.ImageUtil import ImageUtil
 from pathlib import Path
 
 import argparse
+from pyri.util.variable_storage import new_variable_definition
 
 parser = argparse.ArgumentParser(description="Import a sequence of images from a directory into PyRI globals")
 parser.add_argument("source_dir", help="Directory containing the images")
@@ -44,7 +45,6 @@ image_util = ImageUtil(client_obj=var_storage)
 
 var_consts = var_storage.RRGetNode().GetConstants("tech.pyri.variable_storage", var_storage)
 variable_persistence = var_consts["VariablePersistence"]
-variable_protection_level = var_consts["VariableProtectionLevel"]
 
 
 def save_image(img, i):
@@ -55,20 +55,18 @@ def save_image(img, i):
 
     img = image_util.array_to_compressed_image_png(img)
 
-    attrs = {}
-
-    var_storage.add_variable2(
-        "globals",
-        global_name,
-        "com.robotraconteur.image.CompressedImage",
-        RR.VarValue(img, "com.robotraconteur.image.CompressedImage"),
-        ["image"],
-        attrs,
-        variable_persistence["const"],
-        None,
-        variable_protection_level["read_write"],
-        [],
-        "Imported image",
+    var_storage.add_variable3(
+        new_variable_definition(
+            RR.RobotRaconteurNode.s,
+            var_storage,
+            "globals",
+            global_name,
+            "com.robotraconteur.image.CompressedImage",
+            RR.VarValue(img, "com.robotraconteur.image.CompressedImage"),
+            ["image"],
+            persistence=variable_persistence["const"],
+            doc="Imported image",
+        ),
         False,
     )
 
@@ -79,17 +77,17 @@ for i in range(len(imgs)):
 
 seq_text = "\n".join([f"{seq_name}_{i}" for i in range(len(imgs))])
 
-var_storage.add_variable2(
-    "globals",
-    seq_name,
-    "string",
-    RR.VarValue(seq_text, "string"),
-    ["image_sequence"],
-    {},
-    variable_persistence["const"],
-    None,
-    variable_protection_level["read_write"],
-    [],
-    "Imported image sequence",
+var_storage.add_variable3(
+    new_variable_definition(
+        RR.RobotRaconteurNode.s,
+        var_storage,
+        "globals",
+        seq_name,
+        "string",
+        RR.VarValue(seq_text, "string"),
+        ["image_sequence"],
+        persistence=variable_persistence["const"],
+        doc="Imported image sequence",
+    ),
     False,
 )

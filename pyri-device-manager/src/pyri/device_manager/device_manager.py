@@ -4,6 +4,7 @@ from RobotRaconteurCompanion.Util import DateTimeUtil as rr_datetime_util
 from RobotRaconteurCompanion.Util import IdentifierUtil as rr_ident_util
 import threading
 from pyri.device_manager_client import _DeviceManagerConnectFilter
+from pyri.util.variable_storage import new_variable_definition
 
 
 def _get_all_candidate_urls(service_info, node):
@@ -163,22 +164,20 @@ class DeviceManager(object):
         var_storage = self._variable_storage.GetDefaultClient()
         var_consts = self._node.GetConstants("tech.pyri.variable_storage", var_storage)
         variable_persistence = var_consts["VariablePersistence"]
-        variable_protection_level = var_consts["VariableProtectionLevel"]
         device_info = self.getf_detected_device_info(device_ident)
         device_info.nickname = nickname
         device_info.associated_devices = associated_devices or []
-        var_storage.add_variable2(
-            "device_manager",
-            nickname,
-            "tech.pyri.device_manager.PyriDeviceInfo",
-            RR.VarValue(device_info, "tech.pyri.device_manager.PyriDeviceInfo"),
-            ["active_device"],
-            {},
-            variable_persistence["const"],
-            None,
-            variable_protection_level["read_write"],
-            [],
-            "",
+        var_storage.add_variable3(
+            new_variable_definition(
+                self._node,
+                var_storage,
+                "device_manager",
+                nickname,
+                "tech.pyri.device_manager.PyriDeviceInfo",
+                RR.VarValue(device_info, "tech.pyri.device_manager.PyriDeviceInfo"),
+                ["active_device"],
+                persistence=variable_persistence["const"],
+            ),
             replace,
         )
 

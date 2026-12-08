@@ -10,6 +10,7 @@ import json
 
 from RobotRaconteurCompanion.Util.GeometryUtil import GeometryUtil
 import re
+from pyri.util.variable_storage import new_variable_definition
 
 
 def util_copy(var):
@@ -710,7 +711,6 @@ def global_variable_add(global_name, datatype, value, persistence, reset_value):
 
     var_consts = node.GetConstants("tech.pyri.variable_storage", var_storage)
     variable_persistence = var_consts["VariablePersistence"]
-    variable_protection_level = var_consts["VariableProtectionLevel"]
 
     pers = persistence.lower()
     if pers == "normal":
@@ -720,22 +720,23 @@ def global_variable_add(global_name, datatype, value, persistence, reset_value):
     elif pers == "persistent":
         rr_pers = variable_persistence["persistent"]
     elif pers == "constant":
-        rr_pers = variable_persistence["constant"]
+        rr_pers = variable_persistence["const"]
     else:
         assert False, f"Invalid persistence for new global variable: {pers}"
 
-    var_storage.add_variable2(
-        "globals",
-        global_name,
-        rr_datatype,
-        RR.VarValue(value, rr_datatype),
-        [],
-        {},
-        rr_pers,
-        RR.VarValue(reset_value, rr_datatype),
-        variable_protection_level["read_write"],
-        [],
-        "User created variable",
+    var_storage.add_variable3(
+        new_variable_definition(
+            PyriSandboxContext.node,
+            var_storage,
+            "globals",
+            global_name,
+            rr_datatype,
+            RR.VarValue(value, rr_datatype),
+            [],
+            persistence=rr_pers,
+            reset_value=RR.VarValue(reset_value, rr_datatype),
+            doc="User created variable",
+        ),
         False,
     )
 

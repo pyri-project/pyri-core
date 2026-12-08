@@ -1,0 +1,347 @@
+{
+  "tables": {
+    "pyri_database_capabilities": {
+      "columns": [
+        {
+          "name": "name",
+          "type": "VARCHAR(128)",
+          "nullable": false
+        },
+        {
+          "name": "version",
+          "type": "INTEGER",
+          "nullable": false
+        },
+        {
+          "name": "doc",
+          "type": "TEXT",
+          "nullable": true
+        },
+        {
+          "name": "required_since",
+          "type": "VARCHAR(128)",
+          "nullable": true
+        },
+        {
+          "name": "database_required",
+          "type": "BOOLEAN",
+          "nullable": false
+        },
+        {
+          "name": "extended",
+          "type": "BLOB",
+          "nullable": true
+        }
+      ],
+      "primary_key": [
+        "name"
+      ],
+      "unique": [],
+      "indexes": [],
+      "foreign_keys": []
+    },
+    "pyri_database_info": {
+      "columns": [
+        {
+          "name": "key",
+          "type": "VARCHAR(128)",
+          "nullable": false
+        },
+        {
+          "name": "value",
+          "type": "TEXT",
+          "nullable": true
+        }
+      ],
+      "primary_key": [
+        "key"
+      ],
+      "unique": [],
+      "indexes": [],
+      "foreign_keys": []
+    },
+    "pyri_variables": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "nullable": false
+        },
+        {
+          "name": "name",
+          "type": "VARCHAR(512)",
+          "nullable": true
+        },
+        {
+          "name": "device",
+          "type": "VARCHAR(128)",
+          "nullable": true
+        },
+        {
+          "name": "datatype",
+          "type": "VARCHAR(128)",
+          "nullable": true
+        },
+        {
+          "name": "value",
+          "type": "BLOB",
+          "nullable": true
+        },
+        {
+          "name": "reset_value",
+          "type": "BLOB",
+          "nullable": true
+        },
+        {
+          "name": "persistence",
+          "type": "INTEGER",
+          "nullable": true
+        },
+        {
+          "name": "default_protection",
+          "type": "INTEGER",
+          "nullable": true
+        },
+        {
+          "name": "doc",
+          "type": "TEXT",
+          "nullable": true
+        },
+        {
+          "name": "created_on",
+          "type": "BLOB",
+          "nullable": true
+        },
+        {
+          "name": "updated_on",
+          "type": "BLOB",
+          "nullable": true
+        },
+        {
+          "name": "required_capabilities",
+          "type": "TEXT",
+          "nullable": false
+        },
+        {
+          "name": "extended",
+          "type": "BLOB",
+          "nullable": true
+        }
+      ],
+      "primary_key": [
+        "id"
+      ],
+      "unique": [
+        {
+          "name": "_unique_var",
+          "columns": [
+            "name",
+            "device"
+          ]
+        }
+      ],
+      "indexes": [
+        {
+          "name": "ix_pyri_variables_name",
+          "columns": [
+            "name"
+          ],
+          "unique": false
+        }
+      ],
+      "foreign_keys": []
+    },
+    "pyri_variables_attributes": {
+      "columns": [
+        {
+          "name": "attribute_id",
+          "type": "INTEGER",
+          "nullable": false
+        },
+        {
+          "name": "variable_id",
+          "type": "INTEGER",
+          "nullable": true
+        },
+        {
+          "name": "name",
+          "type": "VARCHAR(128)",
+          "nullable": true
+        },
+        {
+          "name": "value",
+          "type": "VARCHAR(1024)",
+          "nullable": true
+        }
+      ],
+      "primary_key": [
+        "attribute_id"
+      ],
+      "unique": [
+        {
+          "name": "_unique_attribute",
+          "columns": [
+            "variable_id",
+            "name"
+          ]
+        }
+      ],
+      "indexes": [],
+      "foreign_keys": [
+        {
+          "columns": [
+            "variable_id"
+          ],
+          "table": "pyri_variables",
+          "referred_columns": [
+            "id"
+          ],
+          "ondelete": null
+        }
+      ]
+    },
+    "pyri_variables_group_permissions": {
+      "columns": [
+        {
+          "name": "permission_id",
+          "type": "INTEGER",
+          "nullable": false
+        },
+        {
+          "name": "variable_id",
+          "type": "INTEGER",
+          "nullable": true
+        },
+        {
+          "name": "groupname",
+          "type": "VARCHAR(128)",
+          "nullable": true
+        },
+        {
+          "name": "permission",
+          "type": "INTEGER",
+          "nullable": true
+        }
+      ],
+      "primary_key": [
+        "permission_id"
+      ],
+      "unique": [
+        {
+          "name": "_unique_permission",
+          "columns": [
+            "variable_id",
+            "groupname"
+          ]
+        }
+      ],
+      "indexes": [],
+      "foreign_keys": [
+        {
+          "columns": [
+            "variable_id"
+          ],
+          "table": "pyri_variables",
+          "referred_columns": [
+            "id"
+          ],
+          "ondelete": null
+        }
+      ]
+    },
+    "pyri_variables_tags": {
+      "columns": [
+        {
+          "name": "tag_id",
+          "type": "INTEGER",
+          "nullable": false
+        },
+        {
+          "name": "variable_id",
+          "type": "INTEGER",
+          "nullable": true
+        },
+        {
+          "name": "tag",
+          "type": "VARCHAR(128)",
+          "nullable": true
+        }
+      ],
+      "primary_key": [
+        "tag_id"
+      ],
+      "unique": [
+        {
+          "name": "_unique_tag",
+          "columns": [
+            "variable_id",
+            "tag"
+          ]
+        }
+      ],
+      "indexes": [],
+      "foreign_keys": [
+        {
+          "columns": [
+            "variable_id"
+          ],
+          "table": "pyri_variables",
+          "referred_columns": [
+            "id"
+          ],
+          "ondelete": null
+        }
+      ]
+    },
+    "pyri_variables_user_permissions": {
+      "columns": [
+        {
+          "name": "permission_id",
+          "type": "INTEGER",
+          "nullable": false
+        },
+        {
+          "name": "variable_id",
+          "type": "INTEGER",
+          "nullable": true
+        },
+        {
+          "name": "username",
+          "type": "VARCHAR(128)",
+          "nullable": true
+        },
+        {
+          "name": "permission",
+          "type": "INTEGER",
+          "nullable": true
+        }
+      ],
+      "primary_key": [
+        "permission_id"
+      ],
+      "unique": [
+        {
+          "name": "_unique_permission",
+          "columns": [
+            "variable_id",
+            "username"
+          ]
+        }
+      ],
+      "indexes": [],
+      "foreign_keys": [
+        {
+          "columns": [
+            "variable_id"
+          ],
+          "table": "pyri_variables",
+          "referred_columns": [
+            "id"
+          ],
+          "ondelete": null
+        }
+      ]
+    }
+  },
+  "application_id": 1350128201
+}

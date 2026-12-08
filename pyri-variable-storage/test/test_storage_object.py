@@ -2,6 +2,7 @@ import RobotRaconteur as RR
 import RobotRaconteurCompanion as RRC
 from pyri.plugins import robdef as robdef_plugins
 from pyri.variable_storage.storage import VariableStorageDB
+from pyri.util.variable_storage import new_variable_definition
 
 import pytest
 import os
@@ -62,44 +63,32 @@ def _run_test_on_db(node, obj, db: VariableStorageDB):
     storage_consts = node.GetConstants("tech.pyri.variable_storage", obj)
     variable_persistence = storage_consts["VariablePersistence"]
     variable_protection_level = storage_consts["VariableProtectionLevel"]
-    variable_user_permission = node.GetStructureType("tech.pyri.variable_storage.VariableUserPermission", obj)
-    variable_group_permission = node.GetStructureType("tech.pyri.variable_storage.VariableGroupPermission", obj)
 
-    # Test add_variable and add_variable2
-    db.add_variable(
-        "test_device1", "test_var1", "string", RR.VarValue("This is a test string", "string"), ["tag1", "tag2"]
-    )
+    def definition(device, name, value, tags, **kwargs):
+        return new_variable_definition(node, obj, device, name, "string", RR.VarValue(value, "string"), tags, **kwargs)
+
+    # Test add_variable3
+    db.add_variable3(definition("test_device1", "test_var1", "This is a test string", ["tag1", "tag2"]), False)
     with pytest.raises(RR.InvalidOperationException):
-        db.add_variable(
-            "test_device1", "test_var1", "string", RR.VarValue("This is a test string", "string"), ["tag1", "tag2"]
-        )
+        db.add_variable3(definition("test_device1", "test_var1", "This is a test string", ["tag1", "tag2"]), False)
 
-    db.add_variable("test_device2", "test_var1", "string", RR.VarValue("1342543", "string"), ["tag1", "tag7", "tag9"])
+    db.add_variable3(definition("test_device2", "test_var1", "1342543", ["tag1", "tag7", "tag9"]), False)
 
-    test_var2_perms = []
-    test_var2_perms_1 = variable_user_permission()
-    test_var2_perms_1.username = "testuser1"
-    test_var2_perms_1.permission = variable_protection_level["private"]
-    test_var2_perms.append(RR.VarValue(test_var2_perms_1, "tech.pyri.variable_storage.VariableUserPermission"))
-    test_var2_perms_2 = variable_group_permission()
-    test_var2_perms_2.groupname = "testgroup1"
-    test_var2_perms_2.permission = variable_protection_level["read_only"]
-    test_var2_perms.append(RR.VarValue(test_var2_perms_2, "tech.pyri.variable_storage.VariableGroupPermission"))
-
-    db.add_variable2(
-        "test_device1",
-        "test_var2",
-        "string",
-        RR.VarValue("This is another test string", "string"),
-        ["tag3", "tag2"],
-        {"attr1": "some_value1", "attr2": "some_value2"},
-        variable_persistence["persistent"],
-        RR.VarValue("This has been reset!", "string"),
-        variable_protection_level["read_write"],
-        test_var2_perms,
-        "This is a doc string",
+    db.add_variable3(
+        definition(
+            "test_device1",
+            "test_var2",
+            "This is another test string",
+            ["tag3", "tag2"],
+            persistence=variable_persistence["persistent"],
+            reset_value=RR.VarValue("This has been reset!", "string"),
+            default_protection=variable_protection_level["read_write"],
+            doc="This is a doc string",
+        ),
         True,
     )
+    for a, v in {"attr1": "some_value1", "attr2": "some_value2"}.items():
+        db.add_variable_attribute("test_device1", "test_var2", a, v)
 
     # Test filter_variables
 

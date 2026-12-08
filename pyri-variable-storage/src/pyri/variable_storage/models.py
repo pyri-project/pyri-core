@@ -1,7 +1,6 @@
-from sqlalchemy import Table, Column, Integer, Numeric, String, LargeBinary, DateTime, ForeignKey, Text
+from sqlalchemy import Boolean, Column, Integer, String, LargeBinary, ForeignKey, Text
 from sqlalchemy.orm import declarative_base, relationship, backref
 from enum import IntEnum
-from datetime import datetime
 
 from sqlalchemy.sql.schema import UniqueConstraint
 
@@ -29,6 +28,21 @@ class DatabaseInfo(Base):
     value = Column(Text())
 
 
+class DatabaseCapability(Base):
+    """A capability (a storage feature, such as compressed values) used in the database. A reader must support every
+    capability with database_required set to open the database, and the capabilities a variable's
+    required_capabilities lists to read its value (see storage.SUPPORTED_CAPABILITIES)"""
+
+    __tablename__ = "pyri_database_capabilities"
+    name = Column(String(128), primary_key=True)
+    version = Column(Integer(), nullable=False, default=1)
+    doc = Column(Text())
+    # The pyri-variable-storage version that started using it in this database
+    required_since = Column(String(128))
+    database_required = Column(Boolean(), nullable=False, default=False)
+    extended = Column(LargeBinary())  # packed varvalue{string}
+
+
 class Variable(Base):
     __tablename__ = "pyri_variables"
     __table_args__ = (UniqueConstraint("name", "device", name="_unique_var"),)
@@ -43,6 +57,10 @@ class Variable(Base):
     doc = Column(Text())
     created_on = Column(LargeBinary())  # com.robotraconteur.datetime.TimeSpec2
     updated_on = Column(LargeBinary())  # com.robotraconteur.datetime.TimeSpec2
+    # Comma-separated names of the capabilities (pyri_database_capabilities) a reader must support to read the value.
+    # Empty for a plain packed value
+    required_capabilities = Column(Text(), nullable=False, default="")
+    extended = Column(LargeBinary())  # packed varvalue{string}
 
 
 class VariableTag(Base):

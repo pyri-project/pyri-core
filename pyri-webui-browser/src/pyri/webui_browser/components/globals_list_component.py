@@ -11,6 +11,7 @@ from ..variable_changes import VariableChangeWatcher
 from .procedure_util import run_procedure, stop_all_procedure, new_blockly_procedure, do_stop_all
 import json
 import re
+from pyri.util.variable_storage import new_variable_definition
 
 
 @VueComponent
@@ -113,22 +114,21 @@ class PyriGlobalsListComponent(PyriVue):
             var_storage = self.core.device_manager.get_device_subscription("variable_storage").GetDefaultClient()
             var_consts = RRN.GetConstants("tech.pyri.variable_storage", var_storage)
             variable_persistence = var_consts["VariablePersistence"]
-            variable_protection_level = var_consts["VariableProtectionLevel"]
             procedure = await var_storage.async_getf_variable_value("globals", name, None)
             tags = await var_storage.async_getf_variable_tags("globals", name, None)
             doc = await var_storage.async_getf_variable_doc("globals", name, None)
-            await var_storage.async_add_variable2(
-                "globals",
-                copy_name,
-                "string",
-                procedure,
-                tags,
-                {},
-                variable_persistence["normal"],
-                None,
-                variable_protection_level["read_write"],
-                [],
-                doc,
+            await var_storage.async_add_variable3(
+                new_variable_definition(
+                    RRN,
+                    var_storage,
+                    "globals",
+                    copy_name,
+                    "string",
+                    procedure,
+                    tags,
+                    persistence=variable_persistence["normal"],
+                    doc=doc,
+                ),
                 False,
                 None,
             )

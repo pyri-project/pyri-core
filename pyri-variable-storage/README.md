@@ -56,6 +56,29 @@ refuses to open a database:
 * that is not a PyRI variable database (another magic, another `application_id`, or other tables), or has another
   format version.
 
+### Capabilities
+
+Later versions may store values in new ways (compressed, kept outside the row, encrypted) without a new format
+version, as long as older versions refuse what they can't read. Each variable row has `required_capabilities`, the
+comma-separated capabilities a reader must support to read its value (empty for a plain packed value), and the
+`pyri_database_capabilities` table lists the capabilities used in the database. The service refuses a database that
+requires (`database_required`) a capability it doesn't support, and raises `VariableCapabilityNotSupported` when
+reading a variable whose value needs one. This version supports none: every value is a plain packed `varvalue`.
+
+### Schema freeze
+
+Format version 1 is frozen once PyRI 0.5 ships. `test/test_database_schema.py` creates a new database and compares
+its schema with `test/database_schema_v1.json`. A schema change fails it until the format version is bumped and the
+copy is written again with `tools/update_database_schema.py`.
+
+## Adding variables
+
+`add_variable3(VariableDefinition definition, bool overwrite)` adds one variable, and
+`add_variables(VariableDefinition{list} definitions, bool overwrite)` adds several in one transaction: all or none,
+with their changes sent together. A `VariableDefinition` has the device, name, datatype, value, reset value, tags,
+persistence, default protection, doc, `per_configuration` and `extended`. Clients build one with
+`pyri.util.variable_storage.new_variable_definition` (pyri-common).
+
 ## Change notifications
 
 `getf_variable_changes(filter)` returns a generator of the changes to variables, as they happen, so a client can

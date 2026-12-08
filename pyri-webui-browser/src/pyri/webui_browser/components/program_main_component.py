@@ -13,6 +13,7 @@ from .procedure_util import do_stop_all, rr_uuid_to_py_uuid
 import uuid
 import re
 import asyncio
+from pyri.util.variable_storage import new_variable_definition
 
 
 @VueComponent
@@ -58,19 +59,18 @@ class PyriProgramMainComponent(PyriVue):
             else:
                 var_consts = RRN.GetConstants("tech.pyri.variable_storage", var_storage)
                 variable_persistence = var_consts["VariablePersistence"]
-                variable_protection_level = var_consts["VariableProtectionLevel"]
-                var_storage.async_add_variable2(
-                    "program",
-                    "main",
-                    "tech.pyri.program_master.PyriProgram",
-                    RR.VarValue(program, "tech.pyri.program_master.PyriProgram"),
-                    ["program"],
-                    {},
-                    variable_persistence["const"],
-                    None,
-                    variable_protection_level["read_write"],
-                    [],
-                    "test state machine program",
+                await var_storage.async_add_variable3(
+                    new_variable_definition(
+                        RRN,
+                        var_storage,
+                        "program",
+                        "main",
+                        "tech.pyri.program_master.PyriProgram",
+                        RR.VarValue(program, "tech.pyri.program_master.PyriProgram"),
+                        ["program"],
+                        persistence=variable_persistence["const"],
+                        doc="test state machine program",
+                    ),
                     False,
                     None,
                 )

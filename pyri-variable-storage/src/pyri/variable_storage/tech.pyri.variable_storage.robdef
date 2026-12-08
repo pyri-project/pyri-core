@@ -31,6 +31,8 @@ enum VariableChangeType
 end
 
 exception VariableNotFound
+# A variable's value needs a capability (a storage feature, such as compression) that this version doesn't support
+exception VariableCapabilityNotSupported
 
 struct VariableInfo
     field string name
@@ -62,11 +64,28 @@ struct VariableValueAndInfo
     field VariableInfo info
     field varvalue value
     field string doc
+    field varvalue{string} extended
+end
+
+# A variable to add, with add_variable3 or add_variables
+struct VariableDefinition
+    field string device
+    field string name
+    field string datatype
+    field varvalue value
+    field varvalue reset_value
+    field string{list} tags
+    field VariablePersistence persistence
+    field VariableProtectionLevel default_protection
+    field string doc
+    field bool per_configuration
+    field varvalue{string} extended
 end
 
 # A change to a variable. updated_on is the variable's updated_on after the change, as getf_variable_info returns
 # it (for deleted, the last one it had; for reset, zero). time is when the change happened. A reset change means
-# that every variable of device ("" for every device) may have changed: reload them
+# that every variable of device ("" for every device) may have changed: reload them. subpath is "" for a change to
+# the whole value, or the field that changed (such as "pose.position.x")
 struct VariableChange
     field uint64 change_number
     field VariableChangeType change_type
@@ -76,12 +95,15 @@ struct VariableChange
     field string{list} tags
     field DateTimeUTC updated_on
     field DateTimeUTC time
+    field string subpath
+    field varvalue{string} extended
 end
 
 # complete is false if changes were missed because the client fell behind: reload everything
 struct VariableChangeList
     field bool complete
     field VariableChange{list} changes
+    field varvalue{string} extended
 end
 
 object VariableStorage
@@ -95,13 +117,10 @@ object VariableStorage
     function VariableInfo getf_variable_info(string device, string name)
     function VariableValueAndInfo getf_variable(string device, string name)
 
-    function void reset_variables()
-    function void reset_variables_to_defaults()
-
-    function void add_variable(string device, string name, string datatype, varvalue value, string{list} tags)
-    function void add_variable2(string device, string name, string datatype, varvalue value, string{list} tags, \
-        string{string} attributes, VariablePersistence persistence, varvalue reset_value, \
-        VariableProtectionLevel default_protection, varvalue{list} permissions, string doc, bool overwrite)
+    # Add a variable. With overwrite, an existing variable of the same device and name is replaced
+    function void add_variable3(VariableDefinition definition, bool overwrite)
+    # Add several variables in one transaction: all or none. Their changes are sent together
+    function void add_variables(VariableDefinition{list} definitions, bool overwrite)
     function varvalue getf_variable_value(string device, string name)
     function void setf_variable_value(string device, string name, varvalue value)
     function varvalue getf_variable_reset_value(string device, string name)
@@ -122,11 +141,6 @@ object VariableStorage
     function void add_variable_attribute(string device, string name, string attribute_name, string attribute_value)
     function void remove_variable_attribute(string device, string name, string attribute_name)
     function void clear_variable_attributes(string device, string name)
-
-    function varvalue{list} getf_variable_permissions(string device, string name)
-    function void add_variable_permission(string device, string name, varvalue permission)
-    function void remove_variable_permission(string device, string name, varvalue permission)
-    function void clear_variable_permissions(string device, string name)
 
     function string getf_variable_doc(string device, string name)
     function void setf_variable_doc(string device, string name, string doc)

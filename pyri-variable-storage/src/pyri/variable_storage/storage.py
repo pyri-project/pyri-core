@@ -3,7 +3,7 @@ from sqlalchemy.orm import sessionmaker, Session, Query
 from sqlalchemy.orm import exc as orm_exc
 from sqlalchemy import exc
 from . import models
-from typing import List, Any, Dict
+from typing import List, Any
 import RobotRaconteur as RR
 from RobotRaconteurCompanion.Util import DateTimeUtil as rr_datetime_util
 import datetime
@@ -28,6 +28,22 @@ def _rr_varvalue_from_bytes(b, node):
     return UnpackMessageElement(m, "varvalue", node=node)
 
 
+def _pack_extended(extended, node):
+    """Pack an `extended` map (varvalue{string}) for an extended column: None when it is empty"""
+    if not extended:
+        return None
+    m = PackMessageElement(dict(extended), "varvalue{string}", node=node)
+    return MessageElementToBytes(m)
+
+
+def _unpack_extended(b, node):
+    if b is None:
+        return {}
+    m = MessageElementFromBytes(b)
+    res = UnpackMessageElement(m, "varvalue{string}", node=node)
+    return dict(res) if res is not None else {}
+
+
 # A PyRI variable database has a pyri_database_info table (models.DatabaseInfo) with these rows, written when the
 # database is created:
 #   magic           PYRI_DATABASE_MAGIC: identifies a PyRI variable database
@@ -42,6 +58,12 @@ def _rr_varvalue_from_bytes(b, node):
 PYRI_DATABASE_MAGIC = "pyri-variable-storage-database"
 PYRI_DATABASE_FORMAT_VERSION = 1
 PYRI_DATABASE_APPLICATION_ID = 0x50795249  # "PyRI"
+
+
+# The capabilities (storage features) this version supports: name -> highest version. A database that requires a
+# capability not listed here, or a newer version of it, is refused; so is reading a variable whose
+# required_capabilities name one. Nothing uses capabilities yet: every value is a plain packed varvalue
+SUPPORTED_CAPABILITIES = {}
 
 
 class VariableStorageDatabaseError(Exception):
@@ -91,19 +113,41 @@ def check_database(engine):
             raise VariableStorageDatabaseError("The database is not a PyRI variable database")
 
         info = {r.key: r.value for r in conn.execute(info_table.select())}
-        if info.get("magic") != PYRI_DATABASE_MAGIC or (sqlite and application_id != PYRI_DATABASE_APPLICATION_ID):
-            raise VariableStorageDatabaseError("The database is not a PyRI variable database")
-        try:
-            version = int(info.get("format_version"))
-        except (TypeError, ValueError):
-            version = None
-        if version != PYRI_DATABASE_FORMAT_VERSION:
-            newer = " newer" if version is not None and version > PYRI_DATABASE_FORMAT_VERSION else "n unknown"
-            raise VariableStorageDatabaseError(
-                f"The database was created by a{newer} version of PyRI (database format version "
-                f"{info.get('format_version')}; this version uses format version {PYRI_DATABASE_FORMAT_VERSION})"
-            )
+        info = _check_database_version(info, application_id, sqlite)
+        _check_database_capabilities(conn, tables)
         return info
+
+
+def _check_database_version(info, application_id, sqlite):
+    if info.get("magic") != PYRI_DATABASE_MAGIC or (sqlite and application_id != PYRI_DATABASE_APPLICATION_ID):
+        raise VariableStorageDatabaseError("The database is not a PyRI variable database")
+    try:
+        version = int(info.get("format_version"))
+    except (TypeError, ValueError):
+        version = None
+    if version != PYRI_DATABASE_FORMAT_VERSION:
+        newer = " newer" if version is not None and version > PYRI_DATABASE_FORMAT_VERSION else "n unknown"
+        raise VariableStorageDatabaseError(
+            f"The database was created by a{newer} version of PyRI (database format version "
+            f"{info.get('format_version')}; this version uses format version {PYRI_DATABASE_FORMAT_VERSION})"
+        )
+    return info
+
+
+def _check_database_capabilities(conn, tables):
+    """Refuse a database that requires a capability this version doesn't support"""
+    caps_table = models.DatabaseCapability.__table__
+    if caps_table.name not in tables:
+        return
+    for r in conn.execute(caps_table.select()):
+        if not r.database_required:
+            continue
+        supported = SUPPORTED_CAPABILITIES.get(r.name)
+        if supported is None or r.version > supported:
+            raise VariableStorageDatabaseError(
+                f"The database requires the capability {r.name!r} (version {r.version}), which this version of "
+                "PyRI doesn't support: update PyRI"
+            )
 
 
 class VariableStorageDB(object):
@@ -122,6 +166,8 @@ class VariableStorageDB(object):
         self._Session = sessionmaker(bind=self._engine)
         self._session: Session = self._Session()
         models.Base.metadata.create_all(self._engine)
+        # The version of each capability used in the database
+        self._capabilities = {c.name: c.version for c in self._session.query(models.DatabaseCapability)}
 
         self._journal = VariableChangeJournal()
         self._filters = VariableChangeFilters()
@@ -133,9 +179,10 @@ class VariableStorageDB(object):
 
     def RRServiceObjectInit(self, ctx, service_path):
         self._datetime_util = rr_datetime_util.DateTimeUtil(self._node)
-        self._rr_user_permission = self._node.GetStructureType("tech.pyri.variable_storage.VariableUserPermission")
-        self._rr_group_permission = self._node.GetStructureType("tech.pyri.variable_storage.VariableGroupPermission")
         self._variable_not_found = self._node.GetExceptionType("tech.pyri.variable_storage.VariableNotFound")
+        self._variable_capability_not_supported = self._node.GetExceptionType(
+            "tech.pyri.variable_storage.VariableCapabilityNotSupported"
+        )
         self._variable_info = self._node.GetStructureType("tech.pyri.variable_storage.VariableInfo")
         self._variable_value_and_info = self._node.GetStructureType("tech.pyri.variable_storage.VariableValueAndInfo")
         self._variable_change = self._node.GetStructureType("tech.pyri.variable_storage.VariableChange")
@@ -165,14 +212,16 @@ class VariableStorageDB(object):
 
     def _record_change(self, change_type: str, var: models.Variable, updated_on):
         # CALL LOCKED, after the commit!
-        self._journal.add(
-            change_type,
-            var.device,
-            var.name,
-            var.datatype,
-            [t.tag for t in var.tags],
-            updated_on,
-            self._datetime_util.UtcNow(),
+        self._record_changes([(change_type, var, updated_on)])
+
+    def _record_changes(self, changes):
+        # CALL LOCKED, after the commit! changes: (change_type, var, updated_on), added to the journal together
+        now = self._datetime_util.UtcNow()
+        self._journal.add_many(
+            [
+                (change_type, var.device, var.name, var.datatype, [t.tag for t in var.tags], updated_on, now)
+                for change_type, var, updated_on in changes
+            ]
         )
 
     # TODO: Don't read all columns when not needed
@@ -204,8 +253,28 @@ class VariableStorageDB(object):
         res.updated_on = _rr_varvalue_from_bytes(var.updated_on, self._node).data
         res.tags = [t.tag for t in var.tags]
         res.attributes = {a.name: a.value for a in var.attributes}
-        # TODO: permissions
+        res.extended = _unpack_extended(var.extended, self._node)
         return res
+
+    def _check_capabilities(self, var: models.Variable):
+        # CALL LOCKED! Refuse to read a value that needs a capability this version doesn't support
+        if not var.required_capabilities:
+            return
+        for cap in var.required_capabilities.split(","):
+            cap = cap.strip()
+            if not cap:
+                continue
+            supported = SUPPORTED_CAPABILITIES.get(cap)
+            if supported is None or self._capabilities.get(cap, 1) > supported:
+                raise self._variable_capability_not_supported(
+                    f"Variable {var.device},{var.name} needs the capability {cap!r}, which this version of PyRI "
+                    "doesn't support"
+                )
+
+    def _value_of(self, var: models.Variable):
+        # CALL LOCKED!
+        self._check_capabilities(var)
+        return _rr_varvalue_from_bytes(var.value, self._node)
 
     def getf_variable_info(self, device: str, name: str) -> "tech.pyri.variable_storage.VariableInfo":  # noqa: F821 (a Robot Raconteur structure type)
         with self._lock:
@@ -218,138 +287,105 @@ class VariableStorageDB(object):
             var = self._query_variable(device, name)
             res = self._variable_value_and_info()
             res.info = self._make_variable_info(var)
-            res.value = _rr_varvalue_from_bytes(var.value, self._node)
+            res.value = self._value_of(var)
             res.doc = var.doc if var.doc is not None else ""
+            res.extended = {}
             return res
 
-    def add_variable(self, device: str, name: str, datatype: str, value: Any, tags: List[str]) -> None:
+    def add_variable3(self, definition, overwrite: bool) -> None:
+        self.add_variables([definition], overwrite)
 
-        assert name is not None and len(name) > 0
-        assert device is not None and len(device) > 0
-
-        ts_now = RR.VarValue(self._datetime_util.UtcNow(), "com.robotraconteur.datetime.DateTimeUTC")
-
-        with self._lock:
-            try:
-                var = models.Variable()
-                var.name = name
-                var.device = device
-                var.datatype = datatype
-                var.value = _rr_varvalue_to_bytes(value, self._node)
-                if tags is not None:
-                    for tag in tags:
-                        model_tag = models.VariableTag()
-                        model_tag.tag = tag
-                        var.tags.append(model_tag)
-                var.updated_on = _rr_varvalue_to_bytes(ts_now, self._node)
-                var.created_on = _rr_varvalue_to_bytes(ts_now, self._node)
-                self._session.add(var)
-                self._session.commit()
-                self._record_change("added", var, ts_now.data)
-            except exc.IntegrityError as e:
-                self._session.rollback()
-                error_info = e.orig.args
-                if len(error_info) > 0:
-                    if error_info[0] == "UNIQUE constraint failed: pyri_variables.name, pyri_variables.device":
-                        raise RR.InvalidOperationException(f"Variable {name} already exists")
-                raise
-            except:
-                self._session.rollback()
-                raise
-
-    def add_variable2(
-        self,
-        device: str,
-        name: str,
-        datatype: str,
-        value: Any,
-        tags: List[str],
-        attributes: Dict[str, str],
-        persistence: int,
-        reset_value: Any,
-        default_protection: int,
-        permissions: List[Any],
-        doc: str,
-        overwrite: bool,
-    ) -> None:
-
-        assert name is not None and len(name) > 0
-        assert device is not None and len(device) > 0
-        assert persistence >= 0 and persistence <= 3
-        assert default_protection >= 0 and default_protection <= 2
+    def add_variables(self, definitions, overwrite: bool) -> None:
+        """Add variables in one transaction: all or none. With overwrite, an existing variable of the same device and
+        name is replaced. The changes are added to the journal together, after the commit"""
+        if definitions is None or len(definitions) == 0:
+            return
+        seen = set()
+        for d in definitions:
+            self._check_definition(d)
+            key = (d.device, d.name)
+            if key in seen:
+                raise RR.InvalidArgumentException(f"Variable {d.device},{d.name} is defined twice")
+            seen.add(key)
 
         with self._lock:
             try:
-                prev_var = None
-                if overwrite:
-                    prev_var = (
-                        self._session.query(models.Variable)
-                        .filter(models.Variable.name == name, models.Variable.device == device)
-                        .one_or_none()
+                changes = []
+                for d in definitions:
+                    prev_var = self._find_variable(d.device, d.name)
+                    if prev_var is not None and not overwrite:
+                        raise RR.InvalidOperationException(f"Variable {d.name} already exists")
+                    # Overwriting a variable is a change to it, so its updated_on still increases
+                    ts_now = RR.VarValue(
+                        self._now_after(prev_var.updated_on if prev_var is not None else None),
+                        "com.robotraconteur.datetime.DateTimeUTC",
                     )
-                # Overwriting a variable is a change to it, so its updated_on still increases
-                ts_now = RR.VarValue(
-                    self._now_after(prev_var.updated_on if prev_var is not None else None),
-                    "com.robotraconteur.datetime.DateTimeUTC",
-                )
-                if prev_var is not None:
-                    self._session.delete(prev_var)
-                    self._session.commit()
-
-                var = models.Variable()
-                var.name = name
-                var.device = device
-                var.datatype = datatype
-                var.value = _rr_varvalue_to_bytes(value, self._node)
-                if tags is not None:
-                    for tag in tags:
-                        model_tag = models.VariableTag()
-                        model_tag.tag = tag
-                        var.tags.append(model_tag)
-                if attributes is not None:
-                    for attribute in attributes.items():
-                        model_attr = models.VariableAttribute()
-                        model_attr.name, model_attr.value = attribute
-                        var.attributes.append(model_attr)
-                var.persistence = persistence
-                var.reset_value = _rr_varvalue_to_bytes(reset_value, self._node)
-                var.default_protection = default_protection
-                if permissions is not None:
-                    for p in permissions:
-                        if p.datatype == "tech.pyri.variable_storage.VariableUserPermission":
-                            model_user_permission = models.VariableUserPermission()
-                            model_user_permission.username = p.data.username
-                            model_user_permission.permission = p.data.permission
-                            var.user_permissions.append(model_user_permission)
-                        elif p.datatype == "tech.pyri.variable_storage.VariableGroupPermission":
-                            model_group_permission = models.VariableGroupPermission()
-                            model_group_permission.groupname = p.data.groupname
-                            model_group_permission.permission = p.data.permission
-                            var.group_permissions.append(model_group_permission)
-                        else:
-                            raise RR.InvalidArgumentException(
-                                "permissions must be a list of VariableUserPermission or VariableGroupPermission"
-                            )
-                var.doc = doc
-                var.created_on = _rr_varvalue_to_bytes(ts_now, self._node)
-                var.updated_on = _rr_varvalue_to_bytes(ts_now, self._node)
-                self._session.add(var)
+                    if prev_var is not None:
+                        self._session.delete(prev_var)
+                        self._session.flush()
+                    var = self._new_variable(d, ts_now)
+                    self._session.add(var)
+                    self._session.flush()
+                    if prev_var is not None:
+                        changes.append(("value", var, ts_now.data))
+                        changes.append(("info", var, ts_now.data))
+                    else:
+                        changes.append(("added", var, ts_now.data))
                 self._session.commit()
-                if prev_var is not None:
-                    self._record_change("value", var, ts_now.data)
-                    self._record_change("info", var, ts_now.data)
-                else:
-                    self._record_change("added", var, ts_now.data)
-            except exc.IntegrityError as e:
-                self._session.rollback()
-                error_info = e.orig.args
-                if len(error_info) > 0:
-                    if error_info[0] == "UNIQUE constraint failed: pyri_variables.name, pyri_variables.device":
-                        raise RR.InvalidOperationException(f"Variable {name} already exists")
-                raise
+                self._record_changes(changes)
             except:
                 self._session.rollback()
                 raise
+
+    def _check_definition(self, d):
+        if d is None:
+            raise RR.InvalidArgumentException("The variable definition is missing")
+        if not d.device:
+            raise RR.InvalidArgumentException("The variable's device is empty")
+        if not d.name:
+            raise RR.InvalidArgumentException("The variable's name is empty")
+        if not d.datatype:
+            raise RR.InvalidArgumentException(f"Variable {d.name}: the datatype is empty")
+        if d.value is None:
+            raise RR.InvalidArgumentException(f"Variable {d.name}: the value is missing")
+        if not 0 <= int(d.persistence) <= 3:
+            raise RR.InvalidArgumentException(f"Variable {d.name}: invalid persistence {d.persistence}")
+        if not 0 <= int(d.default_protection) <= 2:
+            raise RR.InvalidArgumentException(f"Variable {d.name}: invalid default_protection {d.default_protection}")
+        if d.per_configuration:
+            raise RR.NotImplementedException("Per-configuration variables are not implemented yet")
+
+    def _new_variable(self, d, ts_now) -> models.Variable:
+        # CALL LOCKED!
+        var = models.Variable()
+        var.name = d.name
+        var.device = d.device
+        var.datatype = d.datatype
+        var.value = _rr_varvalue_to_bytes(d.value, self._node)
+        for tag in d.tags or []:
+            if any(t.tag == tag for t in var.tags):
+                continue
+            model_tag = models.VariableTag()
+            model_tag.tag = tag
+            var.tags.append(model_tag)
+        var.persistence = int(d.persistence)
+        reset_value = d.reset_value if d.reset_value is not None else d.value
+        var.reset_value = _rr_varvalue_to_bytes(reset_value, self._node)
+        var.default_protection = int(d.default_protection)
+        var.doc = d.doc or ""
+        var.required_capabilities = ""
+        var.extended = _pack_extended(d.extended, self._node)
+        var.created_on = _rr_varvalue_to_bytes(ts_now, self._node)
+        var.updated_on = _rr_varvalue_to_bytes(ts_now, self._node)
+        return var
+
+    def _find_variable(self, device: str, name: str):
+        # CALL LOCKED!
+        return (
+            self._session.query(models.Variable)
+            .filter(models.Variable.device == device, models.Variable.name == name)
+            .one_or_none()
+        )
 
     def _query_variable(self, device: str, name: str) -> models.Variable:
         # CALL LOCKED!
@@ -366,12 +402,13 @@ class VariableStorageDB(object):
 
         with self._lock:
             var = self._query_variable(device, name)
-            return _rr_varvalue_from_bytes(var.value, self._node)
+            return self._value_of(var)
 
     def setf_variable_value(self, device: str, name: str, value: Any) -> None:
         with self._lock:
             var = self._query_variable(device, name)
             try:
+                self._check_capabilities(var)
                 var.value = _rr_varvalue_to_bytes(value, self._node)
                 updated_on = self._touch(var)
                 self._session.commit()
@@ -384,12 +421,14 @@ class VariableStorageDB(object):
 
         with self._lock:
             var = self._query_variable(device, name)
+            self._check_capabilities(var)
             return _rr_varvalue_from_bytes(var.reset_value, self._node)
 
     def setf_variable_reset_value(self, device: str, name: str, value: Any) -> None:
         with self._lock:
             var = self._query_variable(device, name)
             try:
+                self._check_capabilities(var)
                 var.reset_value = _rr_varvalue_to_bytes(value, self._node)
                 updated_on = self._touch(var)
                 self._session.commit()
@@ -626,18 +665,6 @@ class VariableStorageDB(object):
             except:
                 self._session.rollback()
                 raise
-
-    def getf_variable_permissions(self, device: str, name: str):
-        raise RR.NotImplementedException("Permissions not implemented")
-
-    def add_variable_permissions(self, device: str, name: str, permission):
-        raise RR.NotImplementedException("Permissions not implemented")
-
-    def remove_variable_permissions(self, device: str, name: str, permission):
-        raise RR.NotImplementedException("Permissions not implemented")
-
-    def clear_variable_permissions(self, device: str, name: str):
-        raise RR.NotImplementedException("Permissions not implemented")
 
     def getf_variable_doc(self, device, name):
         with self._lock:

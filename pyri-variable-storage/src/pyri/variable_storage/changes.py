@@ -107,9 +107,20 @@ def _datetime_doc(dt):
 
 
 class _Change:
-    __slots__ = ("change_number", "change_type", "device", "name", "datatype", "tags", "updated_on", "time", "doc")
+    __slots__ = (
+        "change_number",
+        "change_type",
+        "device",
+        "name",
+        "datatype",
+        "tags",
+        "updated_on",
+        "time",
+        "subpath",
+        "doc",
+    )
 
-    def __init__(self, change_number, change_type, device, name, datatype, tags, updated_on, time):
+    def __init__(self, change_number, change_type, device, name, datatype, tags, updated_on, time, subpath=""):
         self.change_number = change_number
         self.change_type = change_type
         self.device = device
@@ -118,6 +129,7 @@ class _Change:
         self.tags = tags
         self.updated_on = updated_on
         self.time = time
+        self.subpath = subpath
         # The document filters are tested against: change_type by name, and times as seconds and nanoseconds
         self.doc = {
             "change_number": change_number,
@@ -128,6 +140,7 @@ class _Change:
             "tags": tags,
             "updated_on": _datetime_doc(updated_on),
             "time": _datetime_doc(time),
+            "subpath": subpath,
         }
 
 
@@ -151,13 +164,25 @@ class VariableChangeJournal:
         with self._cond:
             return self._closed
 
-    def add(self, change_type, device, name, datatype, tags, updated_on, time):
-        assert change_type in CHANGE_TYPES
+    def add(self, change_type, device, name, datatype, tags, updated_on, time, subpath=""):
+        return self.add_many([(change_type, device, name, datatype, tags, updated_on, time, subpath)])
+
+    def add_many(self, changes):
+        """Add changes together, so that a Next sees all of them or none. Each change is (change_type, device, name,
+        datatype, tags, updated_on, time[, subpath]). Returns the last change number"""
+        if len(changes) == 0:
+            return self.last_number
         with self._cond:
-            self._last_number += 1
-            self._changes.append(
-                _Change(self._last_number, change_type, device, name, datatype, list(tags), updated_on, time)
-            )
+            for c in changes:
+                change_type, device, name, datatype, tags, updated_on, time = c[:7]
+                subpath = c[7] if len(c) > 7 else ""
+                assert change_type in CHANGE_TYPES
+                self._last_number += 1
+                self._changes.append(
+                    _Change(
+                        self._last_number, change_type, device, name, datatype, list(tags), updated_on, time, subpath
+                    )
+                )
             self._cond.notify_all()
             number = self._last_number
         self._wake_waiters()
@@ -319,6 +344,7 @@ class VariableChangesGenerator:
         res = self._change_list_type()
         res.complete = complete
         res.changes = [self._to_rr(c) for c in changes]
+        res.extended = {}
         return res
 
     def _to_rr(self, c):
@@ -331,6 +357,8 @@ class VariableChangesGenerator:
         res.tags = list(c.tags)
         res.updated_on = c.updated_on if c.updated_on is not None else _zero_like(c.time)
         res.time = c.time
+        res.subpath = c.subpath
+        res.extended = {}
         return res
 
     def _close(self):
