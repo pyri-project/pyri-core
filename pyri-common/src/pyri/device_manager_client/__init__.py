@@ -75,13 +75,13 @@ class DeviceManagerClient:
 
         self._evt_refresh_devices()
 
-    def _device_added_evt(self, device, local_device_name):
+    def _device_added_evt(self, device, nickname):
         self._evt_refresh_devices()
 
-    def _device_removed_evt(self, local_device_name):
+    def _device_removed_evt(self, nickname):
         self._evt_refresh_devices()
 
-    def _device_updated_evt(self, local_device_name):
+    def _device_updated_evt(self, nickname):
         self._evt_refresh_devices()
 
     def _evt_refresh_devices(self):
@@ -143,12 +143,12 @@ class DeviceManagerClient:
     def _refresh_devices2(self, active_devices):
         with self._lock:
             current_devices = list(self._device_connector.DeviceNicknames)
-            self._active_device_specs = {a.local_device_name: a for a in active_devices}
+            self._active_device_specs = {a.nickname: a for a in active_devices}
             for a in active_devices:
-                if a.local_device_name not in current_devices:
+                if a.nickname not in current_devices:
                     enabled = (
                         self._autoconnect
-                        or a.local_device_name in self._connect_request_devices
+                        or a.nickname in self._connect_request_devices
                         or a.root_object_type in self._connect_request_device_types
                         or not self._connect_request_device_types.isdisjoint(a.root_object_implements)
                     )
@@ -156,14 +156,14 @@ class DeviceManagerClient:
                     urls = self._filter_urls(a.urls)
                     if len(urls) == 0:
                         enabled = False
-                    a_name = a.local_device_name
+                    a_name = a.nickname
                     print(f"Adding device {a_name} with urls {urls}")
                     a_details = DeviceConnectorDetails(device_nickname=a_name, urls=urls)
                     self._device_connector.AddDevice(a_details, force_connect=enabled)
 
                     self._node.PostToThreadPool(lambda a_name=a_name: self._device_added.fire(a_name))
 
-            a_names = [a.local_device_name for a in active_devices]
+            a_names = [a.nickname for a in active_devices]
             for a in list(self._device_connector.DeviceNicknames):
                 if a not in a_names:
                     self._device_connector.RemoveDevice(a)
@@ -174,27 +174,27 @@ class DeviceManagerClient:
         with self._lock:
             return self._device_connector.DeviceNicknames
 
-    def get_device_info(self, local_device_name):
+    def get_device_info(self, nickname):
         with self._lock:
-            return self._active_device_specs[local_device_name]
+            return self._active_device_specs[nickname]
 
-    def get_device_client(self, local_device_name, timeout=0, force_create=False):
+    def get_device_client(self, nickname, timeout=0, force_create=False):
         with self._lock:
-            known = local_device_name in self._device_connector.DeviceNicknames
+            known = nickname in self._device_connector.DeviceNicknames
         if not known and not force_create:
             # The device may have been added since the last refresh, for example just after the services start
             self.refresh_devices(timeout)
         with self._lock:
-            sub = self._device_connector.GetDevice(local_device_name, force_create=force_create)
+            sub = self._device_connector.GetDevice(nickname, force_create=force_create)
         return sub.GetDefaultClientWait(timeout)
 
-    def get_device_subscription(self, local_device_name, force_create=False):
+    def get_device_subscription(self, nickname, force_create=False):
         with self._lock:
-            return self._device_connector.GetDevice(local_device_name, force_create=force_create)
+            return self._device_connector.GetDevice(nickname, force_create=force_create)
 
-    def connect_device(self, local_device_name):
+    def connect_device(self, nickname):
         with self._lock:
-            self._device_connector.ConnectDevice(local_device_name)
+            self._device_connector.ConnectDevice(nickname)
 
     def connect_device_type(self, device_type):
         with self._lock:
@@ -205,7 +205,7 @@ class DeviceManagerClient:
                     and self._connect_request_device_types.isdisjoint(a.root_object_implements)
                 ):
                     continue
-                self._device_connector.ConnectDevice(a.local_device_name)
+                self._device_connector.ConnectDevice(a.nickname)
 
     @property
     def device_manager(self):

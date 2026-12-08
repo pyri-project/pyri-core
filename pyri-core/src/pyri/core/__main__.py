@@ -43,7 +43,7 @@ def service_node_launch_to_task(launch, parser_results):
 
 
 async def add_default_devices(default_devices, exit_event, delay_seconds=5):
-    """Add the default devices (identifier name, local device name) to the device manager, retrying until all are
+    """Add the default devices (identifier name, nickname) to the device manager, retrying until all are
     added"""
     if len(default_devices) == 0:
         return
@@ -65,7 +65,7 @@ async def add_default_devices(default_devices, exit_event, delay_seconds=5):
 
 
 async def _try_add_default_devices(default_devices, device_manager_sub):
-    """Returns the local names of the devices that could not be added, or None if the device manager is not
+    """Returns the nicknames of the devices that could not be added, or None if the device manager is not
     connected"""
     res, c = device_manager_sub.TryGetDefaultClient()
     if not res:
@@ -73,22 +73,22 @@ async def _try_add_default_devices(default_devices, device_manager_sub):
         return None
 
     active_devices = await c.async_getf_active_devices(None)
-    active_device_names = [a.local_device_name for a in active_devices]
+    active_device_names = [a.nickname for a in active_devices]
 
     ident_util = IdentifierUtil(client_obj=c)
 
     added_devices = []
     failed_devices = []
-    for ident_name, local_name in default_devices:
-        if local_name in active_device_names:
+    for ident_name, nickname in default_devices:
+        if nickname in active_device_names:
             continue
         try:
             d_ident = ident_util.CreateIdentifierFromName(ident_name)
-            await c.async_add_device(d_ident, local_name, [], None)
-            added_devices.append(local_name)
+            await c.async_add_device(d_ident, nickname, [], None)
+            added_devices.append(nickname)
         except Exception as e:
-            print(f"Warning: could not add default device {local_name}: {str(e)}")
-            failed_devices.append(local_name)
+            print(f"Warning: could not add default device {nickname}: {str(e)}")
+            failed_devices.append(nickname)
     if len(added_devices) > 0:
         print(f"Added default devices: {added_devices}")
     return failed_devices

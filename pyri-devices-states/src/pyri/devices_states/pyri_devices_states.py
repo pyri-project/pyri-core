@@ -110,21 +110,21 @@ class PyriDevicesStatesService:
             traceback.print_exc()
             raise
 
-    def getf_device_info(self, local_device_name):
+    def getf_device_info(self, nickname):
 
-        return self._device_manager.get_device_info(local_device_name)
+        return self._device_manager.get_device_info(nickname)
 
-    def getf_standard_device_info(self, local_device_name):
+    def getf_standard_device_info(self, nickname):
 
-        device_client = self._device_manager.get_device_client(local_device_name, 0.2)
+        device_client = self._device_manager.get_device_client(nickname, 0.2)
         return device_client.device_info
 
-    def getf_extended_device_info(self, local_device_name):
+    def getf_extended_device_info(self, nickname):
         with self._lock:
-            dev = self._devices.get(local_device_name, None)
+            dev = self._devices.get(nickname, None)
 
         if dev is None:
-            raise self._device_not_found(f"Unknown local_device_name: {local_device_name}")
+            raise self._device_not_found(f"Unknown nickname: {nickname}")
 
         return asyncio.run_coroutine_threadsafe(dev.get_extended_device_info(1), self._loop).result()
 
@@ -138,7 +138,7 @@ class PyriDevicesStatesService:
 
                 devices_states = dict()
                 for d in devices:
-                    devices_states[d.local_device_name] = await d.get_device_state()
+                    devices_states[d.nickname] = await d.get_device_state()
 
                 s = self._devices_states()
 
@@ -180,9 +180,9 @@ class PyriDevicesStatesService:
 
 
 class PyriDevicesStatesActiveDevice:
-    def __init__(self, local_device_name, device_ident, sub, node=None):
+    def __init__(self, nickname, device_ident, sub, node=None):
         self._lock = threading.Lock()
-        self._local_device_name = local_device_name
+        self._nickname = nickname
         self._device_ident = device_ident
         self._sub = sub
 
@@ -240,8 +240,8 @@ class PyriDevicesStatesActiveDevice:
         self._checked_adapter_types.update(rr_types)
 
     @property
-    def local_device_name(self):
-        return self._local_device_name
+    def nickname(self):
+        return self._nickname
 
     async def get_extended_device_info(self, timeout=1):
         with self._lock:
@@ -257,7 +257,7 @@ class PyriDevicesStatesActiveDevice:
     async def get_device_state(self):
         device_state = self._device_state()
 
-        device_state.local_device_name = self._local_device_name
+        device_state.nickname = self._nickname
         device_state.device = self._device_ident
 
         res, _ = self._sub.TryGetDefaultClient()

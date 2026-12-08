@@ -21,7 +21,7 @@ using com.robotraconteur.datetime.TimeSpec3
 using tech.pyri.device_manager.PyriDeviceInfo
 
 struct PyriDeviceState
-    field string local_device_name
+    field string nickname
     field Identifier device
     field bool connected
     field bool ready
@@ -51,9 +51,9 @@ object PyriDevicesStatesService
 
     property DeviceInfo device_info [readonly,nolock]
 
-    function PyriDeviceInfo getf_device_info(string local_device_name)
-    function DeviceInfo getf_standard_device_info(string local_device_name)
-    function varvalue{string} getf_extended_device_info(string local_device_name)
+    function PyriDeviceInfo getf_device_info(string nickname)
+    function DeviceInfo getf_standard_device_info(string nickname)
+    function varvalue{string} getf_extended_device_info(string nickname)
 
     wire PyriDevicesStates devices_states [readonly]
 

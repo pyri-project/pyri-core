@@ -312,7 +312,7 @@ class PyriWebUIBrowser:
 
             update_devices = []
 
-            # Forget the devices that were removed: a device added later with the same local name may be different
+            # Forget the devices that were removed: a device added later with the same nickname may be different
             for d in list(self._device_infos):
                 if d not in devices_states.devices_states:
                     del self._device_infos[d]
@@ -329,12 +329,12 @@ class PyriWebUIBrowser:
         except:
             traceback.print_exc()
 
-    async def _do_update_device_infos(self, local_device_names):
+    async def _do_update_device_infos(self, nicknames):
         try:
             self._device_infos_update_running = True
             states_connected, states = self._devices_states_obj_sub.TryGetDefaultClient()
             refresh_devices = False
-            for d in local_device_names:
+            for d in nicknames:
                 if not "device_info" in self._device_infos[d]:
                     try:
                         self._device_infos[d]["device_info"] = self._device_manager.get_device_info(d)

@@ -27,7 +27,7 @@ class PyriDevicesComponent(PyriVue):
     device_list_columns = vue_data(
         lambda vue: [
             {"field": "select", "checkbox": True},
-            {"title": "Local Name", "field": "local_name"},
+            {"title": "Nickname", "field": "nickname"},
             {
                 "title": "Device Name",
                 "field": "device_name",
@@ -45,14 +45,14 @@ class PyriDevicesComponent(PyriVue):
                 "searchable": False,
                 "formatter": lambda a, b, c, d: (
                     """<a class="device_list_info" title="Device Info" @click=""><i class="fas fa-2x fa-info-circle"></i></a>&nbsp;
-                                                <a class="device_list_remove" title="Remove Device" @click="device_remove(local_name)"><i class="fas fa-2x fa-trash"></i></a>"""
+                                                <a class="device_list_remove" title="Remove Device" @click="device_remove(nickname)"><i class="fas fa-2x fa-trash"></i></a>"""
                 ),
                 "events": {
                     "click .device_list_info": js.Function.new(
-                        "vue_this", "return (function (e, value, row, d) { vue_this.device_info(row.local_name); })"
+                        "vue_this", "return (function (e, value, row, d) { vue_this.device_info(row.nickname); })"
                     )(vue),
                     "click .device_list_remove": js.Function.new(
-                        "vue_this", "return (function (e, value, row, d) { vue_this.device_remove(row.local_name); })"
+                        "vue_this", "return (function (e, value, row, d) { vue_this.device_remove(row.nickname); })"
                     )(vue),
                 },
             },
@@ -178,12 +178,12 @@ class PyriDevicesComponent(PyriVue):
         self.bv_modal.show("add-device-modal")
         self.core.create_task(self.refresh_device_add())
 
-    async def do_add_device_selected(self, selected_device, local_dev_name):
+    async def do_add_device_selected(self, selected_device, nickname):
         try:
             dev_manager = self.core.device_manager.device_manager.GetDefaultClient()
             ident_util = IdentifierUtil(client_obj=dev_manager)
             dev = ident_util.StringToIdentifier(selected_device)
-            await dev_manager.async_add_device(dev, local_dev_name, [], None)
+            await dev_manager.async_add_device(dev, nickname, [], None)
 
         except:
             traceback.print_exc()
@@ -193,11 +193,11 @@ class PyriDevicesComponent(PyriVue):
     async def add_device_selected(self, selected_device):
         try:
             self.bv_modal.hide("add-device-modal")
-            local_dev_name = await dialogs.prompt("Enter local device name")
+            nickname = await dialogs.prompt("Enter a nickname for the device")
             dev_manager = self.core.device_manager.device_manager.GetDefaultClient()
             ident_util = IdentifierUtil(client_obj=dev_manager)
             dev = ident_util.StringToIdentifier(selected_device)
-            await dev_manager.async_add_device(dev, local_dev_name, [], None)
+            await dev_manager.async_add_device(dev, nickname, [], None)
         except:
             traceback.print_exc()
             dialogs.alert(f"Add device failed:\n\n{traceback.format_exc()}")
@@ -251,7 +251,7 @@ class PyriDevicesComponent(PyriVue):
         count = len(selections)
         for i in range(count):
             t = selections[i]
-            dev_names.append(t.local_name)
+            dev_names.append(t.nickname)
 
         if len(dev_names) == 0:
             return
@@ -269,13 +269,13 @@ class PyriDevicesComponent(PyriVue):
             dialogs.alert(f"Device remove failed:\n\n{traceback.format_exc()}")
 
     @vue_method
-    def implemented_types(self, local_name):
+    def implemented_types(self, nickname):
 
         implemented_types = None
         device_infos = None
 
         try:
-            device_infos = self.core.device_infos[local_name]
+            device_infos = self.core.device_infos[nickname]
         except KeyError:
             return ""
         try:
@@ -319,7 +319,7 @@ class PyriDevicesComponent(PyriVue):
                     new_table = []
                     for d in last_devices:
                         d1 = {
-                            "local_name": d,
+                            "nickname": d,
                             "device_name": "",
                             "types": "",
                             "status": "disconnected",
@@ -342,7 +342,7 @@ class PyriDevicesComponent(PyriVue):
 
                     for i in range(len(device_table)):
                         t = device_table[i]
-                        d = t["local_name"]
+                        d = t["nickname"]
                         try:
                             new_status = util.device_status_name(devices_states, d)
                             if t["status"] != new_status:

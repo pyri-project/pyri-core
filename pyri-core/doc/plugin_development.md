@@ -278,7 +278,7 @@ The `add_arg_parser_options` and `prepare_service_args` functions are used to ad
 default_devices=[("pyri_variable_storage","variable_storage")]
 ```
 
-Which will add the device named `pyri_variable_storage` with local device name `variable_storage`
+Which will add the device named `pyri_variable_storage` with nickname `variable_storage`
 
 The plugin factory has the following definition:
 ```

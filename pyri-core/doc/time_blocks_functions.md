@@ -18,14 +18,14 @@ Parameters:
 
 ![](figures/blocks/time_wait_for_completion.png)
 
-    time_wait_for_completion(local_device_name, timeout)
+    time_wait_for_completion(nickname, timeout)
 
 Wait for an asynchronous operation to complete for specified
 device. Raises an error if timeout expires before completion.
 
 Parameters:
 
-* local_device_name (str): Name of the device to wait for completion
+* nickname (str): Name of the device to wait for completion
 * timeout (float): Wait timeout in seconds
 
 ## time_wait_for_completion_all

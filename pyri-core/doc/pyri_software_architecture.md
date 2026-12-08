@@ -584,19 +584,19 @@ or the `RobotRaconteurNodeSetupFlags_TCP_TRANSPORT_IPV4_DISCOVERY`
 node setup flag. IPv4 discovery is disabled by default.
 
 The device manager stores the selected devices with
-an assigned "local name". The local name is an alias
+an assigned "nickname". The nickname is an alias
 assigned to refer to the device within the teach pendant
 software. This is typically a short name like `robot`
 or `joystick`. The device manager returns the full
 information and/or creates connection to a device
-based on this local name.
+based on this nickname.
 
-The following table contains the typical local
-names of devices on a fully configured
+The following table contains the typical
+nicknames of devices on a fully configured
 system. Several local devices are required for
 normal operation:
 
-| Local Name | Robot Raconteur Type | Service | Package | Required |
+| Nickname | Robot Raconteur Type | Service | Package | Required |
 | ---        | ---         | ---      | ---   | --- |
 | `variable_storage` | `tech.pyri.variable_storage.VariableStorage` | `pyri-variable-storage-service` | `pyri-variable-storage` | Yes |
 | `device_manager`   | `tech.pyri.device_manager.DeviceManager`     | `pyri-device-manager`           | `pyri-device-manager`   | Yes |
@@ -607,9 +607,9 @@ normal operation:
 The `pyri-webui-server` and `pyri-core` services do not currently expose Robot Raconteur services.
 
 The `pyri-robotics` and `pyri-vision` packages are frequently installed,
-and use the following local names:
+and use the following nicknames:
 
-| Local Name | Robot Raconteur Type | Service | Package | Required |
+| Nickname | Robot Raconteur Type | Service | Package | Required |
 | ---        | ---         | ---     | ---     | ---      |
 | `robotics_jog` | `tech.pyri.robotics.jog.JogRobot` | `pyri-robotics-jog-service` | `pyri-robotics` | Yes |
 | `robotics_motion` | `tech.pyri.robotics.motion.RoboticsMotionService` | `pyri-robotics-motion-service` | `pyri-robotics` | Yes |
@@ -621,7 +621,7 @@ and use the following local names:
 
 The `pyri-robotics` expects the following physical devices by default:
 
-| Local Name | Robot Raconteur Type | Description |
+| Nickname | Robot Raconteur Type | Description |
 | ---        | ---                  | ---         |
 | `robot` | `com.robotraconteur.robotics.robot.Robot` | The default robot |
 | `tool` | `com.robotraconteur.robotics.tool.Tool` | The default robot gripper |
@@ -631,7 +631,7 @@ Additional robots and tools can have arbitrary names.
 
 The device manager stores the added devices in the `variable_storage` service,
 with the device name `device_manager`. Each device is stored in a single variable,
-with local name of the device used as the variable name. The variable
+with the nickname of the device used as the variable name. The variable
 entry has the type `tech.pyri.device_manager.PyriDeviceInfo`.
 
 The device manager attempts to create a persistent connection to
@@ -663,7 +663,7 @@ core functionality provided by the software to establish connections.
 By default, the `DeviceManagerClient` will connect to all
 available devices. Since this is often unnecessary, it
 can be configured to connect only to devices with specified
-local names or specified types.
+nicknames or specified types.
 
 When a new `variable_storage` database is created, it will
 have no devices added, and the software cannot function.
@@ -722,7 +722,7 @@ one entry for each device, which has the following fields:
 
 | Field Name | Field Type (simplified) | Description |
 | ---        | ---                     | ---         |
-| `local_device_name` | `string` | The `local_device_name` alias |
+| `nickname` | `string` | The `nickname` alias |
 | `device` | `Identifier` | The Robot Raconteur device Identifier |
 | `connected`   | `bool`  | True if the device is currently connected to `devices_states` |
 | `ready`   | `bool`      | True if the device is ready for operation |
@@ -732,7 +732,7 @@ one entry for each device, which has the following fields:
 | `extended` | `varvalue{string}` | Future-proofing field to hold additional information |
 
 The `PyriDeviceState` structure holds the state information for
-the individual devices. The `local_device_name`, `device`, `connected`,
+the individual devices. The `nickname`, `device`, `connected`,
 `ready`, `error`, and `info_seqno` are common to all device types,
 and are used to determine the readiness and error status of the system.
 The `state` field is more complex, and contains device type specific
@@ -1451,7 +1451,7 @@ See [InterfaceMenuDocumentation.md](InterfaceMenuDocumentation.md) for images of
 
 * **Welcome**: The welcome panel shows the project logo and other miscellaneous information about the project.
 * **Devices**: The devices panel shows a table of all the devices that have been added to the program. It is implemented using `bootstrap-table`. The table has the following columns:
-  * **Local Name**: The local alias name for the device. This is the name used to reference the device in the other panels and procedures.
+  * **Nickname**: The name given to the device when it was added. This is the name used to reference the device in the other panels and procedures.
   * **Device Name**: The name provided by the device itself.
   * **Device Types**: The shorthand name of the Robot Raconteur types the device provides.
   * **Status**: The status of the device.

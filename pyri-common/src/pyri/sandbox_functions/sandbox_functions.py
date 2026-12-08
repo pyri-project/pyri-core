@@ -25,17 +25,17 @@ def util_copy(var):
     return copy.deepcopy(var)
 
 
-def time_wait_for_completion(local_device_name: str, timeout: float):
+def time_wait_for_completion(nickname: str, timeout: float):
     """
     Wait for an asynchronous operation to complete for specified
     device. Raises an error if timeout expires before completion.
 
     Parameters:
 
-    * local_device_name (str): Name of the device to wait for completion
+    * nickname (str): Name of the device to wait for completion
     * timeout (float): Wait timeout in seconds
     """
-    PyriSandboxContext.action_runner.wait_for_completion(local_device_name, timeout)
+    PyriSandboxContext.action_runner.wait_for_completion(nickname, timeout)
 
 
 def time_wait_for_completion_all(timeout: float):

@@ -153,23 +153,23 @@ class DeviceManager(object):
                 return d
         raise self._device_not_found(f"Device {self._ident_util.IdentifierToString(device_ident)} not found")
 
-    def getf_device_info(self, local_device_name):
+    def getf_device_info(self, nickname):
         with self._lock:
             var_storage = self._variable_storage.GetDefaultClient()
-            device_info = var_storage.getf_variable_value("device_manager", local_device_name).data
+            device_info = var_storage.getf_variable_value("device_manager", nickname).data
             return device_info
 
-    def _add_device_variable(self, device_ident, local_device_name, associated_devices, replace):
+    def _add_device_variable(self, device_ident, nickname, associated_devices, replace):
         var_storage = self._variable_storage.GetDefaultClient()
         var_consts = self._node.GetConstants("tech.pyri.variable_storage", var_storage)
         variable_persistence = var_consts["VariablePersistence"]
         variable_protection_level = var_consts["VariableProtectionLevel"]
         device_info = self.getf_detected_device_info(device_ident)
-        device_info.local_device_name = local_device_name
+        device_info.nickname = nickname
         device_info.associated_devices = associated_devices or []
         var_storage.add_variable2(
             "device_manager",
-            local_device_name,
+            nickname,
             "tech.pyri.device_manager.PyriDeviceInfo",
             RR.VarValue(device_info, "tech.pyri.device_manager.PyriDeviceInfo"),
             ["active_device"],
@@ -182,27 +182,27 @@ class DeviceManager(object):
             replace,
         )
 
-    def add_device(self, device_ident, local_device_name, associated_devices):
+    def add_device(self, device_ident, nickname, associated_devices):
         # TODO: check device name format
         # TODO: check if device already added?
         with self._lock:
-            self._add_device_variable(device_ident, local_device_name, associated_devices, False)
-            self._node.PostToThreadPool(lambda: self.device_added.fire(device_ident, local_device_name))
+            self._add_device_variable(device_ident, nickname, associated_devices, False)
+            self._node.PostToThreadPool(lambda: self.device_added.fire(device_ident, nickname))
 
-    def replace_device(self, device_ident, local_device_name, associated_devices):
+    def replace_device(self, device_ident, nickname, associated_devices):
         with self._lock:
             device_info = self.getf_detected_device_info(device_ident)
-            device_info.local_device_name = local_device_name
+            device_info.nickname = nickname
             device_info.associated_devices = associated_devices or []
             var_storage = self._variable_storage.GetDefaultClient()
-            var_storage.setf_variable_value(device_ident, local_device_name, device_info)
-            self._node.PostToThreadPool(lambda: self.device_updated.fire(device_ident, local_device_name))
+            var_storage.setf_variable_value(device_ident, nickname, device_info)
+            self._node.PostToThreadPool(lambda: self.device_updated.fire(device_ident, nickname))
 
-    def remove_device(self, local_device_name):
+    def remove_device(self, nickname):
         with self._lock:
             var_storage = self._variable_storage.GetDefaultClient()
-            var_storage.delete_variable("device_manager", local_device_name)
-            self._node.PostToThreadPool(lambda: self.device_removed.fire(local_device_name))
+            var_storage.delete_variable("device_manager", nickname)
+            self._node.PostToThreadPool(lambda: self.device_removed.fire(nickname))
 
     def close(self):
         with self._lock:

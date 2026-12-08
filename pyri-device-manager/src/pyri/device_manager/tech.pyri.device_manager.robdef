@@ -25,7 +25,7 @@ struct PyriDeviceInfo
     field string{list} urls
     field string root_object_type
     field string{list} root_object_implements
-    field string local_device_name
+    field string nickname
     field string{list} associated_devices
 end
 
@@ -40,15 +40,15 @@ object DeviceManager
     function PyriDeviceInfo{list} getf_active_devices()
 
     function PyriDeviceInfo getf_detected_device_info(Identifier device)
-    function PyriDeviceInfo getf_device_info(string local_device_name)
+    function PyriDeviceInfo getf_device_info(string nickname)
 
-    function void add_device(Identifier device, string local_device_name, string{list} associated_devices)
-    function void replace_device(Identifier device, string local_device_name, string{list} associated_devices)
-    function void remove_device(string local_device_name)
+    function void add_device(Identifier device, string nickname, string{list} associated_devices)
+    function void replace_device(Identifier device, string nickname, string{list} associated_devices)
+    function void remove_device(string nickname)
 
-    event device_added(Identifier device, string local_device_name)
-    event device_removed(string local_device_name)
-    event device_updated(string local_device_name)
+    event device_added(Identifier device, string nickname)
+    event device_removed(string nickname)
+    event device_updated(string nickname)
 
     event device_detected(Identifier device)
     event device_lost(Identifier device)

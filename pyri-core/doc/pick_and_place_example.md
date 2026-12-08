@@ -42,7 +42,7 @@ Open Firefox or Chrome and load http://localhost:8000
 
 This example requires the `robot` local device to be added. Use Devices -> Add Device to add the following devices:
 
-| Local Name | Displayed Device Name |
+| Nickname | Displayed Device Name |
 | ---               | ---                         |
 | robot | ur5e_robot |
 | tool  | ur5e1_gripper |

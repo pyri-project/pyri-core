@@ -15,7 +15,7 @@ print()
 active_devices = c.getf_active_devices()
 print("Active devices:")
 for d in active_devices:
-    print(d.local_device_name)
+    print(d.nickname)
 
 # robot_device_info = c.getf_detected_device_info(ident_util.CreateIdentifierFromName("sawyer_robot"))
 
@@ -24,7 +24,7 @@ for d in active_devices:
 # c.add_device(robot_device_info.device,"robot",[])
 
 # pyri-core adds variable_storage with the other default devices
-if "variable_storage" not in [d.local_device_name for d in active_devices]:
+if "variable_storage" not in [d.nickname for d in active_devices]:
     variable_storage_info = c.getf_detected_device_info(ident_util.CreateIdentifierFromName("pyri_variable_storage"))
     c.add_device(variable_storage_info.device, "variable_storage", [])
 
