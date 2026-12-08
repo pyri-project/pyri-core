@@ -1,6 +1,9 @@
 # Plan: variable storage and related changes for PyRI 0.5
 
-Status: agreed, except the 0.5.x snapshot questions. Nothing here is implemented yet.
+Status: steps 1 to 6 of "Order" are implemented on the `variables-0.5` branches (pyri-core, pyri-robotics,
+pyri-vision, pyri-vscode, pyri-integration-tests), with tests. Not tagged, pushed or opened as PRs. The 0.5.x items
+and their open questions remain. See "Implementation notes" at the end for where the code differs from or adds to
+this plan.
 
 Everything except sections 5 and 6 (functions) lands before the 0.5 release. Snapshots (section 5) and the
 field-access functions (section 6) come in 0.5.x: neither changes the database schema. The schema parts of section 6
@@ -486,3 +489,31 @@ After 0.5 (0.5.x):
 
 - Snapshots (0.5.x): when are they taken (by hand, when a program runs, on a schedule)? Do they include images?
   Should the git repository live next to the database file or somewhere configured? `git` CLI or dulwich?
+
+## Implementation notes
+
+Decisions made while implementing, where the plan was silent or the code differs:
+
+- Robdef enums can't be named `string`, `bool` or `none`, so `TagCategory.cardinality` and `param_type` are
+  strings.
+- `VariableInfo` gained `doc`. `update_variable_tags(device, name, remove_tags, add_tags)` changes tags in one change.
+  Removing a tag ignores its param. Tags added by clients have source `client`.
+- The tag tables keep a user's edits of a plugin's doc and color in `user_doc` and `user_color`, so plugin updates
+  keep them. The WebUI has a dialog to define a new tag type, but no editor for existing ones yet.
+- `delete_bundle(..., delete_variables)` keeps members that are in another bundle, not counting bundles where the
+  member is quiet (`display:quiet_bundle`).
+- A single camera capture keeps the image name (`<name>`), and the state is `<name>_state`. The vision dialogs list
+  quiet variables in a "Quiet" option group rather than with a toggle.
+- Queries refuse `$regex` (and operators that run code), as the mingo wrapper does for change filters.
+- Configurations: adding and deleting a configuration also send a `configuration` change, and configuration changes
+  pass every change filter (as reset changes do). For a plain variable, `getf_variable_value_for_configuration`
+  returns its value (the same in every configuration) and `getf_variable_configurations` returns `[]`.
+- The program master keeps the temporary variable `program/program_master_running` (tag `system:program_running`)
+  while a program runs; the variable storage refuses `setf_current_configuration` while one exists.
+- The device manager makes active devices per-configuration, except PyRI's own services (root object type
+  `tech.pyri.*`), which stay plain so they are active in every configuration. It fires its device events when the
+  configuration changes, so clients refresh.
+- The configuration selector is in the Devices and Globals panels (the WebUI has no shared toolbar); the Globals list
+  has a Configuration column and a per-configuration action.
+- Sandbox functions add `global_variables_with_tag(tag)` (the block for the common case). Query filters are AND-ed
+  with `{"device": "globals"}`.
