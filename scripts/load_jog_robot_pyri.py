@@ -5,7 +5,7 @@ script_src = """
 def jog_robot():
     robot_set_active_robot("robot")
     q = robot_get_joint_position()
-    q2 = [q[0] + 10] + q[1:]
+    q2 = [q[0] + geometry_degrees_to_radians(10)] + q[1:]
     robot_movej(q2, 50, True)
     robot_movej(q, 50, True)
 """
