@@ -53,6 +53,8 @@ A category says what the tag is for. Each category has a color, so the UI can te
 | `bundle` | Groups related variables (section 3) | open: any name | many |
 | `display` | How the UI shows the variable: `display:quiet`, `display:quiet-bundle` | defined | many |
 | `system` | Used by PyRI itself: `system:active_device`, `system:program`, `system:program_state` | defined | many |
+| `image-sequence` | Bundle attribute: the bundle is a captured image sequence (pyri-vision) | open | many |
+| `image-capture` | Bundle attribute: the bundle is one image and its state (pyri-vision) | open | many |
 
 Notes:
 
@@ -60,12 +62,27 @@ Notes:
 - "defined" means that each name must be defined before it is used.
 - "Per variable" is the category's cardinality: whether a variable can have one tag of the category or several.
 
+### Bundle attribute categories
+
+A category's definition can mark it as a bundle attribute (`bundle_attribute`). A tag in such a category names a
+bundle and says what kind of bundle it is: `image-sequence:seq1` means "bundle `seq1` is an image sequence".
+
+- Every member of the bundle carries both tags: `bundle:seq1` for the grouping, and `image-sequence:seq1` for the
+  purpose. The `bundle` tag stays the one generic mechanism that the UI and the bundle functions use. The
+  attribute tag is what services and dialogs query: "list all image sequences" is a query on the
+  `image-sequence` category.
+- The service keeps the two consistent. Adding `image-sequence:seq1` to a variable that isn't in `seq1` adds
+  `bundle:seq1` too. Removing the variable from `seq1` removes its attribute tags for `seq1`.
+- Plugins declare their bundle attribute categories, like any other category. pyri-vision declares
+  `image-sequence` and `image-capture`. Users can add their own, for example `test-run`.
+- The bundle attribute's color is the bundle row's color in the UI, so the kind of a bundle shows at a glance.
+
 ### Definitions: plugins and users
 
 - A new plugin factory type, `pyri.plugins.variable_tags` (`PyriVariableTagsPluginFactory`), lets plugins declare
   categories and tags:
-  - `get_tag_categories()` returns, for each category, its name, doc, color, cardinality, and whether its names
-    are open.
+  - `get_tag_categories()` returns, for each category, its name, doc, color, cardinality, whether its names
+    are open, and whether it is a bundle attribute.
   - `get_tag_definitions()` returns, for each tag, its category, name, doc, and the type of its param (none,
     string, number or bool).
 - pyri-common declares the categories above, plus the `kind` tags that core uses. pyri-robotics declares
@@ -82,7 +99,7 @@ Notes:
 ### Schema
 
 - `pyri_tag_categories`:
-  - category (primary key), doc, color, cardinality (`one` or `many`), open_names.
+  - category (primary key), doc, color, cardinality (`one` or `many`), open_names, bundle_attribute.
   - source: the plugin name, or `user`.
   - created_on, extended.
 - `pyri_tag_definitions`:
@@ -165,19 +182,21 @@ or pairs them, for example the sample index.
     others in place. Each change sends its notification.
   - `setf_bundle_doc(device, bundle, doc)`.
 - Vision captures move to bundles, with two levels of grouping that stay flat (no bundle contains a bundle):
-  - The sequence bundle, `bundle:seq1`, holds the whole capture: every image and every system state. Its key
-    orders the members: `bundle:seq1=<i>`.
+  - The sequence bundle holds the whole capture: every image and every system state. Each member has
+    `bundle:seq1=<i>`, whose key orders the members, and `image-sequence:seq1`, which marks the bundle as an image
+    sequence.
   - Each image and its metadata (system state) also get a pair bundle named after the capture,
-    `seq1-capture-01`, `seq1-capture-02`, .... The pair bundle is how a calibration finds the state that belongs to
-    an image.
+    `seq1-capture-01`, `seq1-capture-02`, .... Both members have `bundle:seq1-capture-01` and
+    `image-capture:seq1-capture-01`. The pair bundle is how a calibration finds the state that belongs to an image.
   - Members are tagged `display:quiet` and `display:quiet-bundle=<pair bundle>`. In the lists, the user sees one
     row, `seq1`. Expanding it shows the images and states, and the pair bundles stay out of the way.
   - Variable names stay unique, as for every variable: `seq1-capture-01-image` and `seq1-capture-01-state` (the
     exact names are an open question).
   - Tags: `kind:image` and `kind:system_state`.
   - The newline-separated string variable and the `system_state` attribute go away.
-  - The calibration services and dialogs take the sequence bundle's name instead of an image sequence global. For
-    each `kind:image` member, in key order, they find its state through the pair bundle.
+  - The calibration services and dialogs take the sequence bundle's name instead of an image sequence global. The
+    dialogs list sequences by the `image-sequence` tags. For each `kind:image` member, in key order, the services
+    find its state through its `image-capture` bundle.
 - UI: in the Globals panel and the VS Code Globals tree, bundles are rows or folders that expand
   to their members. A variable in several bundles appears in each. Each tag shows in its category's color.
 
@@ -356,8 +375,9 @@ can't read. Examples: compressed values, large values kept outside the row, encr
 - Can users delete or edit tag definitions that a plugin declared? (Proposed: they can edit doc and color, and
   can't delete them.)
 - Vision captures: names of the pair bundles and of the variables in them (`seq1-capture-01`,
-  `seq1-capture-01-image`, `seq1-capture-01-state`)? Tags belong to variables, not bundles, so should a
-  bundle's metadata row also record a kind (for example `image_sequence`), so that dialogs can list only sequences?
+  `seq1-capture-01-image`, `seq1-capture-01-state`)?
+- Category names: `image-sequence` uses `-`, while the existing tag names use `_` (`joint_pose`). Pick one
+  convention for all categories and names.
 - Should a configuration change be refused while a program runs, or only warn?
 - Snapshots: when are they taken (by hand, when a program runs, on a schedule)? Do they include images? Should the
   git repository live next to the database file or somewhere configured? `git` CLI or dulwich?
