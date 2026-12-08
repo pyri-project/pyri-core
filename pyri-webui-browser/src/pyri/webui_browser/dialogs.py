@@ -31,7 +31,8 @@ try:
 except ImportError:  # Pyodide before 0.26 converts JavaScript null to None
     jsnull = None
 
-_STYLE_ID = "pyri-dialog-style"
+# Each dialog carries this style, in its backdrop, rather than a <style> in <head>: the VS Code extension copies the
+# page's body to its webviews (with the stylesheets the WebUI loads by URL), not styles added to <head>
 _STYLE = """
 .pyri-dialog-backdrop { position: fixed; inset: 0; z-index: 20000; background: rgba(0, 0, 0, 0.4);
     display: flex; align-items: center; justify-content: center; }
@@ -44,16 +45,9 @@ _STYLE = """
 .pyri-dialog-field { margin-bottom: 0.75rem; }
 .pyri-dialog-field label { display: block; margin-bottom: 0.25rem; font-weight: 500; }
 .pyri-dialog-field input[type=color] { width: 4rem; height: 2.2rem; padding: 0.1rem; }
-.pyri-dialog-field .form-check-input { margin-left: 0; position: static; margin-right: 0.4rem; }
+.pyri-dialog-field .form-check-input { margin-left: 0; position: static; margin-right: 0.4rem; width: auto;
+    padding: 0; vertical-align: middle; }
 """
-
-
-def _ensure_style():
-    if js.document.getElementById(_STYLE_ID) in (None, jsnull):
-        style = js.document.createElement("style")
-        style.id = _STYLE_ID
-        style.textContent = _STYLE
-        js.document.head.appendChild(style)
 
 
 def _button(text, cls, variant):
@@ -112,11 +106,13 @@ def _form_field(field):
 def _show(message, kind, default="", fields=None):
     """kind: alert, confirm, prompt or form. Returns a Future: None for alert, bool for confirm, str or None for prompt,
     a dict or None for form."""
-    _ensure_style()
     fut = asyncio.get_event_loop().create_future()
 
     backdrop = js.document.createElement("div")
     backdrop.className = "pyri-dialog-backdrop"
+    style = js.document.createElement("style")
+    style.textContent = _STYLE
+    backdrop.appendChild(style)
     dialog = js.document.createElement("div")
     dialog.className = f"pyri-dialog pyri-dialog-{kind}"
     dialog.setAttribute("role", "alertdialog" if kind != "prompt" else "dialog")

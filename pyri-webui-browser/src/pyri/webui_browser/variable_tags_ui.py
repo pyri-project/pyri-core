@@ -4,13 +4,10 @@ tag type when a tag is not defined yet (PLAN_0.5.md, section 2)."""
 import html
 import traceback
 
-import js
-
 from pyri.util import variable_tags as vt
 from RobotRaconteur.Client import RRN
 
 from . import dialogs
-from .dialogs import jsnull
 
 _TAG_NOT_DEFINED = "tech.pyri.variable_storage.VariableTagNotDefined"
 
@@ -215,21 +212,6 @@ BUNDLE_ACTIONS_HTML = (
     '<a class="pyri_bundle_delete" title="Delete Bundle"><i class="fas fa-2x fa-trash"></i></a>'
 )
 
-# A bundle's row has a stripe in its color on the left of its first cell. Not a bootstrap-table rowStyle: that puts
-# its css on every cell of the row, which drew the stripe at each column. The row's _class and _style go on the <tr>
-_BUNDLE_ROW_STYLE_ID = "pyri-bundle-row-style"
-_BUNDLE_ROW_STYLE = """
-tr.pyri-bundle-row > td:first-child { box-shadow: inset 0.4rem 0 0 var(--pyri-bundle-color, #6c757d); }
-"""
-
-
-def _ensure_bundle_row_style():
-    if js.document.getElementById(_BUNDLE_ROW_STYLE_ID) in (None, jsnull):
-        style = js.document.createElement("style")
-        style.id = _BUNDLE_ROW_STYLE_ID
-        style.textContent = _BUNDLE_ROW_STYLE
-        js.document.head.appendChild(style)
-
 
 def bundle_row(entry, styles: TagStyles, name_field: str) -> dict:
     """The table row of a variable_rows.BundleEntry"""
@@ -240,7 +222,9 @@ def bundle_row(entry, styles: TagStyles, name_field: str) -> dict:
     if not color:
         color = styles.color("bundle")
     n = len(entry.members)
-    _ensure_bundle_row_style()
+    # A stripe in the bundle's color on the left of the first cell (pyri-bundle-row in the WebUI's style.css). Not a
+    # bootstrap-table rowStyle: that puts its css on every cell of the row, which drew the stripe at each column. The
+    # row's _class and _style go on the <tr>
     return {
         "row_kind": "bundle",
         name_field: entry.name,
