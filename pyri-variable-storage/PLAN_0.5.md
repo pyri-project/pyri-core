@@ -75,7 +75,8 @@ bundle and says what kind of bundle it is: `image-sequence:seq1` means "bundle `
   `bundle:seq1` too. Removing the variable from `seq1` removes its attribute tags for `seq1`.
 - Plugins declare their bundle attribute categories, like any other category. pyri-vision declares
   `image-sequence` and `image-capture`. Users can add their own, for example `test-run`.
-- The bundle attribute's color is the bundle row's color in the UI, so the kind of a bundle shows at a glance.
+- The UI colors a bundle's row with its members' bundle attribute category color, so the kind of a bundle shows
+  at a glance. The color comes from the category definition, not from the bundle.
 
 ### Definitions: plugins and users
 
@@ -159,8 +160,10 @@ or pairs them, for example the sample index.
 - Bundle membership never changes a variable's identity. A variable keeps its unique name (unique within its
   device, as today), and every function still finds it by that name. A bundle is only a grouping, not a namespace.
 - Bundles don't nest. This is deliberately flat, because technicians struggle with hierarchy.
-- Bundle metadata (doc, color, created_on) is the bundle name's row in `pyri_tag_definitions`. It is created with
-  the bundle's first member, and can be edited later.
+- A bundle stores nothing of its own: no row, no doc, no color. It exists while at least one variable has its
+  `bundle:` tag, and services interpret it from the tags. Anything more to say about a bundle is another tag on
+  each member (a bundle attribute such as `image-sequence:seq1`, or a `kind:` tag), which keeps everything flat.
+  Open-name tags, such as bundle names, have no row in `pyri_tag_definitions`.
 - Display tags:
   - `display:quiet` on a variable hides it in the flat lists. The UI shows each of its bundles as one row, and the
     variable appears under every bundle it is in when the row is expanded.
@@ -180,7 +183,6 @@ or pairs them, for example the sample index.
   - `delete_bundle(device, bundle, bool delete_variables)`: removes the bundle tag from all members in one
     transaction. With `delete_variables`, it also deletes the members that are in no other bundle, and leaves the
     others in place. Each change sends its notification.
-  - `setf_bundle_doc(device, bundle, doc)`.
 - Vision captures move to bundles, with two levels of grouping that stay flat (no bundle contains a bundle):
   - The sequence bundle holds the whole capture: every image and every system state. Each member has
     `bundle:seq1=<i>`, whose key orders the members, and `image-sequence:seq1`, which marks the bundle as an image
