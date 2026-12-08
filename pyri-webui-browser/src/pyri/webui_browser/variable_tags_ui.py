@@ -202,3 +202,60 @@ async def edit_variable_tags(core, device: str, name: str) -> bool:
     if not remove and not add:
         return False
     return await update_tags(core, db, device, name, remove, add)
+
+
+# Bundle rows in the variable lists (see variable_rows)
+
+BUNDLE_ACTIONS_HTML = (
+    '<a class="pyri_bundle_toggle" title="Show or hide the members"><i class="fas fa-2x fa-layer-group"></i></a>'
+    "&nbsp;"
+    '<a class="pyri_bundle_delete" title="Delete Bundle"><i class="fas fa-2x fa-trash"></i></a>'
+)
+
+# A bootstrap-table rowStyle: a bundle's row gets a left border in its color
+ROW_STYLE_JS = (
+    "return function (row, index) { return row.row_color ? "
+    "{css: {'border-left': '0.4rem solid ' + row.row_color}} : {}; };"
+)
+
+
+def bundle_row(entry, styles: TagStyles, name_field: str) -> dict:
+    """The table row of a variable_rows.BundleEntry"""
+    color = ""
+    for t in entry.attribute_tags:
+        color = styles.color(vt.parse_tag(t).category)
+        break
+    if not color:
+        color = styles.color("bundle")
+    n = len(entry.members)
+    return {
+        "row_kind": "bundle",
+        name_field: entry.name,
+        "bundle": f"{'▾' if entry.expanded else '▸'} {n} member{'s' if n != 1 else ''}"
+        + (" (quiet)" if entry.quiet else ""),
+        "tags": styles.tags_html(entry.attribute_tags),
+        "row_color": color,
+    }
+
+
+async def delete_bundle_dialog(core, device: str, bundle: str) -> bool:
+    values = await dialogs.form(
+        f'Delete the bundle "{bundle}"? Its members lose the bundle:{bundle} tag.',
+        [
+            {
+                "name": "delete_variables",
+                "label": "Also delete the members that are in no other bundle",
+                "type": "checkbox",
+                "value": False,
+            }
+        ],
+    )
+    if values is None:
+        return False
+    db = core.device_manager.get_device_subscription("variable_storage").GetDefaultClient()
+    try:
+        await db.async_delete_bundle(device, bundle, bool(values["delete_variables"]), None)
+    except Exception as e:
+        dialogs.alert(f"Could not delete the bundle: {e}")
+        return False
+    return True

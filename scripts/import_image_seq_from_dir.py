@@ -47,47 +47,23 @@ var_consts = var_storage.RRGetNode().GetConstants("tech.pyri.variable_storage", 
 variable_persistence = var_consts["VariablePersistence"]
 
 
-def save_image(img, i):
-    global_name = f"{seq_name}_{i}"
+# The images are a bundle named seq_name, tagged image_sequence:seq_name, which is what the calibrations take
+if len(var_storage.getf_bundle_variables("globals", seq_name)) > 0:
+    raise RR.InvalidOperationException(f"The image sequence {seq_name} already exists")
 
-    if len(var_storage.filter_variables("globals", global_name, [])) > 0:
-        raise RR.InvalidOperationException(f"Global {global_name} already exists")
-
-    img = image_util.array_to_compressed_image_png(img)
-
-    var_storage.add_variable3(
+defs = []
+for i, img in enumerate(imgs):
+    defs.append(
         new_variable_definition(
             RR.RobotRaconteurNode.s,
             var_storage,
             "globals",
-            global_name,
+            f"{seq_name}_{i}",
             "com.robotraconteur.image.CompressedImage",
-            RR.VarValue(img, "com.robotraconteur.image.CompressedImage"),
-            ["image"],
+            RR.VarValue(image_util.array_to_compressed_image_png(img), "com.robotraconteur.image.CompressedImage"),
+            ["kind:image", f"bundle:{seq_name}={i}", f"image_sequence:{seq_name}", "display:quiet"],
             persistence=variable_persistence["const"],
             doc="Imported image",
-        ),
-        False,
+        )
     )
-
-
-for i in range(len(imgs)):
-    img = imgs[i]
-    save_image(img, i)
-
-seq_text = "\n".join([f"{seq_name}_{i}" for i in range(len(imgs))])
-
-var_storage.add_variable3(
-    new_variable_definition(
-        RR.RobotRaconteurNode.s,
-        var_storage,
-        "globals",
-        seq_name,
-        "string",
-        RR.VarValue(seq_text, "string"),
-        ["image_sequence"],
-        persistence=variable_persistence["const"],
-        doc="Imported image sequence",
-    ),
-    False,
-)
+var_storage.add_variables(defs, False)

@@ -106,6 +106,21 @@ A param's type comes from the tag's definition, or the category for open names: 
 bundle it is (`image_sequence:seq1`): every variable with it must also have the bundle tag (`bundle:seq1`), and the
 service refuses changes that break this. Removing a tag ignores its param.
 
+## Bundles
+
+A bundle is the set of variables of a device with the tag `bundle:<name>`; there is no bundle table. The tag's
+param is the member's key (`bundle:seq1=3`), and `getf_bundle_variables` returns the members sorted by key, then by
+name. `getf_bundle_names`, `add_to_bundle`, `remove_from_bundle` (which also removes the member's bundle attribute
+tags for that bundle) and `delete_bundle` work on these tags. `delete_bundle(device, bundle, delete_variables)`
+removes the bundle's tags in one transaction; with `delete_variables`, it also deletes the members that are in no
+other bundle, not counting bundles where the member is quiet.
+
+`display:quiet` hides a variable from the lists: it shows only as a member of an expanded bundle.
+`display:quiet_bundle=<bundle>` (or with no param, every bundle of the variable) hides the bundle row when all its
+members have it. The WebUI's and VS Code's "Show quiet" shows everything. A camera capture with its system state is
+a bundle of the image and the state (`image_capture:<name>`, the state quiet), and an image sequence is a bundle of
+the captures (`image_sequence:<name>`), each capture's own pair bundle marked `display:quiet_bundle`.
+
 ## Queries
 
 The service keeps every variable's metadata (everything but the values) in memory, updated in the same code path

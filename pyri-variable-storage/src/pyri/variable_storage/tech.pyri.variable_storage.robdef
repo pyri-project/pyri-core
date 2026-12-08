@@ -97,6 +97,14 @@ struct VariableName
     field string name
 end
 
+# A member of a bundle. key is the param of its bundle tag (such as "3" or "2,7"), or ""
+struct BundleMember
+    field string device
+    field string name
+    field string key
+    field varvalue{string} extended
+end
+
 # A variable's value and info, read together, so that info.updated_on is the value's
 struct VariableValueAndInfo
     field VariableInfo info
@@ -188,6 +196,19 @@ object VariableStorage
     # Remove, then add, in one change: for example to move a variable from one bundle to another
     function void update_variable_tags(string device, string name, string{list} remove_tags, string{list} add_tags)
     function void clear_variable_tags(string device, string name)
+
+    # Bundles: a bundle is the tag bundle:<name>, or bundle:<name>=<key>, on each member. It exists while a variable
+    # has it. device "" means every device
+    function string{list} getf_bundle_names(string device)
+    # The members, sorted by key (element by element), then by name
+    function BundleMember{list} getf_bundle_variables(string device, string bundle)
+    # key "" for no key
+    function void add_to_bundle(string device, string bundle, string name, string key)
+    function void remove_from_bundle(string device, string bundle, string name)
+    # Remove the bundle (its bundle tag, and the bundle attribute tags that name it, such as image_sequence:seq1) from
+    # every member, in one transaction. With delete_variables, also delete the members that are in no other bundle
+    # that shows (a bundle that every member marks display:quiet_bundle does not count)
+    function void delete_bundle(string device, string bundle, bool delete_variables)
 
     # Tag categories and tag definitions. Users can add their own, edit the doc and color ("" leaves it unchanged)
     # of any, and delete their own when no variable uses them

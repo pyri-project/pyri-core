@@ -12,7 +12,15 @@ from .procedure_util import run_procedure, stop_all_procedure, new_blockly_proce
 import json
 import re
 from pyri.util.variable_storage import new_variable_definition
-from ..variable_tags_ui import edit_variable_tags, load_tag_styles
+from ..variable_tags_ui import (
+    BUNDLE_ACTIONS_HTML,
+    ROW_STYLE_JS,
+    bundle_row,
+    delete_bundle_dialog,
+    edit_variable_tags,
+    load_tag_styles,
+)
+from ..variable_rows import BundleEntry, build_entries
 
 
 @VueComponent
@@ -29,6 +37,7 @@ class PyriGlobalsListComponent(PyriVue):
         lambda vue: [
             {"field": "select", "checkbox": True},
             {"field": "variable_name", "title": "Name"},
+            {"field": "bundle", "title": "Bundle"},
             {"field": "docstring", "title": "Docstring"},
             {"field": "data_type", "title": "Data Type"},
             {"field": "tags", "title": "Tags", "escape": False},
@@ -37,16 +46,28 @@ class PyriGlobalsListComponent(PyriVue):
                 "field": "actions",
                 "title": "Actions",
                 "searchable": False,
-                "formatter": lambda a, b, c, d: (
-                    """
+                "formatter": lambda a, row, c, d: (
+                    BUNDLE_ACTIONS_HTML
+                    if row.row_kind == "bundle"
+                    else (
+                        """
                                             <a class="globals_table_open" title="Open Variable"><i class="fas fa-2x fa-folder-open"></i></a>&nbsp;
                                             <a class="globals_table_copy" title="Copy Variable"><i class="fas fa-2x fa-copy"></i></a>&nbsp;
                                             <a class="globals_table_tags" title="Edit Tags"><i class="fas fa-2x fa-tags"></i></a>&nbsp;
                                             <a class="globals_table_info" title="Variable Info"><i class="fas fa-2x fa-info-circle"></i></a>&nbsp;
                                             <a class="globals_table_remove" title="Delete Variable"><i class="fas fa-2x fa-trash"></i></a>
                                             """
+                    )
                 ),
                 "events": {
+                    "click .pyri_bundle_toggle": js.Function.new(
+                        "vue_this",
+                        "return (function (e, value, row, d) { vue_this.bundle_toggle(row.variable_name); })",
+                    )(vue),
+                    "click .pyri_bundle_delete": js.Function.new(
+                        "vue_this",
+                        "return (function (e, value, row, d) { vue_this.bundle_delete(row.variable_name); })",
+                    )(vue),
                     "click .globals_table_open": js.Function.new(
                         "vue_this",
                         "return (function (e, value, row, d) { vue_this.variable_open(row.variable_name); })",
@@ -87,12 +108,18 @@ class PyriGlobalsListComponent(PyriVue):
             "showRefresh": False,
             "cardView": True,
             "toolbar": "#variables_toolbar",
+            "rowStyle": js.Function.new(ROW_STYLE_JS)(),
         }
     )
+
+    show_quiet = vue_data(lambda: False)
 
     def __init__(self):
         super().__init__()
         self._variable_changes = None
+        self._infos = []
+        self._styles = None
+        self._expanded = set()
 
     def core_ready(self):
         super().core_ready()
@@ -171,7 +198,10 @@ class PyriGlobalsListComponent(PyriVue):
         count = len(selections)
         for i in range(count):
             t = selections[i]
-            names.append(t.variable_name)
+            if t.row_kind == "bundle":
+                continue
+            if t.variable_name not in names:
+                names.append(t.variable_name)
 
         if len(names) == 0:
             return
@@ -192,23 +222,57 @@ class PyriGlobalsListComponent(PyriVue):
     async def refresh_globals_table(self, *args):
         try:
             db = self.core.device_manager.get_device_subscription("variable_storage").GetDefaultClient()
-            styles = await load_tag_styles(self.core, db)
-            infos = await db.async_query_variables_info('{"device": "globals"}', None)
-
-            vars = []
-            for var_info in infos:
-                vars.append(
-                    {
-                        "variable_name": var_info.name,
-                        "docstring": var_info.doc,
-                        "data_type": var_info.datatype,
-                        "tags": styles.tags_html(var_info.tags),
-                        "modified": "",
-                    }
-                )
-
-            self.variables = to_js2(vars)
+            self._styles = await load_tag_styles(self.core, db)
+            self._infos = list(await db.async_query_variables_info('{"device": "globals"}', None))
+            self.show_rows()
         except:
+            traceback.print_exc()
+
+    @vue_method
+    def show_rows(self, *args):
+        """Fill the table from the variables last read, with the bundles, Show quiet and the expanded bundles"""
+        styles = self._styles
+        if styles is None:
+            return
+        rows = []
+        entries = build_entries(self._infos, bool(self.show_quiet), self._expanded, styles.is_bundle_attribute)
+        for e in entries:
+            if isinstance(e, BundleEntry):
+                rows.append(bundle_row(e, styles, "variable_name"))
+                continue
+            info = e.info
+            rows.append(
+                {
+                    "row_kind": "variable",
+                    "variable_name": info.name,
+                    "bundle": f"↳ {e.member_of}" + (f" [{e.key}]" if e.key else "") if e.member_of else "",
+                    "docstring": info.doc,
+                    "data_type": info.datatype,
+                    "tags": styles.tags_html(info.tags),
+                    "modified": "",
+                    "row_color": "",
+                }
+            )
+        self.variables = to_js2(rows)
+
+    @vue_method
+    def toggle_show_quiet(self, *args):
+        self.show_quiet = not bool(self.show_quiet)
+        self.show_rows()
+
+    @vue_method
+    def bundle_toggle(self, bundle):
+        if bundle in self._expanded:
+            self._expanded.discard(bundle)
+        else:
+            self._expanded.add(bundle)
+        self.show_rows()
+
+    @vue_method
+    async def bundle_delete(self, bundle):
+        try:
+            await delete_bundle_dialog(self.core, "globals", bundle)
+        except Exception:
             traceback.print_exc()
 
     @vue_method

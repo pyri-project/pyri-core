@@ -203,7 +203,9 @@ class VariableStorageDB(object):
         else:
             self._node = node
         self.device_info = device_info
-        self._datetime_util = rr_datetime_util.DateTimeUtil(self._node)
+        # Made on first use: the service's robdefs (com.robotraconteur.datetime) are registered after the database
+        # is opened
+        self.__datetime_util = None
 
         self._engine = create_engine(connect_string)
         self._database_info = check_database(self._engine)
@@ -240,6 +242,12 @@ class VariableStorageDB(object):
         self._tags.load(self._session)
 
     @property
+    def _datetime_util(self):
+        if self.__datetime_util is None:
+            self.__datetime_util = rr_datetime_util.DateTimeUtil(self._node)
+        return self.__datetime_util
+
+    @property
     def database_info(self):
         """The database's pyri_database_info rows (magic, format_version, angular_units, linear_units, ...)"""
         return dict(self._database_info)
@@ -255,6 +263,7 @@ class VariableStorageDB(object):
         self._variable_change = self._node.GetStructureType("tech.pyri.variable_storage.VariableChange")
         self._variable_change_list = self._node.GetStructureType("tech.pyri.variable_storage.VariableChangeList")
         self._variable_name = self._node.GetStructureType("tech.pyri.variable_storage.VariableName")
+        self._bundle_member = self._node.GetStructureType("tech.pyri.variable_storage.BundleMember")
         self._tag_category = self._node.GetStructureType("tech.pyri.variable_storage.TagCategory")
         self._tag_definition = self._node.GetStructureType("tech.pyri.variable_storage.TagDefinition")
         self._variable_change_type = self._node.GetConstants("tech.pyri.variable_storage")["VariableChangeType"]
@@ -685,6 +694,108 @@ class VariableStorageDB(object):
                 updated_on = self._touch(var)
                 self._session.commit()
                 self._record_change("info", var, updated_on)
+            except:
+                self._session.rollback()
+                raise
+
+    # Bundles
+
+    def _bundle_key(self, m: _VarMeta, bundle: str):
+        # The param of m's bundle tag, or None if m is not in the bundle (False)
+        for t in m.tags:
+            if t.category == "bundle" and t.name == bundle:
+                return t.param
+        return False
+
+    def _bundle_members(self, device: str, bundle: str):
+        # CALL LOCKED! (key, _VarMeta) of the members, sorted by key, then by device and name
+        res = []
+        for (dev, _), m in self._cache.items():
+            if device and dev != device:
+                continue
+            key = self._bundle_key(m, bundle)
+            if key is not False:
+                res.append((key, m))
+        res.sort(key=lambda x: (vt.param_sort_key(vt.param_value("numbers", x[0])), x[1].device, x[1].name))
+        return res
+
+    def getf_bundle_names(self, device: str):
+        with self._lock:
+            names = set()
+            for (dev, _), m in self._cache.items():
+                if device and dev != device:
+                    continue
+                names.update(t.name for t in m.tags if t.category == "bundle")
+            return sorted(names)
+
+    def getf_bundle_variables(self, device: str, bundle: str):
+        with self._lock:
+            res = []
+            for key, m in self._bundle_members(device, bundle):
+                r = self._bundle_member()
+                r.device = m.device
+                r.name = m.name
+                r.key = key if key is not None else ""
+                r.extended = {}
+                res.append(r)
+            return res
+
+    def add_to_bundle(self, device: str, bundle: str, name: str, key: str):
+        tag = vt.format_tag("bundle", bundle, key if key else None)
+        self._update_tags(device, name, [], [tag])
+
+    def remove_from_bundle(self, device: str, bundle: str, name: str):
+        with self._lock:
+            m = self._meta(device, name)
+            # The bundle attribute tags that name the bundle go too, or the variable would be inconsistent
+            remove = [
+                vt.format_tag(t.category, t.name)
+                for t in m.tags
+                if t.name == bundle and (t.category == "bundle" or self._is_bundle_attribute(t.category))
+            ]
+        if remove:
+            self._update_tags(device, name, remove, [])
+
+    def _is_bundle_attribute(self, category):
+        c = self._tags.category(category)
+        return c is not None and c.bundle_attribute
+
+    def _bundle_is_quiet(self, bundle: str):
+        # CALL LOCKED! A bundle is quiet (gets no row of its own) if every member says so with display:quiet_bundle
+        members = self._bundle_members("", bundle)
+        if not members:
+            return True
+        for _, m in members:
+            q = next((t for t in m.tags if t.category == "display" and t.name == "quiet_bundle"), None)
+            if q is None or (q.param is not None and q.param != bundle):
+                return False
+        return True
+
+    def delete_bundle(self, device: str, bundle: str, delete_variables: bool):
+        with self._lock:
+            members = [m for _, m in self._bundle_members(device, bundle)]
+            if not members:
+                return
+            to_delete = set()
+            if delete_variables:
+                for m in members:
+                    others = [t.name for t in m.tags if t.category == "bundle" and t.name != bundle]
+                    if all(self._bundle_is_quiet(b) for b in others):
+                        to_delete.add((m.device, m.name))
+            try:
+                changes = []
+                for m in members:
+                    var = self._query_variable(m.device, m.name)
+                    if (m.device, m.name) in to_delete:
+                        self._session.delete(var)
+                        changes.append(("deleted", m, m.updated_on))
+                        continue
+                    for t in list(var.tags):
+                        if t.name == bundle and (t.category == "bundle" or self._is_bundle_attribute(t.category)):
+                            var.tags.remove(t)
+                    changes.append(("info", var, self._touch(var)))
+                self._session.commit()
+                self._record_changes(changes)
             except:
                 self._session.rollback()
                 raise
