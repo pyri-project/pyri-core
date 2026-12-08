@@ -41,7 +41,7 @@ The service creates a `pyri_database_info` table in a new database, with key/val
 | Key | Value |
 | --- | --- |
 | `magic` | `pyri-variable-storage-database`: identifies a PyRI variable database |
-| `format_version` | `1`: joint angles and orientations in radians (PyRI 0.4) |
+| `format_version` | `1`: joint angles and orientations in radians (PyRI 0.5) |
 | `angular_units` | `radians` |
 | `linear_units` | `meters` |
 | `database_id` | A UUID, to tell databases (and copies) apart |
@@ -51,7 +51,7 @@ The service creates a `pyri_database_info` table in a new database, with key/val
 SQLite databases are also marked with SQLite's `application_id` header field (`0x50795249`, "PyRI"). The service
 refuses to open a database:
 
-* from PyRI 0.3 or earlier, which has no `pyri_database_info` table: those versions stored joint angles in degrees,
+* from PyRI 0.4 or earlier, which has no `pyri_database_info` table: those versions stored joint angles in degrees,
   and PyRI now uses radians. Start a new database file.
 * that is not a PyRI variable database (another magic, another `application_id`, or other tables), or has another
   format version.

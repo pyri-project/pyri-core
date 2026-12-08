@@ -31,14 +31,14 @@ def _rr_varvalue_from_bytes(b, node):
 # A PyRI variable database has a pyri_database_info table (models.DatabaseInfo) with these rows, written when the
 # database is created:
 #   magic           PYRI_DATABASE_MAGIC: identifies a PyRI variable database
-#   format_version  PYRI_DATABASE_FORMAT_VERSION. 1: joint angles and orientations in radians (PyRI 0.4)
+#   format_version  PYRI_DATABASE_FORMAT_VERSION. 1: joint angles and orientations in radians (PyRI 0.5)
 #   angular_units   "radians"
 #   linear_units    "meters"
 #   database_id     a UUID, to tell databases (and copies) apart
 #   created_by      the pyri-variable-storage version that created it
 #   created_on      when it was created (ISO 8601, UTC)
 # SQLite databases are also marked with the SQLite header field application_id (PYRI_DATABASE_APPLICATION_ID).
-# Databases from before the table (PyRI 0.3 and earlier, which stored joint angles in degrees) are refused.
+# Databases from before the table (PyRI 0.4 and earlier, which stored joint angles in degrees) are refused.
 PYRI_DATABASE_MAGIC = "pyri-variable-storage-database"
 PYRI_DATABASE_FORMAT_VERSION = 1
 PYRI_DATABASE_APPLICATION_ID = 0x50795249  # "PyRI"
@@ -85,7 +85,7 @@ def check_database(engine):
         if info_table.name not in tables:
             if models.Variable.__tablename__ in tables:
                 raise VariableStorageDatabaseError(
-                    "The database was created by PyRI 0.3 or earlier, which stored joint angles in degrees. PyRI "
+                    "The database was created by PyRI 0.4 or earlier, which stored joint angles in degrees. PyRI "
                     "now uses radians, so the database can't be used: start a new database file"
                 )
             raise VariableStorageDatabaseError("The database is not a PyRI variable database")

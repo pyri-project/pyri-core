@@ -1,6 +1,6 @@
-"""The variable storage sets up new databases with a pyri_database_info table (magic, format version, angular and linear units,
-...) and, for SQLite, PyRI's application_id. It refuses databases it can't use: from before the table (PyRI 0.3
-and earlier, joint angles in degrees), from other applications, and with other format versions."""
+"""The variable storage sets up new databases with a pyri_database_info table (magic, format version, angular
+and linear units, ...) and, for SQLite, PyRI's application_id. It refuses databases it can't use: from before the
+table (PyRI 0.4 and earlier, joint angles in degrees), from other applications, and with other format versions."""
 
 import sqlite3
 import uuid
@@ -77,14 +77,14 @@ def test_empty_file_is_a_new_database(node, tmp_path):
 
 
 def test_database_from_before_the_info_table_is_refused(node, tmp_path):
-    # PyRI 0.3 and earlier created the variable tables only, and stored joint angles in degrees
+    # PyRI 0.4 and earlier created the variable tables only, and stored joint angles in degrees
     path = tmp_path / "old.db"
     engine = create_engine(f"sqlite:///{path}")
     models.Base.metadata.create_all(
         engine, tables=[t for t in models.Base.metadata.sorted_tables if t.name != "pyri_database_info"]
     )
     engine.dispose()
-    with pytest.raises(VariableStorageDatabaseError, match="PyRI 0.3 or earlier.*degrees.*radians"):
+    with pytest.raises(VariableStorageDatabaseError, match="PyRI 0.4 or earlier.*degrees.*radians"):
         _open(node, path)
     # Left as it was
     with sqlite3.connect(path) as c:
