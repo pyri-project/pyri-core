@@ -1,6 +1,7 @@
 """Tests of pyri-webui-server: the server runs in a thread on 127.0.0.1 and serves a static data directory made by the
 test, so no install of Pyodide or network access is needed"""
 
+import importlib.metadata
 import json
 import subprocess
 import sys
@@ -134,7 +135,7 @@ def test_version():
     out = subprocess.run(
         [sys.executable, "-m", "pyri.webui_server", "--version"], capture_output=True, text=True, check=True
     ).stdout
-    assert "0.4.0" in out
+    assert importlib.metadata.version("pyri-webui-server") in out
 
 
 def test_check_install_current(tmp_path, caplog):
@@ -160,4 +161,6 @@ def test_webui_resources_declared():
     merged = merge_declarations(server)
     assert merged["pyodide"]["name"] == "pyodide"
     assert {"vue", "bootstrap", "golden-layout", "monaco-editor"} <= {p["name"] for p in merged["npm"]}
-    assert merged["browser_packages"]["pyri-webui-browser"]["requirement"] == "pyri-webui-browser==0.4.0"
+    # The same version as the declaring package
+    version = importlib.metadata.version("pyri-webui-server")
+    assert merged["browser_packages"]["pyri-webui-browser"]["requirement"] == f"pyri-webui-browser=={version}"
