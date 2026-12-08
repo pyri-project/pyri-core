@@ -247,6 +247,16 @@
           "name": "source_uuid",
           "type": "BLOB",
           "nullable": true
+        },
+        {
+          "name": "updated_by_name",
+          "type": "TEXT",
+          "nullable": true
+        },
+        {
+          "name": "updated_by_uuid",
+          "type": "BLOB",
+          "nullable": true
         }
       ],
       "primary_key": [
@@ -356,6 +366,16 @@
           "nullable": false
         },
         {
+          "name": "created_by_name",
+          "type": "TEXT",
+          "nullable": true
+        },
+        {
+          "name": "created_by_uuid",
+          "type": "BLOB",
+          "nullable": true
+        },
+        {
           "name": "required_capabilities",
           "type": "TEXT",
           "nullable": false
@@ -372,6 +392,16 @@
         },
         {
           "name": "source_uuid",
+          "type": "BLOB",
+          "nullable": true
+        },
+        {
+          "name": "updated_by_name",
+          "type": "TEXT",
+          "nullable": true
+        },
+        {
+          "name": "updated_by_uuid",
           "type": "BLOB",
           "nullable": true
         }

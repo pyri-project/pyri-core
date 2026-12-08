@@ -51,7 +51,16 @@ class _SourceInfoColumns:
     source_uuid = Column(LargeBinary())  # source.uuid, the 16 bytes
 
 
-class Variable(_SourceInfoColumns, Base):
+class _UpdatedByColumns:
+    """Who last changed the row: the Robot Raconteur node of the client that made the change (the service's own node
+    for a change it made itself). NULL when unknown: Robot Raconteur before ServerEndpoint.GetCurrentRemoteNodeID
+    can't say which client calls"""
+
+    updated_by_name = Column(Text())  # The node's NodeName, NULL when it has none
+    updated_by_uuid = Column(LargeBinary())  # The node's NodeID, the 16 bytes
+
+
+class Variable(_SourceInfoColumns, _UpdatedByColumns, Base):
     __tablename__ = "pyri_variables"
     __table_args__ = (UniqueConstraint("name", "device", name="_unique_var"),)
     id = Column(Integer(), primary_key=True)
@@ -69,6 +78,9 @@ class Variable(_SourceInfoColumns, Base):
     # Nanoseconds since the Unix epoch, UTC (returned as com.robotraconteur.datetime.DateTimeUTC)
     created_on = Column(BigInteger(), nullable=False)
     updated_on = Column(BigInteger(), nullable=False)
+    # The node that added the variable (see _UpdatedByColumns)
+    created_by_name = Column(Text())
+    created_by_uuid = Column(LargeBinary())
     # Comma-separated names of the capabilities (pyri_database_capabilities) a reader must support to read the value.
     # Empty for a plain packed value
     required_capabilities = Column(Text(), nullable=False, default="")
@@ -88,7 +100,7 @@ class Configuration(Base):
     is_current = Column(Boolean(), nullable=False, default=False)
 
 
-class VariableValue(_SourceInfoColumns, Base):
+class VariableValue(_SourceInfoColumns, _UpdatedByColumns, Base):
     """The value of a per-configuration variable in one configuration"""
 
     __tablename__ = "pyri_variable_values"

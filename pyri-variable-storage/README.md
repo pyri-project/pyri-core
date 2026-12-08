@@ -65,6 +65,9 @@ refuses to open a database:
   `DateTimeUTC` with the default clock.
 * A value's source (`VariableInfo.source_info`, see Adding variables) is in the `source_name` (text) and
   `source_uuid` (the 16 bytes) columns of the value's row, NULL when it has none.
+* `created_by_name`, `created_by_uuid` (on variables), `updated_by_name` and `updated_by_uuid` (on variables and
+  values) are the nodes that added and last changed them: the NodeName (NULL when the node has none) and the NodeID's
+  16 bytes, both NULL when unknown.
 
 ### Capabilities
 
@@ -111,14 +114,14 @@ setting the reset value leaves it. Only the source is kept: the rest of the sour
 the value's header, and `VariableInfo.source_info` returns those empty. Queries can use `source.name` and
 `source.uuid`.
 
-`VariableChange.updated_by` is the Robot Raconteur node (an `Identifier`: NodeName and NodeID) that made each change,
-so that a client can tell its own changes from others', and change filters can use `updated_by.name` and
-`updated_by.uuid`. A change the service makes itself, or a call in the service's process, is its own node's. The
-service finds the calling node with `ServerEndpoint.GetCurrentRemoteNodeID` and `GetCurrentRemoteNodeName`, which are
-newer than Robot Raconteur 1.3.2: with 1.3.2, a client's changes have an empty (unknown) `updated_by`. The node is
-reported by the client, not verified, so it says which node made a change, not which user. A tag's hidden `source`
-is the node's name (or NodeID) too. `VariableInfo.created_by` and `updated_by` (the nodes that added the variable and
-last changed it) are reserved: this version doesn't store them, and returns them empty.
+`VariableInfo.created_by` and `updated_by` are the Robot Raconteur nodes (an `Identifier`: NodeName and NodeID)
+that added the variable and that last changed it, and `VariableChange.updated_by` is the node that made each change,
+so that a client can tell its own changes from others'. A change the service makes itself, or a call in the
+service's process, is its own node's. The service finds the calling node with `ServerEndpoint.GetCurrentRemoteNodeID`
+and `GetCurrentRemoteNodeName`, which are newer than Robot Raconteur 1.3.2: with 1.3.2, a client's changes have an
+empty (unknown) `updated_by`. Both are reported by the client node, not verified, so they say which node made a
+change, not which user. Queries can use `created_by.name`, `created_by.uuid`, `updated_by.name` and
+`updated_by.uuid`. A tag's hidden `source` is the node's name (or NodeID) too.
 
 `VariableDefinition.uid` is `""` for a new random uid, or the uid to give the variable: one kept from a snapshot, or
 derived from an external data source, so that loading the same item again finds the same variable. The service
@@ -208,6 +211,7 @@ a document for each variable:
   "persistence": "normal", "doc": "...", "created_on": {"seconds": 0, "nanoseconds": 0},
   "updated_on": {"seconds": 0, "nanoseconds": 0}, "per_configuration": false,
   "source": {"name": "camera1", "uuid": "6f1c2a7e-3b4d-4c5e-8f90-a1b2c3d4e5f6"},
+  "created_by": {"name": "pyri-webui", "uuid": "..."}, "updated_by": {"name": "pyri-webui", "uuid": "..."},
   "tags": ["kind:image", "bundle:seq1=1", "image_sequence:seq1"],
   "tag": [{"category": "kind", "name": "image", "param": null}, {"category": "bundle", "name": "seq1", "param": [1]}]
 }

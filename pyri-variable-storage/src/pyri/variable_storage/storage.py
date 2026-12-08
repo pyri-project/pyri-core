@@ -318,6 +318,8 @@ class _VarMeta:
         "updated_on",
         "per_configuration",
         "source",
+        "created_by",
+        "updated_by",
         "tags",
         "required_capabilities",
         "query_doc",
@@ -479,6 +481,8 @@ class VariableStorageDB(object):
         m.doc = var.doc if var.doc is not None else ""
         m.created_on = self._ns_datetime(var.created_on)
         m.updated_on = self._ns_datetime(var.updated_on)
+        m.created_by = (var.created_by_name, var.created_by_uuid)
+        m.updated_by = (var.updated_by_name, var.updated_by_uuid)
         m.per_configuration = bool(var.per_configuration)
         # The source of the value clients see: for a per-configuration variable, the current configuration's
         m.source = _SourceInfoCodec.columns_of(
@@ -515,6 +519,8 @@ class VariableStorageDB(object):
             "updated_on": _datetime_doc(m.updated_on),
             "per_configuration": m.per_configuration,
             "source": _SourceInfoCodec.query_doc(m.source),
+            "created_by": _node_doc(*m.created_by),
+            "updated_by": _node_doc(*m.updated_by),
             "tags": m.tag_strings(),
             "tag": [
                 {
@@ -569,6 +575,7 @@ class VariableStorageDB(object):
         # CALL LOCKED! Set updated_on for a change to var, and return it
         now = self._now_after(var.updated_on)
         var.updated_on = _datetime_ns(now)
+        var.updated_by_name, var.updated_by_uuid = self._writer()
         return now
 
     def _record_change(self, change_type: str, var: models.Variable, updated_on):
@@ -643,9 +650,8 @@ class VariableStorageDB(object):
         res.per_configuration = m.per_configuration
         res.configuration = self._current_configuration if m.per_configuration else ""
         res.source_info = self._source_info_codec.from_columns(m.source)
-        # Not stored yet: empty (unknown). VariableChange.updated_by says who made each change
-        res.created_by = self._source_info_codec.identifier(None, None)
-        res.updated_by = self._source_info_codec.identifier(None, None)
+        res.created_by = self._source_info_codec.identifier(*m.created_by)
+        res.updated_by = self._source_info_codec.identifier(*m.updated_by)
         res.user_permissions = []
         res.group_permissions = []
         res.extended = {}
@@ -714,6 +720,7 @@ class VariableStorageDB(object):
                 row.value = b
                 _SourceInfoCodec.set_columns(row, source)
             row.updated_on = var.updated_on
+            row.updated_by_name, row.updated_by_uuid = var.updated_by_name, var.updated_by_uuid
         elif reset:
             var.reset_value = b
         else:
@@ -847,6 +854,7 @@ class VariableStorageDB(object):
         reset_value = d.reset_value if d.reset_value is not None else d.value
         reset_value = _rr_varvalue_to_bytes(reset_value, self._node)
         source = self._source_info_codec.value_columns(d.value, getattr(d, "source_info", None))
+        writer = self._writer()
         if d.per_configuration:
             # The value is the current configuration's
             var.per_configuration = True
@@ -855,6 +863,8 @@ class VariableStorageDB(object):
                 value=value,
                 reset_value=reset_value,
                 updated_on=_datetime_ns(ts_now.data),
+                updated_by_name=writer[0],
+                updated_by_uuid=writer[1],
             )
             _SourceInfoCodec.set_columns(row, source)
             var.configuration_values.append(row)
@@ -870,6 +880,8 @@ class VariableStorageDB(object):
         var.required_capabilities = ""
         var.created_on = _datetime_ns(ts_now.data)
         var.updated_on = _datetime_ns(ts_now.data)
+        var.created_by_name, var.created_by_uuid = writer
+        var.updated_by_name, var.updated_by_uuid = writer
         return var
 
     def _unused_uid(self):
@@ -1297,6 +1309,8 @@ class VariableStorageDB(object):
                         value=var.value,
                         reset_value=var.reset_value,
                         updated_on=var.updated_on,
+                        updated_by_name=var.updated_by_name,
+                        updated_by_uuid=var.updated_by_uuid,
                     )
                     _SourceInfoCodec.set_columns(row, _SourceInfoCodec.columns_of(var))
                     var.configuration_values.append(row)

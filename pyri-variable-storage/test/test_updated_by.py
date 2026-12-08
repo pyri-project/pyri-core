@@ -1,5 +1,4 @@
-"""VariableChange.updated_by: the Robot Raconteur node that made a change. VariableInfo.created_by and updated_by are
-reserved: this version returns them empty"""
+"""created_by and updated_by: the Robot Raconteur node that added or last changed a variable"""
 
 import uuid
 
@@ -56,8 +55,10 @@ def test_updated_by_service_itself(server):
     gen = db.getf_variable_changes("")
     db.add_variable3(_def(node, None, "v1", "a"), False)
     info = db.getf_variable_info("dev", "v1")
-    assert _ident(info.created_by) == ("", "") and _ident(info.updated_by) == ("", "")
+    assert _ident(info.created_by) == _node_ident(node) and _ident(info.updated_by) == _node_ident(node)
     assert [_ident(c.updated_by) for c in gen.Next().changes] == [_node_ident(node)]
+    found = db.query_variables('{"updated_by.uuid": "%s"}' % node.NodeID.ToString("D"))
+    assert [v.name for v in found] == ["v1"]
     # Change filters can use it
     mine = db.getf_variable_changes('{"updated_by.uuid": "%s"}' % node.NodeID.ToString("D"))
     db.setf_variable_value("dev", "v1", RR.VarValue("b", "string"))
@@ -96,9 +97,12 @@ def test_updated_by_client(tmp_path):
         gen = c2.getf_variable_changes("")
 
         c1.add_variable3(_def(client1, c1, "v1", "a"), False)
+        info = c2.getf_variable_info("dev", "v1")
+        assert _ident(info.created_by) == expected1 and _ident(info.updated_by) == expected1
+
         c2.setf_variable_value("dev", "v1", RR.VarValue("b", "string"))
         info = c1.getf_variable_info("dev", "v1")
-        assert _ident(info.created_by) == ("", "") and _ident(info.updated_by) == ("", "")
+        assert _ident(info.created_by) == expected1 and _ident(info.updated_by) == expected2
 
         # Each change says who made it, so a client can tell its own changes
         changes = gen.Next().changes
