@@ -81,3 +81,29 @@ Parameters:
 * value (float): The new pose component value in meters or degrees
 
 Return (Pose): The new pose with updated value
+
+## geometry_degrees_to_radians
+
+    geometry_degrees_to_radians(value)
+
+Convert an angle, or a list of angles such as a joint position, from degrees to radians. Joint positions
+are in radians.
+
+Parameters:
+
+* value (float or array): The angle or angles in degrees
+
+Return (float or array): The angle or angles in radians
+
+## geometry_radians_to_degrees
+
+    geometry_radians_to_degrees(value)
+
+Convert an angle, or a list of angles such as a joint position, from radians to degrees. Joint positions
+are in radians.
+
+Parameters:
+
+* value (float or array): The angle or angles in radians
+
+Return (float or array): The angle or angles in degrees

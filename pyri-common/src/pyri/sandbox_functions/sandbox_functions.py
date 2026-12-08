@@ -891,6 +891,39 @@ def geometry_pose_inv(pose):
     return geom_util.rox_transform_to_pose(T_res)
 
 
+def _convert_angles(value, convert):
+    a = convert(np.asarray(value, dtype=np.float64))
+    return float(a) if a.ndim == 0 else a.tolist()
+
+
+def geometry_degrees_to_radians(value):
+    """
+    Convert an angle, or a list of angles such as a joint position, from degrees to radians. Joint positions
+    are in radians.
+
+    Parameters:
+
+    * value (float or array): The angle or angles in degrees
+
+    Return (float or array): The angle or angles in radians
+    """
+    return _convert_angles(value, np.deg2rad)
+
+
+def geometry_radians_to_degrees(value):
+    """
+    Convert an angle, or a list of angles such as a joint position, from radians to degrees. Joint positions
+    are in radians.
+
+    Parameters:
+
+    * value (float or array): The angle or angles in radians
+
+    Return (float or array): The angle or angles in degrees
+    """
+    return _convert_angles(value, np.rad2deg)
+
+
 def proc_result_get():
     """
     Return the current procedure result. This result is used
@@ -966,6 +999,8 @@ def _get_sandbox_functions():
         "geometry_pose_component_set": geometry_pose_component_set,
         "geometry_pose_multiply": geometry_pose_multiply,
         "geometry_pose_inv": geometry_pose_inv,
+        "geometry_degrees_to_radians": geometry_degrees_to_radians,
+        "geometry_radians_to_degrees": geometry_radians_to_degrees,
         "proc_result_get": proc_result_get,
         "proc_result_set": proc_result_set,
     }

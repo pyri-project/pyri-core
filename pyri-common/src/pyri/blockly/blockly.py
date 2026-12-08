@@ -563,6 +563,36 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
 
     add_blockly_block(
         blocks,
+        category="Geometry",
+        blockly_json={
+            "type": "geometry_degrees_to_radians",
+            "message0": "degrees to radians %1",
+            "args0": [{"type": "input_value", "name": "VALUE"}],
+            "output": None,
+            "colour": 230,
+            "tooltip": "Convert an angle, or a list of angles such as a joint position, from degrees to radians",
+            "helpUrl": "",
+        },
+        sandbox_function=(sandbox_functions.geometry_degrees_to_radians, "VALUE"),
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Geometry",
+        blockly_json={
+            "type": "geometry_radians_to_degrees",
+            "message0": "radians to degrees %1",
+            "args0": [{"type": "input_value", "name": "VALUE"}],
+            "output": None,
+            "colour": 230,
+            "tooltip": "Convert an angle, or a list of angles such as a joint position, from radians to degrees",
+            "helpUrl": "",
+        },
+        sandbox_function=(sandbox_functions.geometry_radians_to_degrees, "VALUE"),
+    )
+
+    add_blockly_block(
+        blocks,
         category="Util",
         blockly_json={
             "type": "util_copy",
