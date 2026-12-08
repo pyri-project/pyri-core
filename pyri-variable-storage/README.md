@@ -75,16 +75,21 @@ copy is written again with `tools/update_database_schema.py`.
 
 `add_variable3(VariableDefinition definition, bool overwrite)` adds one variable, and
 `add_variables(VariableDefinition{list} definitions, bool overwrite)` adds several in one transaction: all or none,
-with their changes sent together. A `VariableDefinition` has the device, name, datatype, value, reset value, tags,
-persistence, default protection, doc, `per_configuration` and `extended`. Clients build one with
+with their changes sent together. A `VariableDefinition` has the uid, device, name, datatype, value, reset value,
+tags, persistence, default protection, doc, `per_configuration` and `extended`. Clients build one with
 `pyri.util.variable_storage.new_variable_definition` (pyri-common).
 
 Each variable has a `uid`, a globally unique identifier: 16 lowercase Crockford base32 characters (80 random bits,
 such as `3k7q0z9mxv2a8hfd`), assigned when it is added. Changing its value, tags or doc, or overwriting it with
 `overwrite`, keeps it; deleting the variable and adding it again gives a new one. `VariableInfo.uid` and
-`VariableChange.uid` return it. `getf_variable_info_by_uid(uid)` finds the variable (from the in-memory index, without a query), and
-queries can use `{"uid": "..."}`. The uid identifies the variable, not the database row: copying a variable into
+`VariableChange.uid` return it. `getf_variable_info_by_uid(uid)` finds the variable (from the in-memory index,
+without a query), and queries can use `{"uid": "..."}`. The uid identifies the variable, not the database row: copying a variable into
 another database as the same variable (a snapshot or restore) should keep it, and a duplicate gets a new one.
+
+`VariableDefinition.uid` is `""` for a new random uid, or the uid to give the variable: one kept from a snapshot, or
+derived from an external data source, so that loading the same item again finds the same variable. The service
+refuses a uid another variable has, or one that differs from the uid of the variable being overwritten (a variable's
+uid never changes). Uppercase is accepted and stored lowercase.
 
 The `extended` fields of the robdef structs are for later versions: this version returns them empty and ignores
 what clients send. They are not stored.

@@ -160,6 +160,16 @@ def new_variable_uid() -> str:
     return "".join(_UID_ALPHABET[(n >> (5 * i)) & 31] for i in range(UID_LENGTH))
 
 
+def check_variable_uid(uid: str) -> str:
+    """uid, checked: UID_LENGTH Crockford base32 characters. Uppercase is accepted and returned lowercase"""
+    u = uid.lower()
+    if len(u) != UID_LENGTH or any(c not in _UID_ALPHABET for c in u):
+        raise RR.InvalidArgumentException(
+            f"Invalid variable uid {uid!r}: it must be {UID_LENGTH} Crockford base32 characters ({_UID_ALPHABET})"
+        )
+    return u
+
+
 def _iso_now():
     return datetime.datetime.now(datetime.timezone.utc).isoformat()
 
@@ -571,21 +581,46 @@ class VariableStorageDB(object):
         if definitions is None or len(definitions) == 0:
             return
         seen = set()
+        seen_uids = set()
+        uids = []
         for d in definitions:
             self._check_definition(d)
             key = (d.device, d.name)
             if key in seen:
                 raise RR.InvalidArgumentException(f"Variable {d.device},{d.name} is defined twice")
             seen.add(key)
+            uid = check_variable_uid(d.uid) if d.uid else None
+            if uid is not None:
+                if uid in seen_uids:
+                    raise RR.InvalidArgumentException(f"The uid {uid} is given to more than one variable")
+                seen_uids.add(uid)
+            uids.append(uid)
 
         with self._lock:
             checked_tags = [self._check_tags(d.tags or []) for d in definitions]
             try:
                 changes = []
-                for d, tags in zip(definitions, checked_tags):
+                for d, tags, uid in zip(definitions, checked_tags, uids):
                     prev_var = self._find_variable(d.device, d.name)
                     if prev_var is not None and not overwrite:
                         raise RR.InvalidOperationException(f"Variable {d.name} already exists")
+                    # A variable's uid never changes, and belongs to one variable
+                    if uid is not None:
+                        if prev_var is not None and prev_var.uid != uid:
+                            raise RR.InvalidOperationException(
+                                f"Variable {d.device},{d.name} has the uid {prev_var.uid}, not {uid}: a variable's "
+                                "uid can't change"
+                            )
+                        if prev_var is None:
+                            holder = (
+                                self._session.query(models.Variable).filter(models.Variable.uid == uid).one_or_none()
+                            )
+                            if holder is not None:
+                                raise RR.InvalidOperationException(
+                                    f"The uid {uid} is already the uid of variable {holder.device},{holder.name}"
+                                )
+                    elif prev_var is not None:
+                        uid = prev_var.uid
                     # Overwriting a variable is a change to it, so its updated_on still increases
                     ts_now = RR.VarValue(
                         self._now_after(prev_var.updated_on if prev_var is not None else None),
@@ -595,7 +630,7 @@ class VariableStorageDB(object):
                         self._session.delete(prev_var)
                         self._session.flush()
                     # Overwriting keeps the variable's uid: it is still the same variable
-                    var = self._new_variable(d, tags, ts_now, prev_var.uid if prev_var is not None else None)
+                    var = self._new_variable(d, tags, ts_now, uid)
                     self._session.add(var)
                     self._session.flush()
                     if prev_var is not None:

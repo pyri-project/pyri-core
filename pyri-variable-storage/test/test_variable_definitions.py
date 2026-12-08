@@ -293,3 +293,38 @@ def test_new_variable_uid_is_random():
     uids = {storage.new_variable_uid() for _ in range(1000)}
     assert len(uids) == 1000
     assert storage.UID_LENGTH == 16 and all(len(u) == 16 for u in uids)
+
+
+def test_definition_uid(db, node):
+    uid = "0123456789abcdef"
+    db.add_variable3(_def(node, "dev", "v1", "a", uid=uid.upper()), False)  # Uppercase is stored lowercase
+    assert db.getf_variable_info("dev", "v1").uid == uid
+    assert db.getf_variable_info_by_uid(uid).name == "v1"
+
+    # Overwriting with the same uid, or none, keeps it; a different one is refused
+    db.add_variable3(_def(node, "dev", "v1", "b", uid=uid), True)
+    db.add_variable3(_def(node, "dev", "v1", "c"), True)
+    assert db.getf_variable_info("dev", "v1").uid == uid
+    with pytest.raises(RR.InvalidOperationException, match="can't change"):
+        db.add_variable3(_def(node, "dev", "v1", "d", uid="fedcba9876543210"), True)
+    assert db.getf_variable_value("dev", "v1").data == "c"
+
+    # Another variable's uid is refused
+    with pytest.raises(RR.InvalidOperationException, match="already the uid of variable dev,v1"):
+        db.add_variable3(_def(node, "dev", "v2", "a", uid=uid), False)
+
+    # Invalid uids are refused
+    for bad in ("0123456789abcde", "0123456789abcdefg", "0123456789abcdei", "0123456789abcde-"):
+        with pytest.raises(RR.InvalidArgumentException, match="Invalid variable uid"):
+            db.add_variable3(_def(node, "dev", "v2", "a", uid=bad), False)
+
+    # One uid twice in add_variables refuses all of them
+    other = "fedcba9876543210"
+    with pytest.raises(RR.InvalidArgumentException, match="more than one variable"):
+        db.add_variables([_def(node, "dev", "v2", "a", uid=other), _def(node, "dev", "v3", "a", uid=other)], False)
+    assert db.getf_variable_names("dev") == ["v1"]
+
+    # A deleted variable's uid can be given again: loading the same external item again
+    db.delete_variable("dev", "v1")
+    db.add_variable3(_def(node, "dev", "v1_renamed", "a", uid=uid), False)
+    assert db.getf_variable_info_by_uid(uid).name == "v1_renamed"

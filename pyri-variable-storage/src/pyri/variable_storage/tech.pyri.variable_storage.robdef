@@ -132,8 +132,11 @@ struct VariableValueAndInfo
     field varvalue{string} extended
 end
 
-# A variable to add, with add_variable3 or add_variables
+# A variable to add, with add_variable3 or add_variables. uid is "" for a new random uid, or the uid to give the
+# variable (16 Crockford base32 characters), such as one derived from an external data source or kept from a
+# snapshot. It is refused if another variable has it, or if it differs from the uid of the variable overwritten
 struct VariableDefinition
+    field string uid
     field string device
     field string name
     field string datatype
