@@ -392,3 +392,57 @@ def test_resolve_wheels_declared(tmp_path, monkeypatch):
     assert calls[0][-3:] == ["Pyri_Vision_Browser>=0.3", "other", "pyri-webui-browser==0.4.0"]
     with pytest.raises(Exception, match="No browser packages to install"):
         install.resolve_wheels([], PYODIDE_INFO, [], tmp_path, declared={})
+
+
+def test_read_pyodide_compiled_packages(tmp_path):
+    (tmp_path / "pyodide").mkdir()
+    lock = {
+        "info": PYODIDE_INFO,
+        "packages": {
+            "numpy": {"name": "numpy", "file_name": "numpy-2.4.6-cp314-cp314-pyemscripten_2026_0_wasm32.whl"},
+            "pyyaml": {"name": "PyYAML", "file_name": "pyyaml-6.0.3-cp314-cp314-pyemscripten_2026_0_wasm32.whl"},
+            "packaging": {"name": "packaging", "file_name": "packaging-25.0-py3-none-any.whl"},
+        },
+    }
+    (tmp_path / "pyodide" / "pyodide-lock.json").write_text(json.dumps(lock))
+    assert install.read_pyodide_compiled_packages(tmp_path) == {"numpy", "pyyaml"}
+
+
+def test_resolve_wheels_pyodide_compiled_not_built(tmp_path, monkeypatch):
+    """A package that only Pyodide's index has is not built from source when pip cannot find it, for example when the
+    index is down: building numpy from its sdist runs for a long time and cannot give a wheel for the browser"""
+    built = []
+
+    def fake_run(cmd, capture_output, text):
+        return type("R", (), {"returncode": 1, "stdout": "", "stderr": "No matching distribution found for NumPy"})()
+
+    monkeypatch.setattr(install.subprocess, "run", fake_run)
+    monkeypatch.setattr(install, "_run_pip", lambda args, markers=None: built.append(args))
+    with pytest.raises(Exception, match=r"no Pyodide wheel of NumPy .*pypi\.anaconda\.org.*pyemscripten_2026_0_wasm32"):
+        install.resolve_wheels(["x"], PYODIDE_INFO, [], tmp_path, pyodide_compiled={"numpy"})
+    assert built == []
+
+
+def test_check_indexes(monkeypatch):
+    calls = []
+
+    class Response(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            pass
+
+    def fake_urlopen(url, timeout):
+        calls.append((url, timeout))
+        if "down" in url:
+            raise install.urllib.error.URLError(TimeoutError("timed out"))
+        if "missing" in url:
+            raise install.urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+        return Response(b"<html>")
+
+    monkeypatch.setattr(install.urllib.request, "urlopen", fake_urlopen)
+    install.check_indexes(["https://ok.example/simple", "https://missing.example/simple/"], timeout=5)
+    assert calls == [("https://ok.example/simple/", 5), ("https://missing.example/simple/", 5)]
+    with pytest.raises(Exception, match=r"not responding: https://down\.example/simple \(timed out\)\. .*--offline"):
+        install.check_indexes(["https://ok.example/simple", "https://down.example/simple"])

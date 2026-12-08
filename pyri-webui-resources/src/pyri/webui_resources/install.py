@@ -30,6 +30,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path, PurePosixPath
@@ -174,9 +175,19 @@ def install_runtime(static_dir: Path, deps, offline=False):
     return read_pyodide_info(static_dir), installed
 
 
+def _read_pyodide_lock(static_dir: Path):
+    return json.loads((static_dir / "pyodide" / "pyodide-lock.json").read_text(encoding="utf-8"))
+
+
 def read_pyodide_info(static_dir: Path):
-    lock = json.loads((static_dir / "pyodide" / "pyodide-lock.json").read_text(encoding="utf-8"))
-    return lock["info"]
+    return _read_pyodide_lock(static_dir)["info"]
+
+
+def read_pyodide_compiled_packages(static_dir: Path):
+    """The canonical names of the packages Pyodide builds with compiled code (numpy, PyYAML, ...). Their wheels for the
+    browser come only from Pyodide's package index: they cannot be built here."""
+    packages = _read_pyodide_lock(static_dir)["packages"]
+    return {canonical_name(p["name"]) for p in packages.values() if not p["file_name"].endswith("-none-any.whl")}
 
 
 # -------- wheels
@@ -214,6 +225,28 @@ def pyodide_target(info):
         "--only-binary=:all:",
     ]
     return pip_args, markers, platform_tag, py
+
+
+def check_indexes(urls, timeout=20):
+    """Raise an exception naming the package indexes that do not respond within timeout seconds. pip waits on an index
+    that does not respond, with no output, for minutes."""
+    failed = []
+    for url in urls:
+        try:
+            with urllib.request.urlopen(url.rstrip("/") + "/", timeout=timeout) as f:
+                f.read(1)
+        except urllib.error.HTTPError:
+            pass  # The server responded
+        except Exception as e:
+            reason = getattr(e, "reason", None) or e
+            failed.append(f"{url} ({reason})")
+    if failed:
+        raise Exception(
+            "These package indexes are not responding: "
+            + ", ".join(failed)
+            + ". Try again later, or install without them: --offline, with the wheels from an earlier install given "
+            "to pip (-- --find-links DIR)"
+        )
 
 
 def _pip_cmd(args, markers=None):
@@ -262,10 +295,20 @@ def _requirement_name(req):
     return canonical_name(m.group(1)) if m else None
 
 
-def resolve_wheels(packages, info, pip_args, work_dir: Path, index_url=None, extra_index_urls=None, declared=None):
+def resolve_wheels(
+    packages,
+    info,
+    pip_args,
+    work_dir: Path,
+    index_url=None,
+    extra_index_urls=None,
+    declared=None,
+    pyodide_compiled=(),
+):
     """Resolve packages and their dependencies for the Pyodide runtime. declared: {canonical name: requirement} of
-    the declared browser packages; a package in packages with the same name replaces the declared one. Returns pip's
-    install report entries."""
+    the declared browser packages; a package in packages with the same name replaces the declared one.
+    pyodide_compiled: the canonical names of the packages that only come from Pyodide's index (see
+    read_pyodide_compiled_packages); they are never built from source. Returns pip's install report entries."""
     target_args, markers, _, _ = pyodide_target(info)
 
     reqs = []
@@ -319,6 +362,15 @@ def resolve_wheels(packages, info, pip_args, work_dir: Path, index_url=None, ext
         if not unavailable:
             sys.stderr.write(res.stdout + res.stderr)
             raise Exception("Could not resolve the browser wheels (pip output above)")
+        compiled = sorted(n for n in unavailable if canonical_name(n) in pyodide_compiled)
+        if compiled:
+            sys.stderr.write(res.stdout + res.stderr)
+            raise Exception(
+                f"pip found no Pyodide wheel of {', '.join(compiled)} (pip output above). Pyodide builds "
+                f"{'these packages' if len(compiled) > 1 else 'this package'} itself, and the wheels come from its "
+                f"package index ({index_url}): check that the index is reachable and has them for "
+                f"{target_args[1]}"
+            )
         for name in sorted(unavailable):
             _log(f"{name} has no wheel for Pyodide; building it from source")
             before = set(sdist_dir.glob("*.whl"))
@@ -403,9 +455,20 @@ def install(
         pip_args = list(pip_args)
         if offline:
             pip_args.append("--no-index")
+        else:
+            check_indexes([index_url or PYODIDE_INDEX_URL] + (extra_index_urls or [PYPI_INDEX_URL]))
         with tempfile.TemporaryDirectory() as tmp:
             declared = {k: b["requirement"] for k, b in merged["browser_packages"].items()}
-            entries = resolve_wheels(packages or [], info, pip_args, Path(tmp), index_url, extra_index_urls, declared)
+            entries = resolve_wheels(
+                packages or [],
+                info,
+                pip_args,
+                Path(tmp),
+                index_url,
+                extra_index_urls,
+                declared,
+                read_pyodide_compiled_packages(static_dir),
+            )
             manifest["wheels"] = download_wheels(entries, static_dir / "wheels")
         for w in manifest["wheels"]:
             _log(f"  {w}")
