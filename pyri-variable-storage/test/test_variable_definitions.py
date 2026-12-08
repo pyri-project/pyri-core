@@ -210,3 +210,26 @@ def test_variable_with_unsupported_capability_is_not_read(node, tmp_path):
         assert db.getf_variable_value("dev", "v2").data == "b"
     finally:
         db.close()
+
+
+def test_open_existing_database_before_robdefs_are_registered(node, tmp_path):
+    """The service opens the database before it registers its robdefs (see __main__): opening a database that has
+    variables must not need them"""
+    url = f"sqlite:///{tmp_path / 'db.sqlite'}"
+    db = VariableStorageDB(url, node=node)
+    db.RRServiceObjectInit(None, "")
+    db.add_variable3(_def(node, "globals", "v1", "a"), False)
+    db.close()
+
+    node2 = RR.RobotRaconteurNode()
+    node2.Init(1)
+    try:
+        db = VariableStorageDB(url, node=node2)
+        RRC.RegisterStdRobDefServiceTypes(node2)
+        robdef_plugins.register_all_plugin_robdefs(node2)
+        db.RRServiceObjectInit(None, "")
+        assert db.getf_variable_names("globals") == ["v1"]
+        assert db.getf_variable_value("globals", "v1").data == "a"
+        db.close()
+    finally:
+        node2.Shutdown()

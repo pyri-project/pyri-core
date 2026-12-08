@@ -226,11 +226,10 @@ class VariableStorageDB(object):
         self._journal = VariableChangeJournal()
         self._filters = VariableChangeFilters()
 
-        # The metadata of every variable, (device, name) -> _VarMeta. Loaded here, and updated with every change in
-        # _record_changes, which also sends the change notifications, so it can't drift from the database
-        self._cache = {}
-        for var in self._session.query(models.Variable):
-            self._cache_put(var)
+        # The metadata of every variable, (device, name) -> _VarMeta. Loaded on first use (see _cache), and updated
+        # with every change in _record_changes, which also sends the change notifications, so it can't drift from
+        # the database
+        self.__cache = None
 
     def _init_configurations(self):
         # A new database has one configuration, default, which is current. Exactly one is current
@@ -268,6 +267,21 @@ class VariableStorageDB(object):
         self._tags.load(self._session)
 
     @property
+    def _cache(self):
+        # CALL LOCKED (or from RRServiceObjectInit)! Loaded on first use, not in __init__: reading the variables'
+        # times needs the service's robdefs (com.robotraconteur.datetime), which are registered after the database
+        # is opened
+        if self.__cache is None:
+            self.__cache = {}
+            try:
+                for var in self._session.query(models.Variable):
+                    self._cache_put(var)
+            except:
+                self.__cache = None
+                raise
+        return self.__cache
+
+    @property
     def _datetime_util(self):
         if self.__datetime_util is None:
             self.__datetime_util = rr_datetime_util.DateTimeUtil(self._node)
@@ -297,6 +311,8 @@ class VariableStorageDB(object):
         self._tag_category = self._node.GetStructureType("tech.pyri.variable_storage.TagCategory")
         self._tag_definition = self._node.GetStructureType("tech.pyri.variable_storage.TagDefinition")
         self._variable_change_type = self._node.GetConstants("tech.pyri.variable_storage")["VariableChangeType"]
+        with self._lock:
+            self._cache
 
     # The metadata cache
 
