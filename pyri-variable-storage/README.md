@@ -34,6 +34,18 @@ This service may use any standard `--robotraconteur-*` service node options.
 
 This service adds the `--db-file=` and `--db-url=` options to `pyri-core`.
 
+## Database version
+
+A SQLite database is marked as a PyRI variable database with SQLite's `application_id` header field
+(`0x50795249`, "PyRI") and the version of its contents with `user_version` (currently 1). The service stamps a new
+database when it creates it, and refuses to open a database:
+
+* from PyRI 0.3 or earlier, which has neither field: those versions stored joint angles in degrees, and PyRI now
+  uses radians. Start a new database file.
+* from another application, or with another database version.
+
+Databases other than SQLite (`--db-url`) don't have these fields and are not checked.
+
 ## Change notifications
 
 `getf_variable_changes(filter)` returns a generator of the changes to variables, as they happen, so a client can

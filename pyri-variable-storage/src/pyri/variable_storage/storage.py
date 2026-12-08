@@ -6,6 +6,7 @@ from . import models
 from typing import List, Any, Dict
 import RobotRaconteur as RR
 from RobotRaconteurCompanion.Util import DateTimeUtil as rr_datetime_util
+import logging
 import threading
 
 from .changes import VariableChangeJournal, VariableChangeFilters, VariableChangesGenerator, VariableFilterError
@@ -23,6 +24,55 @@ def _rr_varvalue_from_bytes(b, node):
     return UnpackMessageElement(m, "varvalue", node=node)
 
 
+# SQLite header fields that identify a PyRI variable database (PRAGMA application_id) and the version of its
+# contents (PRAGMA user_version). Version 1: joint angles in radians (PyRI 0.4). Databases from before versioning
+# (PyRI 0.3 and earlier, which stored joint angles in degrees) are refused.
+PYRI_DATABASE_APPLICATION_ID = 0x50795249  # "PyRI"
+PYRI_DATABASE_VERSION = 1
+
+_log = logging.getLogger(__name__)
+
+
+class VariableStorageDatabaseError(Exception):
+    """The database is not a PyRI variable database this version can use"""
+
+
+def check_database_version(engine):
+    """Check that the database is a PyRI variable database of the version this code uses, and stamp a new (empty)
+    database. Raises VariableStorageDatabaseError. Only SQLite databases have the header fields: other databases
+    are not checked."""
+    if engine.dialect.name != "sqlite":
+        _log.warning(
+            "The variable storage can only check the version of SQLite databases: the %s database is not checked",
+            engine.dialect.name,
+        )
+        return
+    with engine.begin() as conn:
+        application_id = conn.exec_driver_sql("PRAGMA application_id").scalar()
+        version = conn.exec_driver_sql("PRAGMA user_version").scalar()
+        tables = {r[0] for r in conn.exec_driver_sql("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        if application_id == 0 and version == 0 and len(tables) == 0:
+            # A new database
+            conn.exec_driver_sql(f"PRAGMA application_id = {PYRI_DATABASE_APPLICATION_ID}")
+            conn.exec_driver_sql(f"PRAGMA user_version = {PYRI_DATABASE_VERSION}")
+            return
+        if application_id != PYRI_DATABASE_APPLICATION_ID:
+            if application_id == 0 and models.Variable.__tablename__ in tables:
+                raise VariableStorageDatabaseError(
+                    "The database was created by PyRI 0.3 or earlier, which stored joint angles in degrees. PyRI "
+                    "now uses radians, so the database can't be used: start a new database file"
+                )
+            raise VariableStorageDatabaseError(
+                f"The database is not a PyRI variable database (application_id {application_id:#010x})"
+            )
+        if version != PYRI_DATABASE_VERSION:
+            newer = " newer" if version > PYRI_DATABASE_VERSION else "n unknown"
+            raise VariableStorageDatabaseError(
+                f"The database was created by a{newer} version of PyRI (database version {version}; this version "
+                f"uses database version {PYRI_DATABASE_VERSION})"
+            )
+
+
 class VariableStorageDB(object):
     def __init__(
         self, connect_string: str = "sqlite:///:memory:", device_info=None, node: RR.RobotRaconteurNode = None
@@ -35,6 +85,7 @@ class VariableStorageDB(object):
         self.device_info = device_info
 
         self._engine = create_engine(connect_string)
+        check_database_version(self._engine)
         self._Session = sessionmaker(bind=self._engine)
         self._session: Session = self._Session()
         models.Base.metadata.create_all(self._engine)

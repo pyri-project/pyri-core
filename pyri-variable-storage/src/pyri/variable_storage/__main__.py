@@ -3,7 +3,7 @@ import RobotRaconteur as RR
 
 RRN = RR.RobotRaconteurNode.s
 import RobotRaconteurCompanion as RRC
-from .storage import VariableStorageDB
+from .storage import VariableStorageDB, VariableStorageDatabaseError
 import argparse
 from RobotRaconteurCompanion.Util.InfoFileLoader import InfoFileLoader
 from RobotRaconteurCompanion.Util.AttributesUtil import AttributesUtil
@@ -34,7 +34,12 @@ def main():
     else:
         db_url = args.db_url
 
-    db = VariableStorageDB(db_url, node=RRN)
+    try:
+        db = VariableStorageDB(db_url, node=RRN)
+    except VariableStorageDatabaseError as e:
+        # A clear message instead of a traceback: the user must choose another database
+        print(f"Variable storage: {e}", file=sys.stderr)
+        sys.exit(1)
 
     with PyriServiceNodeSetup(
         "tech.pyri.variable_storage",
