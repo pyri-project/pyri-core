@@ -460,6 +460,107 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
         sandbox_function=(sandbox_functions.global_variable_delete, "NAME"),
     )
 
+    def globals_block(block_type, message, args, tooltip, sandbox_function, output):
+        blockly_json = {
+            "type": block_type,
+            "message0": message,
+            "args0": args,
+            "colour": 330,
+            "tooltip": tooltip,
+            "helpUrl": "",
+        }
+        if output:
+            blockly_json["output"] = None
+        else:
+            blockly_json["previousStatement"] = None
+            blockly_json["nextStatement"] = None
+        add_blockly_block(blocks, category="Globals", blockly_json=blockly_json, sandbox_function=sandbox_function)
+
+    def name_field(name="NAME", text="global_name"):
+        return {"type": "field_input", "name": name, "text": text}
+
+    # Tags, bundles, configurations and queries (PLAN_0.5.md)
+    globals_block(
+        "global_variables_with_tag",
+        "globals with tag %1",
+        [name_field("TAG", "kind:joint_pose")],
+        "The names of the global variables with a tag. A tag without a param matches any param",
+        (sandbox_functions.global_variables_with_tag, "TAG"),
+        True,
+    )
+    globals_block(
+        "global_variable_tags",
+        "tags of global %1",
+        [name_field()],
+        "The tags of a global variable",
+        (sandbox_functions.global_variable_tags, "NAME"),
+        True,
+    )
+    globals_block(
+        "global_variable_tag_add",
+        "add tag %1 to global %2",
+        [name_field("TAG", "kind:joint_pose"), name_field()],
+        "Add a tag to a global variable",
+        (sandbox_functions.global_variable_tag_add, "NAME", "TAG"),
+        False,
+    )
+    globals_block(
+        "global_variable_tag_remove",
+        "remove tag %1 from global %2",
+        [name_field("TAG", "kind:joint_pose"), name_field()],
+        "Remove a tag from a global variable",
+        (sandbox_functions.global_variable_tag_remove, "NAME", "TAG"),
+        False,
+    )
+    globals_block(
+        "global_bundle_names",
+        "bundles of category %1",
+        [name_field("CATEGORY", "bundle")],
+        "The bundle names: every bundle (category bundle), or the bundles of a category such as image_sequence",
+        (sandbox_functions.global_bundle_names, "CATEGORY"),
+        True,
+    )
+    globals_block(
+        "global_bundle_variables",
+        "globals in bundle %1",
+        [name_field("BUNDLE", "bundle_name")],
+        "The global variables of a bundle, sorted by their keys",
+        (sandbox_functions.global_bundle_variables, "BUNDLE"),
+        True,
+    )
+    globals_block(
+        "global_bundle_add",
+        "add global %1 to bundle %2 with key %3",
+        [name_field(), name_field("BUNDLE", "bundle_name"), name_field("KEY", "")],
+        "Add a global variable to a bundle. The key (such as 3) orders the members, and may be empty",
+        (sandbox_functions.global_bundle_add, "BUNDLE", "NAME", "KEY"),
+        False,
+    )
+    globals_block(
+        "global_bundle_remove",
+        "remove global %1 from bundle %2",
+        [name_field(), name_field("BUNDLE", "bundle_name")],
+        "Remove a global variable from a bundle. The variable is not deleted",
+        (sandbox_functions.global_bundle_remove, "BUNDLE", "NAME"),
+        False,
+    )
+    globals_block(
+        "config_current",
+        "current configuration",
+        [],
+        "The current configuration, such as real or sim",
+        (sandbox_functions.config_current,),
+        True,
+    )
+    globals_block(
+        "global_variable_get_for_config",
+        "global %1 in configuration %2",
+        [name_field(), name_field("CONFIG", "sim")],
+        "The value of a per-configuration global variable in a configuration that may not be the current one",
+        (sandbox_functions.global_variable_get_for_config, "NAME", "CONFIG"),
+        True,
+    )
+
     add_blockly_block(
         blocks,
         category="Geometry",

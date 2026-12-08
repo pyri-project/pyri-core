@@ -636,9 +636,16 @@ def global_variable_get(global_name):
     Return (Any): The value of the variable.
     """
 
-    device_manager = PyriSandboxContext.device_manager
-    var_storage = device_manager.get_device_client("variable_storage", 1)
-    v = var_storage.getf_variable_value("globals", global_name).data
+    var_storage = _var_storage()
+    return _plain_value(var_storage, global_name, var_storage.getf_variable_value("globals", global_name).data)
+
+
+def _var_storage():
+    return PyriSandboxContext.device_manager.get_device_client("variable_storage", 1)
+
+
+def _plain_value(var_storage, global_name, v):
+    # A one-element array of a scalar datatype is a number
     if not isinstance(v, np.ndarray):
         return v
     var_info = var_storage.getf_variable_info("globals", global_name)
@@ -674,7 +681,7 @@ def global_variable_set(global_name, value):
     var_storage.setf_variable_value("globals", global_name, var_value)
 
 
-def global_variable_add(global_name, datatype, value, persistence, reset_value):
+def global_variable_add(global_name, datatype, value, persistence, reset_value, tags=None):
     """
     Adds a new variable to the global variable table. The variable must not
     already exist.
@@ -688,6 +695,7 @@ def global_variable_add(global_name, datatype, value, persistence, reset_value):
     * persistence (str): The persistence of the new variable. May be `normal`, `temporary`,
       `persistent`, or `constant`.
     * reset_value (Any): The reset value of the variable. May be `None` for no value.
+    * tags (list): Tags for the variable, such as `["kind:joint_pose", "bundle:poses=1"]`. May be `None`.
     """
 
     m = re.match("^[a-zA-Z](?:\\w*[a-zA-Z0-9])?$", global_name)
@@ -732,9 +740,9 @@ def global_variable_add(global_name, datatype, value, persistence, reset_value):
             global_name,
             rr_datatype,
             RR.VarValue(value, rr_datatype),
-            [],
+            list(tags or []),
             persistence=rr_pers,
-            reset_value=RR.VarValue(reset_value, rr_datatype),
+            reset_value=RR.VarValue(reset_value if reset_value is not None else value, rr_datatype),
             doc="User created variable",
         ),
         False,
@@ -754,6 +762,188 @@ def global_variable_delete(global_name):
     var_storage = device_manager.get_device_client("variable_storage", 1)
 
     var_storage.delete_variable("globals", global_name)
+
+
+def global_variable_tags(global_name):
+    """
+    Get the tags of a global variable, such as `["kind:joint_pose", "bundle:poses=2"]`.
+
+    Parameters:
+
+    * global_name (str): The name of the global variable
+
+    Return (list): The tags
+    """
+
+    return list(_var_storage().getf_variable_tags("globals", global_name))
+
+
+def global_variable_tag_add(global_name, tag):
+    """
+    Add a tag to a global variable. The tag's category and name must be defined (see the Globals panel's Edit Tags).
+
+    Parameters:
+
+    * global_name (str): The name of the global variable
+    * tag (str): The tag, `category:name` or `category:name=param`
+    """
+
+    _var_storage().add_variable_tags("globals", global_name, [tag])
+
+
+def global_variable_tag_remove(global_name, tag):
+    """
+    Remove a tag from a global variable. A tag's param is ignored: removing `bundle:poses` removes `bundle:poses=2`.
+
+    Parameters:
+
+    * global_name (str): The name of the global variable
+    * tag (str): The tag
+    """
+
+    _var_storage().remove_variable_tags("globals", global_name, [tag])
+
+
+def global_bundle_names(category="bundle"):
+    """
+    List the bundles of global variables, or the bundles of a bundle attribute category, such as
+    `global_bundle_names("image_sequence")` for the image sequences.
+
+    Parameters:
+
+    * category (str): `bundle` (default) for every bundle, or a bundle attribute category
+
+    Return (list): The bundle names, sorted
+    """
+
+    var_storage = _var_storage()
+    if category == "bundle":
+        return sorted(var_storage.getf_bundle_names("globals"))
+    return sorted(var_storage.query_tag_values(json.dumps({"device": "globals"}), category).keys())
+
+
+def global_bundle_variables(bundle):
+    """
+    The global variables of a bundle, sorted by their keys (the param of `bundle:<name>=<key>`).
+
+    Parameters:
+
+    * bundle (str): The bundle name
+
+    Return (list): The variable names
+    """
+
+    return [m.name for m in _var_storage().getf_bundle_variables("globals", bundle)]
+
+
+def global_bundle_add(bundle, global_name, key=""):
+    """
+    Add a global variable to a bundle.
+
+    Parameters:
+
+    * bundle (str): The bundle name
+    * global_name (str): The name of the global variable
+    * key (str): The variable's key in the bundle, such as `3` (sorted as a number), or `""` for none
+    """
+
+    _var_storage().add_to_bundle("globals", bundle, global_name, str(key) if key is not None else "")
+
+
+def global_bundle_remove(bundle, global_name):
+    """
+    Remove a global variable from a bundle. The variable is not deleted.
+
+    Parameters:
+
+    * bundle (str): The bundle name
+    * global_name (str): The name of the global variable
+    """
+
+    _var_storage().remove_from_bundle("globals", bundle, global_name)
+
+
+def config_current():
+    """
+    The current configuration, such as `real` or `sim`. A per-configuration global variable has a value for each
+    configuration, and `global_variable_get` returns the current configuration's.
+
+    Return (str): The name of the current configuration
+    """
+
+    return _var_storage().getf_current_configuration()
+
+
+def global_variable_get_for_config(global_name, config):
+    """
+    Get the value of a per-configuration global variable in a configuration that may not be the current one.
+
+    Parameters:
+
+    * global_name (str): The name of the global variable
+    * config (str): The configuration
+
+    Return (Any): The value of the variable in the configuration
+    """
+
+    var_storage = _var_storage()
+    v = var_storage.getf_variable_value_for_configuration("globals", global_name, config).data
+    return _plain_value(var_storage, global_name, v)
+
+
+def _global_filter(filter):
+    # A MongoDB query (a dict, or JSON text) on the global variables. Its device is always globals
+    if filter is None or filter == "":
+        filter = {}
+    if isinstance(filter, str):
+        filter = json.loads(filter)
+    assert isinstance(filter, dict), "The filter must be a dict, such as {'tags': 'kind:joint_pose'}"
+    return json.dumps({"$and": [{"device": "globals"}, filter]})
+
+
+def global_variable_query(filter):
+    """
+    Find global variables with a MongoDB query on each variable's name, datatype, doc, tags and more. For example
+    `global_variable_query({"tags": "kind:joint_pose"})`, or
+    `global_variable_query({"tags": {"$all": ["image_sequence:seq1", "kind:image"]}})`.
+
+    Parameters:
+
+    * filter (dict): The query
+
+    Return (list): The names of the matching variables, sorted
+    """
+
+    return sorted(v.name for v in _var_storage().query_variables(_global_filter(filter)))
+
+
+def global_variable_query_count(filter):
+    """
+    Count the global variables that match a MongoDB query (see `global_variable_query`).
+
+    Parameters:
+
+    * filter (dict): The query
+
+    Return (int): The number of matching variables
+    """
+
+    return int(_var_storage().query_variables_count(_global_filter(filter)))
+
+
+def global_variables_with_tag(tag):
+    """
+    The global variables with a tag. A tag without a param matches any param: `bundle:poses` matches
+    `bundle:poses=2`.
+
+    Parameters:
+
+    * tag (str): The tag, such as `kind:joint_pose`
+
+    Return (list): The names of the variables, sorted
+    """
+
+    return sorted(_var_storage().filter_variables("globals", "", [tag]))
 
 
 def _convert_to_pose(a):
@@ -996,6 +1186,18 @@ def _get_sandbox_functions():
         "global_variable_set": global_variable_set,
         "global_variable_add": global_variable_add,
         "global_variable_delete": global_variable_delete,
+        "global_variable_tags": global_variable_tags,
+        "global_variable_tag_add": global_variable_tag_add,
+        "global_variable_tag_remove": global_variable_tag_remove,
+        "global_bundle_names": global_bundle_names,
+        "global_bundle_variables": global_bundle_variables,
+        "global_bundle_add": global_bundle_add,
+        "global_bundle_remove": global_bundle_remove,
+        "config_current": config_current,
+        "global_variable_get_for_config": global_variable_get_for_config,
+        "global_variable_query": global_variable_query,
+        "global_variable_query_count": global_variable_query_count,
+        "global_variables_with_tag": global_variables_with_tag,
         "geometry_pose_new": geometry_pose_new,
         "geometry_pose_component_get": geometry_pose_component_get,
         "geometry_pose_component_set": geometry_pose_component_set,
