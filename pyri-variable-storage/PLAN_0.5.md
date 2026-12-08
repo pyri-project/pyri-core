@@ -2,7 +2,9 @@
 
 Status: draft for review. Nothing here is implemented yet.
 
-All of this lands before the 0.5 release. Database format version 1 has not been released, so these schema changes
+Everything except sections 5 and 6 (functions) lands before the 0.5 release. Snapshots (section 5) and the
+field-access functions (section 6) come in 0.5.x: neither changes the database schema. The schema parts of section 6
+(`subpath`, capabilities) do land before 0.5. Database format version 1 has not been released, so these schema changes
 stay format version 1. Every older database is already refused (see README, "Database version"). The robdef and
 Python APIs can break, because 0.5 already does.
 
@@ -13,6 +15,9 @@ General rules for everything below:
 - Future-proofing: every new or changed robdef struct gets `field varvalue{string} extended`. New database tables
   get an `extended` column (a packed `varvalue{string}`), so later features can add data without a schema change.
 - Each item is its own set of commits, with tests, so that it can be reviewed and reverted on its own.
+- Format version 1 is frozen once 0.5 ships. A unit test creates a fresh database and compares its schema (tables,
+  columns, types, indexes, `application_id`) with a committed copy. Any later schema change fails that test until
+  the format version is bumped and the copy is updated on purpose.
 
 ## 1. Rename "local device name" to "nickname"
 
@@ -56,6 +61,10 @@ A tag is `category:name` or `category:name=param`.
 
 A category says what the tag is for. Each category has a color, so the UI can tell tag purposes apart.
 
+Colors come from a fixed palette of 8 to 12 colors, chosen to be readable in both light and dark themes. Each
+category gets one when it is defined (plugins pick theirs, user categories get the next unused one). A user can
+override a category's color, with any color.
+
 | Category | Purpose | Names | Per variable |
 | --- | --- | --- | --- |
 | `kind` | What the data is: `kind:joint_pose`, `kind:image`, ... | defined | many |
@@ -81,8 +90,9 @@ bundle and says what kind of bundle it is: `image_sequence:seq1` means "bundle `
   purpose. The `bundle` tag stays the one generic mechanism that the UI and the bundle functions use. The
   attribute tag is what services and dialogs query: "list all image sequences" is a query on the
   `image_sequence` category.
-- The service keeps the two consistent. Adding `image_sequence:seq1` to a variable that isn't in `seq1` adds
-  `bundle:seq1` too. Removing the variable from `seq1` removes its attribute tags for `seq1`.
+- The service checks that the two agree, and refuses rather than fixing things silently. Adding
+  `image_sequence:seq1` to a variable that isn't in `seq1` raises an error, and so does removing `bundle:seq1` while
+  the variable still has a `seq1` attribute tag. Clients add or remove both tags in one call.
 - Plugins declare their bundle attribute categories, like any other category. pyri-vision declares
   `image_sequence` and `image_capture`. Users can add their own, for example `test_run`.
 - The UI colors a bundle's row with its members' bundle attribute category color, so the kind of a bundle shows
@@ -101,6 +111,9 @@ bundle and says what kind of bundle it is: `image_sequence:seq1` means "bundle `
   `kind:camera_calibration_intrinsic`, `kind:camera_calibration_extrinsic` and `kind:robot_origin_calibration`.
 - When the variable storage service starts, it writes the plugins' definitions into the database (insert or
   update). It never deletes definitions that users added.
+- Users can edit the doc and color of a plugin's category or tag, but can't delete it. When the service starts,
+  a user's edits are kept, not overwritten by the plugin's values. Users can delete their own definitions when no
+  variable uses them.
 - Users add categories and tags through the API (`add_tag_category`, `add_tag_definition`).
 - The service refuses a tag whose category or name is not defined, unless the category's names are open. It raises
   the new `VariableTagNotDefined` exception.
@@ -123,6 +136,8 @@ bundle and says what kind of bundle it is: `image_sequence:seq1` means "bundle `
   - Hidden metadata: created_on, and source (the user, the service or the plugin that added the tag).
   - extended.
   - It is unique on (variable_id, category, name). The service enforces the `one` cardinality.
+  - Indexed on (category, name, variable_id), for the bundle and category lookups (see the open question on
+    queries).
 
 ### Attributes are removed
 
@@ -242,7 +257,7 @@ which would have doubled the number of variables and needed naming rules for the
     `VariableConfigurationValueNotFound` exception. Its message names the configurations that do have a value.
   - `VariableInfo` gets `per_configuration` and `configuration`: the configuration whose value was returned, or
     `""` for a plain variable.
-  - Field access (section 6) works on the resolved value.
+  - Field access (section 6, in 0.5.x) will work on the resolved value.
 - Changing the current configuration sends a new change type, `configuration`, then a `value` change for each
   per-configuration variable. `VariableChange` gets a `configuration` field, which says which configuration's value
   changed. A write to a configuration that isn't current sends a change too, so editors showing it stay current.
@@ -261,7 +276,7 @@ which would have doubled the number of variables and needed naming rules for the
   - `getf_variable_value_for_configuration(device, name, config)`.
   - `setf_variable_value_for_configuration(device, name, config, value)`.
   - `delete_variable_value_for_configuration(device, name, config)`.
-- `add_variable2` (or its replacement) takes `per_configuration`.
+- `VariableDefinition` (see "Adding variables") has `per_configuration`.
 
 ### Device manager
 
@@ -276,7 +291,7 @@ The active devices are per-configuration variables, so a cell can have a `real` 
 Only one configuration is current at a time. Layered configurations (cell, then tool) could come later, through
 `extended`.
 
-## 5. Version capturing (snapshots in git)
+## 5. Version capturing (snapshots in git): 0.5.x
 
 Snapshots of the variables go to a parallel git repository, which can be pushed to GitHub.
 
@@ -307,6 +322,9 @@ Snapshots of the variables go to a parallel git repository, which can be pushed 
 
 Values stay as packed Robot Raconteur message elements. The service reads and writes fields inside a value.
 
+Before 0.5: `VariableChange.subpath` and the capabilities below, because they are schema and robdef. In 0.5.x: the
+field-access functions.
+
 - Functions:
   - `getf_variable_field(device, name, string subpath)`.
   - `setf_variable_field(device, name, string subpath, varvalue value)`.
@@ -335,10 +353,36 @@ can't read. Examples: compressed values, large values kept outside the row, encr
 - On open, the service refuses the database if it requires a capability this version doesn't support. On read, it
   raises an error for a variable whose required capabilities it doesn't support, instead of misreading the value.
 
+## Adding variables
+
+`add_variable2` is replaced by a struct, so that later options don't change the signature again:
+
+- `VariableDefinition`: device, name, datatype, value, reset_value, tags, persistence, default_protection, doc,
+  per_configuration, and `extended`.
+- `add_variable3(VariableDefinition definition, bool overwrite)` adds one variable.
+- `add_variables(VariableDefinition{list} definitions, bool overwrite)` adds several in one transaction: all or
+  none. The change notifications for the batch come together, so that the UI redraws once. A vision capture
+  creates its whole sequence (images, states and all their tags) with one call, so that a failed capture leaves no
+  partial bundle.
+- `add_variable` and `add_variable2` are removed.
+
+## Sandbox functions and blocks
+
+Procedures are how technicians use all this, so each feature gets sandbox functions and Blockly blocks, following
+the existing `global_variable_*` names:
+
+- Tags: `global_variable_tags(name)`, `global_variable_tag_add(name, tag)`, `global_variable_tag_remove(name, tag)`.
+- Bundles: `global_bundle_names(category="bundle")` lists bundles, or the bundles of a bundle attribute category
+  (`global_bundle_names("image_sequence")`). `global_bundle_variables(bundle)` returns the members, sorted by key.
+  `global_bundle_add(bundle, name, key)` and `global_bundle_remove(bundle, name)`.
+- Configurations: `config_current()`, and `global_variable_get_for_config(name, config)` for the advanced case.
+- `global_variable_add` takes tags.
+- List functions don't hide `display:quiet` variables: that tag only affects displays.
+
 ## Robdef changes, summarized
 
 - New exceptions: `VariableTagNotDefined` and `VariableConfigurationValueNotFound`.
-- New structs: `TagCategory`, `TagDefinition` and `Configuration`. All have `extended`.
+- New structs: `TagCategory`, `TagDefinition`, `Configuration` and `VariableDefinition`. All have `extended`.
 - `VariableInfo`:
   - attributes removed;
   - `per_configuration` and `configuration` added;
@@ -346,14 +390,13 @@ can't read. Examples: compressed values, large values kept outside the row, encr
 - `VariableChange`: `subpath`, `configuration` and `extended` added.
 - `VariableChangeList` and `VariableValueAndInfo`: `extended` added.
 - New `VariableChangeType`: `configuration`.
-- New functions for tags, bundles, configurations, per-configuration values, field access and `query_variables`, as above.
-- Removed: the attribute functions.
-- `add_variable2`'s attributes parameter is removed. Alternatively, replace `add_variable2` with
-  `add_variable3(VariableDefinition definition, bool overwrite)`, where the struct has `extended`, so that later
-  options don't change the signature again.
-- The robdef declares functions that storage.py doesn't implement: `reset_variables`,
-  `reset_variables_to_defaults`, and the permission functions (whose names also differ, singular in the robdef and
-  plural in the code). Implement them or remove them while the API is being changed anyway.
+- New functions for tags, bundles, configurations, per-configuration values, `add_variable3`, `add_variables` and
+  `query_variables`, as above. The field-access functions follow in 0.5.x.
+- Removed: the attribute functions, `add_variable` and `add_variable2`.
+- Removed: functions the robdef declares but storage.py never implemented: `reset_variables`,
+  `reset_variables_to_defaults`, and the permission functions (whose names also differed, singular in the robdef
+  and plural in the code). They can come back when there is a real need. The permission tables stay, unused, so
+  that adding the functions back needs no schema change.
 
 ## Client changes
 
@@ -371,29 +414,46 @@ can't read. Examples: compressed values, large values kept outside the row, encr
   "Show quiet" toggle, and the configuration shows in the status bar.
 - **MCP server design:** tools for field access, bundles and configurations.
 - **Integration tests:** a test for each feature. The existing tests move to the new tags and to nicknames.
+- **User documentation:** a short page for technicians on tags and their colors, bundles, "Show quiet" and
+  configurations, with the conventions (names, bundle attributes) written down. The design depends on people
+  following the conventions, so they need to be where people look.
 
 ## Order
 
 1. Nickname rename, one commit per repository. It is independent of the rest.
-2. Capabilities, `extended` fields and `subpath` (section 6, schema only). They are small, and the robdef should
-   have them first.
-3. Tags: schema, plugin factory, definitions, queries, mapping, removal of attributes, the clients.
+2. Capabilities, `extended` fields, `subpath`, the schema freeze test, and the robdef clean-up (removed functions,
+   `VariableDefinition`, `add_variable3`, `add_variables`). They are small, and the robdef should have them first.
+3. Tags: schema, plugin factory, definitions, colors, queries, mapping, removal of attributes, the clients.
 4. Bundles, `display:quiet`, `display:quiet_bundle`, "Show quiet", and vision captures moving to bundles.
 5. Configurations and per-configuration values, and the device manager's `real`/`sim`.
-6. Field access (section 6, functions).
-7. Version capturing, as its own package, after its open questions are settled.
+6. Sandbox functions and blocks, and the user documentation (each can also land with its feature).
+7. Tag 0.5.
+
+After 0.5 (0.5.x):
+
+8. Field access (section 6, functions).
+9. Version capturing, as its own package, after its open questions are settled.
+
+## Decided
+
+- Snapshots and field access: deferred to 0.5.x.
+- Tag colors: fixed palette, per category, with a user override.
+- Plugin tag definitions: users can edit doc and color, not delete them.
+- Unimplemented robdef functions: removed.
+- Configuration change while a program runs: refused.
+- `add_variable2`: replaced by `VariableDefinition`, `add_variable3` and `add_variables`.
+- Bundle attribute consistency: the service refuses, rather than fixing.
 
 ## Open questions
 
 - Are the tag categories and names above the ones you want? In particular `kind` versus one category per plugin,
   and `system` for PyRI's own tags.
-- Tag colors: a fixed palette, or any color the user picks?
-- Can users delete or edit tag definitions that a plugin declared? (Proposed: they can edit doc and color, and
-  can't delete them.)
 - Vision captures: names of the pair bundles and of the variables in them (`seq1_capture_01`,
   `seq1_capture_01_image`, `seq1_capture_01_state`)?
-- Should a configuration change be refused while a program runs, or only warn?
-- Snapshots: when are they taken (by hand, when a program runs, on a schedule)? Do they include images? Should the
-  git repository live next to the database file or somewhere configured? `git` CLI or dulwich?
-- `add_variable2`: change it, or replace it with `add_variable3(VariableDefinition)`?
-- `reset_variables`, `reset_variables_to_defaults` and the permission functions: implement them or remove them?
+- Queries: mingo can express every tag and bundle query, but it matches documents in memory, not in SQL. Either the
+  service keeps every variable's metadata (name, datatype, tags, not values) cached in memory and runs mingo over
+  that, or it fetches rows with SQL first. The cache is simple and fast for the sizes PyRI sees (thousands of
+  variables), and the service already sees every change, so keeping it current is easy. The SQL index is then
+  optional, but costs nothing.
+- Snapshots (0.5.x): when are they taken (by hand, when a program runs, on a schedule)? Do they include images?
+  Should the git repository live next to the database file or somewhere configured? `git` CLI or dulwich?
