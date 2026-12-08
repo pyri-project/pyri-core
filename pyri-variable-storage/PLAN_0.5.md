@@ -51,9 +51,7 @@ A category says what the tag is for. Each category has a color, so the UI can te
 | `kind` | What the data is: `kind:joint_pose`, `kind:image`, ... | defined | many |
 | `procedure` | Procedure language: `procedure:pyri`, `procedure:blockly` | defined | one |
 | `bundle` | Groups related variables (section 3) | open: any name | many |
-| `display` | How the UI shows the variable: `display:quiet` | defined | many |
-| `alias` | The alias a variable is a value of (section 4) | open | one |
-| `config` | The configuration that value belongs to (section 4) | defined | one |
+| `display` | How the UI shows the variable: `display:quiet`, `display:quiet-bundle` | defined | many |
 | `system` | Used by PyRI itself: `system:active_device`, `system:program`, `system:program_state` | defined | many |
 
 Notes:
@@ -116,7 +114,7 @@ replace that (section 3). Tag params and `extended` cover any other need.
 | `pyri`, `blockly` | `procedure:pyri`, `procedure:blockly` |
 | `program` | `system:program` |
 | `program_current_step` | `system:program_state` |
-| `active_device` | `system:active_device` (see section 4: device manager aliases) |
+| `active_device` | `system:active_device` (its value becomes per-configuration, section 4) |
 | `joint_pose` | `kind:joint_pose` |
 | `image`, `image_roi`, `image_template` | `kind:image`, `kind:image_roi`, `kind:image_template` |
 | `camera_calibration_intrinsic` / `_extrinsic` | `kind:camera_calibration_intrinsic` / `_extrinsic` |
@@ -133,7 +131,7 @@ replace that (section 3). Tag params and `extended` cover any other need.
 - In change notifications, `VariableChange.tags` are strings in the new form. The filter document also gets the
   structured tags.
 
-## 3. Bundles and `display:quiet`
+## 3. Bundles, `display:quiet` and `display:quiet-bundle`
 
 A bundle is a tag, not a variable: `bundle:<name>`, optionally `bundle:<name>=<key>`. The key orders the members
 or pairs them, for example the sample index.
@@ -146,8 +144,17 @@ or pairs them, for example the sample index.
 - Bundles don't nest. This is deliberately flat, because technicians struggle with hierarchy.
 - Bundle metadata (doc, color, created_on) is the bundle name's row in `pyri_tag_definitions`. It is created with
   the bundle's first member, and can be edited later.
-- `display:quiet` on a variable hides it in the flat lists. The UI shows each of its bundles as one row, and the
-  variable appears under every bundle it is in when the row is expanded.
+- Display tags:
+  - `display:quiet` on a variable hides it in the flat lists. The UI shows each of its bundles as one row, and the
+    variable appears under every bundle it is in when the row is expanded.
+  - `display:quiet-bundle=<bundle>` on a variable says that this bundle should not get a row of its own. If every
+    member of a bundle has it, the bundle isn't shown separately: its members are still reachable through their
+    other bundles. If only some members have it, the bundle is shown as usual. The param names the bundle, because
+    a variable can be in several bundles and only some of them are quiet. Without a param it applies to all the
+    variable's bundles.
+  - A variable that is quiet and has no visible bundle would be unreachable. Every display table (WebUI Globals
+    and Procedures, the VS Code trees, the selection lists in dialogs) gets a "Show quiet" option, off by default,
+    that shows all variables and all bundles.
 - Functions:
   - `getf_bundle_names(device)`.
   - `getf_bundle_variables(device, bundle)`: the members, with their keys.
@@ -157,46 +164,82 @@ or pairs them, for example the sample index.
     transaction. With `delete_variables`, it also deletes the members that are in no other bundle, and leaves the
     others in place. Each change sends its notification.
   - `setf_bundle_doc(device, bundle, doc)`.
-- Vision calibration moves to bundles:
-  - Capturing a sequence creates the images `seq1_0`, `seq1_1`, ..., each tagged `kind:image`,
-    `bundle:seq1=<i>` and `display:quiet`.
-  - Their system states are `seq1_0_system_state`, ..., tagged `kind:system_state` and `bundle:seq1=<i>`.
-  - An image and its state are paired by the same key.
+- Vision captures move to bundles, with two levels of grouping that stay flat (no bundle contains a bundle):
+  - The sequence bundle, `bundle:seq1`, holds the whole capture: every image and every system state. Its key
+    orders the members: `bundle:seq1=<i>`.
+  - Each image and its metadata (system state) also get a pair bundle named after the capture,
+    `seq1-capture-01`, `seq1-capture-02`, .... The pair bundle is how a calibration finds the state that belongs to
+    an image.
+  - Members are tagged `display:quiet` and `display:quiet-bundle=<pair bundle>`. In the lists, the user sees one
+    row, `seq1`. Expanding it shows the images and states, and the pair bundles stay out of the way.
+  - Variable names stay unique, as for every variable: `seq1-capture-01-image` and `seq1-capture-01-state` (the
+    exact names are an open question).
+  - Tags: `kind:image` and `kind:system_state`.
   - The newline-separated string variable and the `system_state` attribute go away.
-  - The calibration services and dialogs take a bundle name instead of an image sequence global.
-- UI: in the Globals panel and the VS Code Globals tree, bundles are rows or folders that expand to their members. A variable in several
-  bundles appears in each.
-  Each tag shows in its category's color.
+  - The calibration services and dialogs take the sequence bundle's name instead of an image sequence global. For
+    each `kind:image` member, in key order, they find its state through the pair bundle.
+- UI: in the Globals panel and the VS Code Globals tree, bundles are rows or folders that expand
+  to their members. A variable in several bundles appears in each. Each tag shows in its category's color.
 
-## 4. Aliases and configurations
+## 4. Per-configuration values (aliases)
 
-An alias is a variable of datatype `alias`. Its values are other variables, one for each configuration. Each value
-is tagged `alias:<alias name>` and `config:<configuration>`.
+A variable can hold one value for each configuration, for example `real` and `sim`. It is still one variable: one
+row, one name, one datatype, one set of tags and one doc. Only its value depends on the configuration. This
+replaces the earlier idea of an `alias` datatype whose values are separate variables tagged `alias:` and `config:`,
+which would have doubled the number of variables and needed naming rules for the hidden value variables.
 
-- Value variables are named `<alias>@<config>` by default, and are tagged `display:quiet`. They must have the
-  alias's target datatype, which is stored with the alias.
-- The current configuration is a service-wide setting, stored in the database. Its default is `default`.
-  - `getf_current_configuration()` reads it, and `setf_current_configuration(config)` changes it.
-  - Changing it sends a new change type, `configuration`, and then a `value` change for each alias.
-- Resolution, done in the service so that every client agrees:
-  - `getf_variable_value`, `getf_variable` and `setf_variable_value` on an alias use its value for the current
-    configuration. Writing writes the resolved value variable.
-  - If the alias has values for other configurations but none for the current one, the service raises the new
-    `VariableAliasNotResolved` exception, which names the configurations that do have a value.
-  - The variable info says what was resolved: `VariableInfo` gets `configuration` (the configuration that was used)
-    and `alias_target` (the value variable's name).
-- Advanced query functions, for a specific configuration:
-  - `getf_variable_for_configuration(device, name, config)`.
+### Schema
+
+- `pyri_configurations`: name (primary key), doc, created_on, is_current, extended. Exactly one row is current.
+  A new database has one configuration, `default`, which is current.
+- `pyri_variables` gets `per_configuration` (bool). For a per-configuration variable, the row's own value and
+  reset_value columns are unused.
+- `pyri_variable_values`: variable_id, configuration, value, reset_value, updated_on, extended. Unique on
+  (variable_id, configuration). Deleting a variable or a configuration deletes its values.
+
+### Behavior
+
+- The current configuration is service-wide, and stored in the database so that it survives restarts.
+- Resolution happens in the service, so that every client agrees:
+  - `getf_variable_value`, `getf_variable` and `setf_variable_value` on a per-configuration variable use the
+    value for the current configuration. Writing writes that value.
+  - If the variable has no value for the current configuration, the service raises the new
+    `VariableConfigurationValueNotFound` exception. Its message names the configurations that do have a value.
+  - `VariableInfo` gets `per_configuration` and `configuration`: the configuration whose value was returned, or
+    `""` for a plain variable.
+  - Field access (section 6) works on the resolved value.
+- Changing the current configuration sends a new change type, `configuration`, then a `value` change for each
+  per-configuration variable. `VariableChange` gets a `configuration` field, which says which configuration's value
+  changed. A write to a configuration that isn't current sends a change too, so editors showing it stay current.
+- The service refuses to change the configuration while a program is running. The program master tells it, or the
+  check reads `system:program_state`.
+- Converting: `setf_variable_per_configuration(device, name, true)` moves the variable's value into the current
+  configuration. Setting it back to `false` keeps the current configuration's value and deletes the others, after
+  the UI confirms.
+
+### Functions
+
+- Configurations: `getf_configurations()`, `add_configuration(name, doc)`, `delete_configuration(name)`,
+  `getf_current_configuration()`, `setf_current_configuration(name)`.
+- Advanced queries, for a configuration that isn't current:
+  - `getf_variable_configurations(device, name)`: the configurations that have a value.
+  - `getf_variable_value_for_configuration(device, name, config)`.
   - `setf_variable_value_for_configuration(device, name, config, value)`.
-  - `getf_variable_configurations(device, name)`.
-  - `add_alias(device, name, target_datatype, doc)`.
-- Device manager: the active devices are stored as aliases, so that a cell can have a `real` and a `sim`
-  configuration.
-  - When the configuration changes, the device manager switches devices.
-  - A device that has no value in the current configuration is not active. The device manager lists devices with
-    the advanced query, so the `VariableAliasNotResolved` rule doesn't stop it.
-- Only one configuration is current at a time. Layered configurations (cell, then tool) could come later, through
-  `extended`.
+  - `delete_variable_value_for_configuration(device, name, config)`.
+- `add_variable2` (or its replacement) takes `per_configuration`.
+
+### Device manager
+
+The active devices are per-configuration variables, so a cell can have a `real` and a `sim` configuration.
+
+- When the configuration changes, the device manager switches devices.
+- A device without a value in the current configuration is not active. The device manager lists devices with the
+  advanced queries, so `VariableConfigurationValueNotFound` doesn't stop it.
+
+### Later
+
+Only one configuration is current at a time. Layered configurations (cell, then tool) could come later, through
+`extended`.
 
 ## 5. Version capturing (snapshots in git)
 
@@ -208,7 +251,8 @@ Snapshots of the variables go to a parallel git repository, which can be pushed 
   - Images: PNG.
   - Other Robot Raconteur types: JSON with type info. If a type can't be shown that way, a packed binary file
     with a `.rrbin` extension.
-  - Metadata: `<name>.meta.yaml` holds the datatype, tags, doc, persistence and alias or configuration.
+  - Metadata: `<name>.meta.yaml` holds the datatype, tags, doc and persistence.
+  - Per-configuration variables: one value file per configuration, `<name>.<config>.json`.
 - Each snapshot is a commit. `snapshot.yaml` records the PyRI and plugin versions, the `database_id`, the current
   configuration and the change number.
 - Operations:
@@ -258,16 +302,16 @@ can't read. Examples: compressed values, large values kept outside the row, encr
 
 ## Robdef changes, summarized
 
-- New exceptions: `VariableTagNotDefined` and `VariableAliasNotResolved`.
-- New structs: `TagCategory` and `TagDefinition`. Both have `extended`.
+- New exceptions: `VariableTagNotDefined` and `VariableConfigurationValueNotFound`.
+- New structs: `TagCategory`, `TagDefinition` and `Configuration`. All have `extended`.
 - `VariableInfo`:
   - attributes removed;
-  - `configuration` and `alias_target` added;
+  - `per_configuration` and `configuration` added;
   - tags in the new form.
-- `VariableChange`: `subpath` and `extended` added.
+- `VariableChange`: `subpath`, `configuration` and `extended` added.
 - `VariableChangeList` and `VariableValueAndInfo`: `extended` added.
 - New `VariableChangeType`: `configuration`.
-- New functions for tags, bundles, configurations, aliases, field access and `query_variables`, as above.
+- New functions for tags, bundles, configurations, per-configuration values, field access and `query_variables`, as above.
 - Removed: the attribute functions.
 - `add_variable2`'s attributes parameter is removed. Alternatively, replace `add_variable2` with
   `add_variable3(VariableDefinition definition, bool overwrite)`, where the struct has `extended`, so that later
@@ -279,17 +323,17 @@ can't read. Examples: compressed values, large values kept outside the row, encr
 ## Client changes
 
 - **WebUI:**
-  - Procedures and Globals lists: tags in their category's colors, bundles collapsed (with `display:quiet`), and a
-    current-configuration selector.
+  - Procedures and Globals lists: tags in their category's colors, bundles collapsed (`display:quiet`,
+    `display:quiet-bundle`), a "Show quiet" option, and a current-configuration selector.
   - A dialog for creating a new tag type.
   - The Devices panel says "Nickname".
 - **pyri-robotics:** the jog panel's joint poses use `kind:joint_pose`.
 - **pyri-vision:** captures and calibrations use bundles (section 3). The ROI and template dialogs use the `kind`
   tags.
-- **Device manager:** aliases with `real` and `sim` configurations.
+- **Device manager:** per-configuration active devices, for `real` and `sim`.
 - **Program master:** `system:program` and `system:program_state`.
-- **VS Code extension:** the bridge uses the new tags. Bundles are folders in the Globals tree, and the
-  configuration shows in the status bar.
+- **VS Code extension:** the bridge uses the new tags. Bundles are folders in the Globals tree, with a
+  "Show quiet" toggle, and the configuration shows in the status bar.
 - **MCP server design:** tools for field access, bundles and configurations.
 - **Integration tests:** a test for each feature. The existing tests move to the new tags and to nicknames.
 
@@ -299,8 +343,8 @@ can't read. Examples: compressed values, large values kept outside the row, encr
 2. Capabilities, `extended` fields and `subpath` (section 6, schema only). They are small, and the robdef should
    have them first.
 3. Tags: schema, plugin factory, definitions, queries, mapping, removal of attributes, the clients.
-4. Bundles and `display:quiet`, and vision calibration moving to bundles.
-5. Aliases and configurations, and the device manager's `real`/`sim`.
+4. Bundles, `display:quiet`, `display:quiet-bundle`, "Show quiet", and vision captures moving to bundles.
+5. Configurations and per-configuration values, and the device manager's `real`/`sim`.
 6. Field access (section 6, functions).
 7. Version capturing, as its own package, after its open questions are settled.
 
@@ -311,7 +355,10 @@ can't read. Examples: compressed values, large values kept outside the row, encr
 - Tag colors: a fixed palette, or any color the user picks?
 - Can users delete or edit tag definitions that a plugin declared? (Proposed: they can edit doc and color, and
   can't delete them.)
-- Aliases: should the value variables be named `<alias>@<config>`, or should the user name them?
+- Vision captures: names of the pair bundles and of the variables in them (`seq1-capture-01`,
+  `seq1-capture-01-image`, `seq1-capture-01-state`)? Tags belong to variables, not bundles, so should a
+  bundle's metadata row also record a kind (for example `image_sequence`), so that dialogs can list only sequences?
+- Should a configuration change be refused while a program runs, or only warn?
 - Snapshots: when are they taken (by hand, when a program runs, on a schedule)? Do they include images? Should the
   git repository live next to the database file or somewhere configured? `git` CLI or dulwich?
 - `add_variable2`: change it, or replace it with `add_variable3(VariableDefinition)`?
