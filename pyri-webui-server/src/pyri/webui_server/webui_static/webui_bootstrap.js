@@ -1,6 +1,10 @@
 // Start the WebUI: load Pyodide and the browser wheels (both installed by pyri-webui-install and served by
 // pyri-webui-server), then run webui_bootstrap.py
 
+// How the WebUI static data directory differs from the installed packages (config.install_changes): the browser
+// packages can be older than the server's, for example after an update without pyri-webui-install
+let pyriInstallChanges = [];
+
 // Show that the WebUI could not start: a message box over the loading screen with the error details (the stack
 // trace), and buttons to copy the details and to reload. Drawn with plain DOM and loader.css, so it works whatever
 // failed to load. Also called from Python (pyri.webui_browser) when the WebUI fails. message replaces the default
@@ -26,6 +30,26 @@ function pyriShowLoadError(title, details, message) {
     pre.className = "pyri-load-error-details";
     pre.textContent = details;
 
+    // Stale browser packages are a likely cause, whatever the error says: say so first, with the fix
+    let note = null;
+    let noteText = "";
+    if (pyriInstallChanges.length > 0) {
+        note = document.createElement("div");
+        note.className = "pyri-load-error-note";
+        const p = document.createElement("p");
+        p.textContent = "The WebUI's browser packages don't match the PyRI packages installed on the server, " +
+            "which is a likely cause of this error. On the server, run pyri-webui-install, then restart " +
+            "pyri-core and reload this page. The differences:";
+        const list = document.createElement("ul");
+        for (const change of pyriInstallChanges) {
+            const item = document.createElement("li");
+            item.textContent = change;
+            list.append(item);
+        }
+        note.append(p, list);
+        noteText = p.textContent + "\n  " + pyriInstallChanges.join("\n  ") + "\n\n";
+    }
+
     const buttons = document.createElement("div");
     buttons.className = "pyri-load-error-buttons";
     const copy = document.createElement("button");
@@ -33,7 +57,7 @@ function pyriShowLoadError(title, details, message) {
     copy.textContent = "Copy details";
     copy.addEventListener("click", async () => {
         try {
-            await navigator.clipboard.writeText(title + "\n\n" + details);
+            await navigator.clipboard.writeText(title + "\n\n" + noteText + details);
             copy.textContent = "Copied";
         } catch (e) {
             // No clipboard access (not a secure context): select the text so it can be copied by hand
@@ -53,7 +77,11 @@ function pyriShowLoadError(title, details, message) {
     });
     buttons.append(copy, reload);
 
-    box.append(heading, text, pre, buttons);
+    box.append(heading, text);
+    if (note) {
+        box.append(note);
+    }
+    box.append(pre, buttons);
     document.body.append(box);
     reload.focus();
 }
@@ -81,6 +109,11 @@ async function webui_bootstrap() {
     let step = "Loading the WebUI configuration";
     try {
         const config = await (await pyriFetchOk("/config", "the WebUI configuration")).json();
+        pyriInstallChanges = Array.isArray(config.install_changes) ? config.install_changes : [];
+        if (pyriInstallChanges.length > 0) {
+            console.warn("The WebUI static data directory does not match the installed packages. Run " +
+                         "pyri-webui-install on the server:\n  " + pyriInstallChanges.join("\n  "));
+        }
         step = "Loading Pyodide";
         // packageBaseUrl: packages loaded by name come from the server too. Without it Pyodide downloads them from the
         // jsDelivr CDN, which the WebUI must not depend on.

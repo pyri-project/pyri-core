@@ -118,6 +118,29 @@
     margin: 0 0 0.75rem 0;
 }
 
+/* Stale browser packages (config.install_changes): the likely cause, shown above the details */
+#pyri-load-error .pyri-load-error-note {
+    margin: 0 0 0.75rem 0;
+    padding: 0.6rem 0.75rem;
+    background-color: #fff3cd;
+    border: 1px solid #ffda6a;
+    border-left: 0.3rem solid #997404;
+    border-radius: 0.25rem;
+    color: #523e02;
+}
+
+#pyri-load-error .pyri-load-error-note p {
+    margin: 0 0 0.4rem 0;
+    font-weight: 600;
+}
+
+#pyri-load-error .pyri-load-error-note ul {
+    margin: 0;
+    padding-left: 1.25rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    font-size: 0.85rem;
+}
+
 #pyri-load-error .pyri-load-error-details {
     flex: 1 1 auto;
     min-height: 6rem;

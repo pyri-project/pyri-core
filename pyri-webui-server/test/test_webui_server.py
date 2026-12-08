@@ -98,7 +98,7 @@ def test_static_page(server_url):
     assert content_type.startswith("text/javascript")
 
 
-def test_config(server_url):
+def test_config(server_url, static_dir):
     status, content_type, body = get(server_url, "/config")
     assert status == 200
     config = json.loads(body)
@@ -108,6 +108,11 @@ def test_config(server_url):
     assert config["wheels"] == [WHEEL]
     for k in ("blockly_block_names", "sandbox_function_names", "plugin_names"):
         assert isinstance(config[k], list)
+    # The test's manifest does not match the installed packages: the WebUI's error box shows the differences
+    from pyri.webui_server.webui_server import check_install_current
+
+    assert config["install_changes"] == check_install_current(MANIFEST, static_dir)
+    assert config["install_changes"]
 
 
 def test_installed_files(server_url):
