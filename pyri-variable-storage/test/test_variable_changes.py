@@ -8,10 +8,18 @@ from pyri.plugins import robdef as robdef_plugins
 from pyri.variable_storage import changes
 from pyri.variable_storage.changes import VariableChangeFilters, VariableChangeJournal, VariableFilterError
 from pyri.variable_storage.storage import VariableStorageDB
+from pyri.util.variable_storage import new_variable_definition
 
 
 def _string(s):
     return RR.VarValue(s, "string")
+
+
+def _add(db, device, name, value, tags=(), doc="", reset_value=None, overwrite=False, node=None, client=None):
+    """Add a string variable with add_variable3"""
+    node = node if node is not None else db._node
+    d = new_variable_definition(node, client, device, name, "string", value, tags, doc=doc, reset_value=reset_value)
+    db.add_variable3(d, overwrite)
 
 
 @pytest.fixture
@@ -51,14 +59,14 @@ def _seconds(dt):
 def test_filter_matching():
     filters = VariableChangeFilters()
     docs = [
-        {"device": "procedure", "name": "Pick_And_Place", "tags": ["pyri"], "change_type": "value"},
-        {"device": "procedure", "name": "b", "tags": ["other"], "change_type": "value"},
-        {"device": "globals", "name": "c", "tags": ["pyri"], "change_type": "value"},
-        {"device": "procedure", "name": "d", "tags": ["blockly"], "change_type": "deleted"},
+        {"device": "procedure", "name": "Pick_And_Place", "tags": ["procedure:pyri"], "change_type": "value"},
+        {"device": "procedure", "name": "b", "tags": ["bundle:other"], "change_type": "value"},
+        {"device": "globals", "name": "c", "tags": ["procedure:pyri"], "change_type": "value"},
+        {"device": "procedure", "name": "d", "tags": ["procedure:blockly"], "change_type": "deleted"},
     ]
-    f = filters.compile('{"device": "procedure", "tags": {"$in": ["pyri", "blockly"]}}')
+    f = filters.compile('{"device": "procedure", "tags": {"$in": ["procedure:pyri", "procedure:blockly"]}}')
     assert filters.test(f, docs) == [True, False, False, True]
-    f2 = filters.compile('{"change_type": {"$ne": "deleted"}, "tags": "pyri"}')
+    f2 = filters.compile('{"change_type": {"$ne": "deleted"}, "tags": "procedure:pyri"}')
     assert filters.test(f2, docs) == [True, False, True, False]
     # Case-insensitive matching uses $expr, not regular expressions
     f3 = filters.compile('{"$expr": {"$eq": [{"$toLower": "$name"}, "pick_and_place"]}}')
@@ -107,25 +115,19 @@ def test_filter_regex_hint():
 def test_changes_from_each_function(db, change_type_names):
     gen = db.getf_variable_changes("")
 
-    db.add_variable("dev1", "var1", "string", _string("a"), ["tag1"])
+    _add(db, "dev1", "var1", _string("a"), ["bundle:tag1"])
     db.setf_variable_value("dev1", "var1", _string("b"))
     db.setf_variable_reset_value("dev1", "var1", _string("c"))
-    db.add_variable_tags("dev1", "var1", ["tag2"])
-    db.add_variable_tags("dev1", "var1", ["tag2"])  # No change: the tag is there already
-    db.remove_variable_tags("dev1", "var1", ["tag2"])
-    db.remove_variable_tags("dev1", "var1", ["tag_not_there"])  # No change
+    db.add_variable_tags("dev1", "var1", ["bundle:tag2"])
+    db.add_variable_tags("dev1", "var1", ["bundle:tag2"])  # No change: the tag is there already
+    db.remove_variable_tags("dev1", "var1", ["bundle:tag2"])
+    db.remove_variable_tags("dev1", "var1", ["bundle:tag_not_there"])  # No change
     db.clear_variable_tags("dev1", "var1")
-    db.add_variable_attribute("dev1", "var1", "a1", "v1")
-    db.remove_variable_attribute("dev1", "var1", "a1")
-    db.add_variable_attribute("dev1", "var1", "a2", "v2")
-    db.clear_variable_attributes("dev1", "var1")
     db.setf_variable_doc("dev1", "var1", "doc")
-    db.add_variable2(
-        "dev1", "var1", "string", _string("d"), ["tag3"], {}, 0, _string("d"), 2, [], "doc2", True
-    )  # Overwrite
-    db.add_variable2("dev1", "var2", "string", _string("e"), ["tag4"], {}, 0, _string("e"), 2, [], "", True)
+    _add(db, "dev1", "var1", _string("d"), ["bundle:tag3"], doc="doc2", overwrite=True)  # Overwrite
+    _add(db, "dev1", "var2", _string("e"), ["bundle:tag4"], overwrite=True)
     db.delete_variable("dev1", "var1")
-    db.add_variable("dev2", "var3", "string", _string("f"), [])
+    _add(db, "dev2", "var3", _string("f"), [])
     db.delete_device("dev2")
     db.delete_device("dev_not_there")  # No change
 
@@ -135,10 +137,6 @@ def test_changes_from_each_function(db, change_type_names):
         ("added", "dev1", "var1"),
         ("value", "dev1", "var1"),
         ("value", "dev1", "var1"),
-        ("info", "dev1", "var1"),
-        ("info", "dev1", "var1"),
-        ("info", "dev1", "var1"),
-        ("info", "dev1", "var1"),
         ("info", "dev1", "var1"),
         ("info", "dev1", "var1"),
         ("info", "dev1", "var1"),
@@ -155,19 +153,19 @@ def test_changes_from_each_function(db, change_type_names):
 
     # The change carries the variable's datatype and tags, and for deleted, the ones it had
     assert res.changes[0].datatype == "string"
-    assert list(res.changes[0].tags) == ["tag1"]
-    assert list(res.changes[3].tags) == ["tag1", "tag2"]
-    assert list(res.changes[14].tags) == ["tag3"]
-    assert _seconds(res.changes[16].updated_on) == (0, 0)
+    assert list(res.changes[0].tags) == ["bundle:tag1"]
+    assert list(res.changes[3].tags) == ["bundle:tag1", "bundle:tag2"]
+    assert list(res.changes[10].tags) == ["bundle:tag3"]
+    assert _seconds(res.changes[12].updated_on) == (0, 0)
     gen.Close()
 
 
 def test_updated_on_increases_and_matches_info(db):
     gen = db.getf_variable_changes('{"name": "var1"}')
-    db.add_variable("dev1", "var1", "string", _string("a"), [])
+    _add(db, "dev1", "var1", _string("a"), [])
     for i in range(50):
         db.setf_variable_value("dev1", "var1", _string(str(i)))
-    db.add_variable_tags("dev1", "var1", ["t"])
+    db.add_variable_tags("dev1", "var1", ["bundle:t"])
     db.setf_variable_doc("dev1", "var1", "doc")
 
     res = gen.Next()
@@ -181,17 +179,17 @@ def test_updated_on_increases_and_matches_info(db):
 
 def test_getf_variable(db):
     gen = db.getf_variable_changes("")
-    db.add_variable2("dev1", "var1", "string", _string("a"), ["t1"], {"k": "v"}, 0, _string("r"), 2, [], "doc1", False)
+    _add(db, "dev1", "var1", _string("a"), ["bundle:t1"], doc="doc1", reset_value=_string("r"))
     db.setf_variable_value("dev1", "var1", _string("b"))
     v = db.getf_variable("dev1", "var1")
     assert v.value.data == "b" and v.value.datatype == "string"
     assert v.doc == "doc1"
     assert v.info.name == "var1" and v.info.device == "dev1" and v.info.datatype == "string"
-    assert list(v.info.tags) == ["t1"] and dict(v.info.attributes) == {"k": "v"}
+    assert list(v.info.tags) == ["bundle:t1"]
     # The value comes with the updated_on of the last change, which the change stream gives too
     res = gen.Next()
     assert _seconds(v.info.updated_on) == _seconds(res.changes[-1].updated_on)
-    db.add_variable("dev1", "var2", "string", _string("c"), [])
+    _add(db, "dev1", "var2", _string("c"), [])
     assert db.getf_variable("dev1", "var2").doc == ""
     with pytest.raises(RR.RobotRaconteurException):
         db.getf_variable("dev1", "not_there")
@@ -199,10 +197,10 @@ def test_getf_variable(db):
 
 
 def test_filter_and_reset(db, change_type_names):
-    gen = db.getf_variable_changes('{"device": "procedure", "tags": {"$in": ["pyri", "blockly"]}}')
-    db.add_variable("procedure", "p1", "string", _string("a"), ["pyri"])
-    db.add_variable("procedure", "p2", "string", _string("a"), ["other"])
-    db.add_variable("globals", "g1", "string", _string("a"), ["pyri"])
+    gen = db.getf_variable_changes('{"device": "procedure", "tags": {"$in": ["procedure:pyri", "procedure:blockly"]}}')
+    _add(db, "procedure", "p1", _string("a"), ["procedure:pyri"])
+    _add(db, "procedure", "p2", _string("a"), ["bundle:other"])
+    _add(db, "globals", "g1", _string("a"), ["procedure:pyri"])
     db.setf_variable_value("procedure", "p1", _string("b"))
     db.delete_device("globals")  # A reset is returned whatever the filter
     res = gen.Next()
@@ -215,9 +213,9 @@ def test_filter_and_reset(db, change_type_names):
 
 
 def test_generator_starts_at_now(db, change_type_names):
-    db.add_variable("dev1", "before", "string", _string("a"), [])
+    _add(db, "dev1", "before", _string("a"), [])
     gen = db.getf_variable_changes("")
-    db.add_variable("dev1", "after", "string", _string("a"), [])
+    _add(db, "dev1", "after", _string("a"), [])
     assert _summary(gen.Next(), change_type_names) == [("added", "dev1", "after")]
     gen.Close()
 
@@ -225,7 +223,7 @@ def test_generator_starts_at_now(db, change_type_names):
 def test_next_timeout(db, monkeypatch):
     monkeypatch.setattr(changes, "NEXT_TIMEOUT_SECONDS", 0.2)
     gen = db.getf_variable_changes('{"device": "watched"}')
-    db.add_variable("other", "var1", "string", _string("a"), [])  # Filtered out: Next keeps waiting
+    _add(db, "other", "var1", _string("a"), [])  # Filtered out: Next keeps waiting
     t = time.monotonic()
     res = gen.Next()
     assert res.complete
@@ -238,11 +236,11 @@ def test_fall_behind(db, monkeypatch, change_type_names):
     db._journal = VariableChangeJournal(max_changes=5)
     gen = db.getf_variable_changes("")
     for i in range(10):
-        db.add_variable("dev1", f"var{i}", "string", _string("a"), [])
+        _add(db, "dev1", f"var{i}", _string("a"), [])
     res = gen.Next()
     assert not res.complete, "Changes were missed, so the client must reload"
     assert [c.name for c in res.changes] == [f"var{i}" for i in range(5, 10)]
-    db.add_variable("dev1", "var10", "string", _string("a"), [])
+    _add(db, "dev1", "var10", _string("a"), [])
     res = gen.Next()
     assert res.complete
     assert _summary(res, change_type_names) == [("added", "dev1", "var10")]
@@ -253,7 +251,7 @@ def test_most_changes_per_next(db, monkeypatch):
     monkeypatch.setattr(changes, "MAX_CHANGES_PER_NEXT", 3)
     gen = db.getf_variable_changes("")
     for i in range(7):
-        db.add_variable("dev1", f"var{i}", "string", _string("a"), [])
+        _add(db, "dev1", f"var{i}", _string("a"), [])
     assert [len(gen.Next().changes) for _ in range(3)] == [3, 3, 1]
     gen.Close()
 
@@ -309,7 +307,7 @@ def test_async_next(db, change_type_names, monkeypatch):
     gen = db.getf_variable_changes('{"device": "watched"}')
 
     # A change already there is returned at once
-    db.add_variable("watched", "v1", "string", _string("a"), [])
+    _add(db, "watched", "v1", _string("a"), [])
     done, out = _async_next(gen)
     assert done.wait(2)
     assert out["err"] is None
@@ -317,7 +315,7 @@ def test_async_next(db, change_type_names, monkeypatch):
 
     # A change that does not match keeps it waiting; one that does ends the wait
     done, out = _async_next(gen)
-    db.add_variable("other", "v2", "string", _string("a"), [])
+    _add(db, "other", "v2", _string("a"), [])
     assert not done.wait(0.2)
     db.setf_variable_value("watched", "v1", _string("b"))
     assert done.wait(2)
@@ -338,7 +336,7 @@ def test_async_next_busy(db):
     done2, out2 = _async_next(gen)
     assert done2.wait(2)
     assert isinstance(out2["err"], RR.InvalidOperationException)
-    db.add_variable("dev1", "v1", "string", _string("a"), [])
+    _add(db, "dev1", "v1", _string("a"), [])
     assert done1.wait(2) and out1["err"] is None
     gen.Close()
 
@@ -399,8 +397,8 @@ def test_changes_rr(tmp_path, monkeypatch):
         }
 
         gen = c.getf_variable_changes('{"device": "procedure"}')
-        c.add_variable("procedure", "p1", "string", _string("a"), ["pyri"])
-        c.add_variable("globals", "g1", "string", _string("a"), [])
+        _add(c, "procedure", "p1", _string("a"), ["procedure:pyri"], node=client_node, client=c)
+        _add(c, "globals", "g1", _string("a"), [], node=client_node, client=c)
         c.setf_variable_value("procedure", "p1", _string("b"))
         res = gen.Next()
         assert res.complete
@@ -412,7 +410,7 @@ def test_changes_rr(tmp_path, monkeypatch):
         # A Next that waits over Robot Raconteur, ended by a change
         def later():
             time.sleep(0.3)
-            c.add_variable("procedure", "p2", "string", _string("a"), [])
+            _add(c, "procedure", "p2", _string("a"), [], node=client_node, client=c)
 
         th = threading.Thread(target=later)
         th.start()

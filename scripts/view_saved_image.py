@@ -1,5 +1,6 @@
 from pyri.device_manager_client import DeviceManagerClient
 from RobotRaconteur.Client import *
+import json
 import time
 import cv2
 from RobotRaconteurCompanion.Util.ImageUtil import ImageUtil
@@ -16,7 +17,20 @@ d.connect_device("variable_storage")
 
 var_storage = d.get_device_client("variable_storage", 1)
 
-var = var_storage.getf_variable_value("globals", image_name)
+
+def sequence_image_names(sequence):
+    """The images of the image sequence (a bundle with image_sequence:<sequence>), in order"""
+    images = {
+        v.name
+        for v in var_storage.query_variables(
+            json.dumps({"device": "globals", "tags": {"$all": [f"image_sequence:{sequence}", "kind:image"]}})
+        )
+    }
+    return [m.name for m in var_storage.getf_bundle_variables("globals", sequence) if m.name in images]
+
+
+image_names = sequence_image_names(image_name)
+var = None if image_names else var_storage.getf_variable_value("globals", image_name)
 
 
 def show_image(image):
@@ -28,16 +42,14 @@ def show_image(image):
     cv2.waitKey()
 
 
-if var.datatype == "com.robotraconteur.image.CompressedImage":
+if var is not None and var.datatype == "com.robotraconteur.image.CompressedImage":
     show_image(var.data)
-elif var.datatype == "string":
-    image_names = var.data.splitlines()
+elif image_names:
     print(image_names)
     for image_name2 in image_names:
         var2 = var_storage.getf_variable_value("globals", image_name2)
         show_image(var2.data)
-        var2_attr = var_storage.getf_variable_attributes("globals", image_name2)
-        print(var2_attr)
+        print(var_storage.getf_variable_info("globals", image_name2).tags)
 else:
     assert False, "Invalid variable type"
 

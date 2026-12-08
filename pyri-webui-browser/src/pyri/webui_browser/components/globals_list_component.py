@@ -11,12 +11,25 @@ from ..variable_changes import VariableChangeWatcher
 from .procedure_util import run_procedure, stop_all_procedure, new_blockly_procedure, do_stop_all
 import json
 import re
+from pyri.util.variable_storage import new_variable_definition
+from ..variable_tags_ui import (
+    BUNDLE_ACTIONS_HTML,
+    bundle_row,
+    delete_bundle_dialog,
+    edit_variable_tags,
+    load_tag_styles,
+)
+from ..variable_rows import BundleEntry, build_entries
+from .. import configuration_ui
 
 
 @VueComponent
 class PyriGlobalsListComponent(PyriVue):
     vue_template = (
-        importlib.resources.files(__package__).joinpath("globals_list_component.html").read_text(encoding="utf-8")
+        importlib.resources.files(__package__)
+        .joinpath("globals_list_component.html")
+        .read_text(encoding="utf-8")
+        .replace("<!-- CONFIGURATION_DROPDOWN -->", configuration_ui.CONFIGURATION_DROPDOWN_HTML)
     )
 
     vue_components = {"BootstrapTable": js.window.BootstrapTable}
@@ -27,23 +40,39 @@ class PyriGlobalsListComponent(PyriVue):
         lambda vue: [
             {"field": "select", "checkbox": True},
             {"field": "variable_name", "title": "Name"},
+            {"field": "bundle", "title": "Bundle"},
             {"field": "docstring", "title": "Docstring"},
             {"field": "data_type", "title": "Data Type"},
-            {"field": "tags", "title": "Tags"},
+            {"field": "configuration", "title": "Configuration"},
+            {"field": "tags", "title": "Tags", "escape": False},
             {"field": "modified", "title": "Modified"},
             {
                 "field": "actions",
                 "title": "Actions",
                 "searchable": False,
-                "formatter": lambda a, b, c, d: (
-                    """
+                "formatter": lambda a, row, c, d: (
+                    BUNDLE_ACTIONS_HTML
+                    if row.row_kind == "bundle"
+                    else (
+                        """
                                             <a class="globals_table_open" title="Open Variable"><i class="fas fa-2x fa-folder-open"></i></a>&nbsp;
                                             <a class="globals_table_copy" title="Copy Variable"><i class="fas fa-2x fa-copy"></i></a>&nbsp;
+                                            <a class="globals_table_tags" title="Edit Tags"><i class="fas fa-2x fa-tags"></i></a>&nbsp;
+                                            <a class="globals_table_per_configuration" title="Per-Configuration Value"><i class="fas fa-2x fa-sliders-h"></i></a>&nbsp;
                                             <a class="globals_table_info" title="Variable Info"><i class="fas fa-2x fa-info-circle"></i></a>&nbsp;
                                             <a class="globals_table_remove" title="Delete Variable"><i class="fas fa-2x fa-trash"></i></a>
                                             """
+                    )
                 ),
                 "events": {
+                    "click .pyri_bundle_toggle": js.Function.new(
+                        "vue_this",
+                        "return (function (e, value, row, d) { vue_this.bundle_toggle(row.variable_name); })",
+                    )(vue),
+                    "click .pyri_bundle_delete": js.Function.new(
+                        "vue_this",
+                        "return (function (e, value, row, d) { vue_this.bundle_delete(row.variable_name); })",
+                    )(vue),
                     "click .globals_table_open": js.Function.new(
                         "vue_this",
                         "return (function (e, value, row, d) { vue_this.variable_open(row.variable_name); })",
@@ -51,6 +80,14 @@ class PyriGlobalsListComponent(PyriVue):
                     "click .globals_table_copy": js.Function.new(
                         "vue_this",
                         "return (function (e, value, row, d) { vue_this.variable_copy(row.variable_name); })",
+                    )(vue),
+                    "click .globals_table_tags": js.Function.new(
+                        "vue_this",
+                        "return (function (e, value, row, d) { vue_this.variable_tags(row.variable_name); })",
+                    )(vue),
+                    "click .globals_table_per_configuration": js.Function.new(
+                        "vue_this",
+                        "return (function (e, value, row, d) { vue_this.variable_per_configuration(row.variable_name); })",
                     )(vue),
                     "click .globals_table_info": js.Function.new(
                         "vue_this",
@@ -83,9 +120,16 @@ class PyriGlobalsListComponent(PyriVue):
         }
     )
 
+    show_quiet = vue_data(lambda: False)
+    configurations = vue_data(lambda: [])
+    configuration = vue_data(lambda: "")
+
     def __init__(self):
         super().__init__()
         self._variable_changes = None
+        self._infos = []
+        self._styles = None
+        self._expanded = set()
 
     def core_ready(self):
         super().core_ready()
@@ -113,26 +157,32 @@ class PyriGlobalsListComponent(PyriVue):
             var_storage = self.core.device_manager.get_device_subscription("variable_storage").GetDefaultClient()
             var_consts = RRN.GetConstants("tech.pyri.variable_storage", var_storage)
             variable_persistence = var_consts["VariablePersistence"]
-            variable_protection_level = var_consts["VariableProtectionLevel"]
-            procedure = await var_storage.async_getf_variable_value("globals", name, None)
-            tags = await var_storage.async_getf_variable_tags("globals", name, None)
-            doc = await var_storage.async_getf_variable_doc("globals", name, None)
-            await var_storage.async_add_variable2(
-                "globals",
-                copy_name,
-                "string",
-                procedure,
-                tags,
-                {},
-                variable_persistence["normal"],
-                None,
-                variable_protection_level["read_write"],
-                [],
-                doc,
+            value = await var_storage.async_getf_variable_value("globals", name, None)
+            info = await var_storage.async_getf_variable_info("globals", name, None)
+            await var_storage.async_add_variable3(
+                new_variable_definition(
+                    RRN,
+                    var_storage,
+                    "globals",
+                    copy_name,
+                    info.datatype,
+                    value,
+                    list(info.tags),
+                    persistence=variable_persistence["normal"],
+                    doc=info.doc,
+                    per_configuration=info.per_configuration,
+                ),
                 False,
                 None,
             )
         except:
+            traceback.print_exc()
+
+    @vue_method
+    async def variable_tags(self, name):
+        try:
+            await edit_variable_tags(self.core, "globals", name)
+        except Exception:
             traceback.print_exc()
 
     @vue_method
@@ -158,7 +208,10 @@ class PyriGlobalsListComponent(PyriVue):
         count = len(selections)
         for i in range(count):
             t = selections[i]
-            names.append(t.variable_name)
+            if t.row_kind == "bundle":
+                continue
+            if t.variable_name not in names:
+                names.append(t.variable_name)
 
         if len(names) == 0:
             return
@@ -179,31 +232,79 @@ class PyriGlobalsListComponent(PyriVue):
     async def refresh_globals_table(self, *args):
         try:
             db = self.core.device_manager.get_device_subscription("variable_storage").GetDefaultClient()
-
-            res = await db.async_filter_variables("globals", "", [], None)
-
-            vars = []
-            for r in res:
-                try:
-                    var_info = await db.async_getf_variable_info("globals", r, None)
-                    doc = await db.async_getf_variable_doc("globals", r, None)
-                    var_info2 = {
-                        "variable_name": r,
-                        "docstring": doc,
-                        "data_type": var_info.datatype,
-                        "tags": " ".join(var_info.tags),
-                        "modified": "",
-                    }
-
-                    vars.append(var_info2)
-                except:
-                    traceback.print_exc()
-                    vars.append(
-                        {"variable_name": r, "docstring": "", "data_type": "Unknown", "tags": "", "modified": "Unknown"}
-                    )
-
-            self.variables = to_js2(vars)
+            self._styles = await load_tag_styles(self.core, db)
+            self._infos = list(await db.async_query_variables_info('{"device": "globals"}', None))
+            self.show_rows()
+            configs, current = await configuration_ui.load_configurations(self.core)
+            self.configurations = to_js2(configs)
+            self.configuration = current
         except:
+            traceback.print_exc()
+
+    @vue_method
+    def show_rows(self, *args):
+        """Fill the table from the variables last read, with the bundles, Show quiet and the expanded bundles"""
+        styles = self._styles
+        if styles is None:
+            return
+        rows = []
+        entries = build_entries(self._infos, bool(self.show_quiet), self._expanded, styles.is_bundle_attribute)
+        for e in entries:
+            if isinstance(e, BundleEntry):
+                rows.append(bundle_row(e, styles, "variable_name"))
+                continue
+            info = e.info
+            rows.append(
+                {
+                    "row_kind": "variable",
+                    "variable_name": info.name,
+                    "bundle": f"↳ {e.member_of}" + (f" [{e.key}]" if e.key else "") if e.member_of else "",
+                    "docstring": info.doc,
+                    "data_type": info.datatype,
+                    "configuration": configuration_ui.configuration_label(info),
+                    "tags": styles.tags_html(info.tags),
+                    "modified": "",
+                }
+            )
+        self.variables = to_js2(rows)
+
+    @vue_method
+    async def variable_per_configuration(self, name):
+        try:
+            await configuration_ui.toggle_per_configuration(self.core, "globals", name)
+        except Exception:
+            traceback.print_exc()
+
+    @vue_method
+    async def configuration_select(self, name):
+        await configuration_ui.select_configuration(self.core, name)
+
+    @vue_method
+    async def configuration_add(self, *args):
+        await configuration_ui.add_configuration(self.core)
+
+    @vue_method
+    async def configuration_delete(self, *args):
+        await configuration_ui.delete_configuration(self.core)
+
+    @vue_method
+    def toggle_show_quiet(self, *args):
+        self.show_quiet = not bool(self.show_quiet)
+        self.show_rows()
+
+    @vue_method
+    def bundle_toggle(self, bundle):
+        if bundle in self._expanded:
+            self._expanded.discard(bundle)
+        else:
+            self._expanded.add(bundle)
+        self.show_rows()
+
+    @vue_method
+    async def bundle_delete(self, bundle):
+        try:
+            await delete_bundle_dialog(self.core, "globals", bundle)
+        except Exception:
             traceback.print_exc()
 
     @vue_method

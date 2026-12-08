@@ -104,3 +104,36 @@ def test_compiler_reused_and_thread_safe():
     finally:
         compiler.close()
     assert not errors, errors
+
+
+def test_angle_conversion_blocks():
+    """The degrees to radians and radians to degrees blocks call their sandbox functions (joint positions are in
+    radians, so procedures convert from and to degrees with these)"""
+    src = _procedure(
+        {
+            "type": "text_print",
+            "id": "print",
+            "inputs": {
+                "TEXT": {
+                    "block": {
+                        "type": "geometry_radians_to_degrees",
+                        "id": "r2d",
+                        "inputs": {
+                            "VALUE": {
+                                "block": {
+                                    "type": "geometry_degrees_to_radians",
+                                    "id": "d2r",
+                                    "inputs": {
+                                        "VALUE": {"block": {"type": "math_number", "id": "n", "fields": {"NUM": 90}}}
+                                    },
+                                }
+                            }
+                        },
+                    }
+                }
+            },
+        }
+    )
+    pysrc = BlocklyCompiler().compile("my_procedure", src)
+    # Blockly wraps the inner call in parentheses
+    assert "print(geometry_radians_to_degrees((geometry_degrees_to_radians(90))))" in pysrc, pysrc

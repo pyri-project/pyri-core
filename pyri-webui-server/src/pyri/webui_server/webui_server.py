@@ -40,7 +40,8 @@ class PyriWebUIServer:
         manifest = read_install_manifest(static_dir)
         if manifest is None or "wheels" not in manifest:
             raise Exception(f"The WebUI static data directory {static_dir} is not set up. Run pyri-webui-install.")
-        check_install_current(manifest, static_dir)
+        # Shown by the WebUI's startup error box (webui_bootstrap.js): stale browser packages are a common cause
+        self._install_changes = check_install_current(manifest, static_dir)
 
         self._manifest = manifest
         self._host = host
@@ -107,6 +108,8 @@ class PyriWebUIServer:
             "blockly_block_names": self._blockly_block_names,
             "sandbox_function_names": self._sandbox_function_names,
             "plugin_names": self._route_plugin_names,
+            # How the static data directory differs from the installed packages ([] if it matches)
+            "install_changes": list(self._install_changes),
         }
 
         return res.json(ret)

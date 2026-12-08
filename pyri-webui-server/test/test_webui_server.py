@@ -1,6 +1,7 @@
 """Tests of pyri-webui-server: the server runs in a thread on 127.0.0.1 and serves a static data directory made by the
 test, so no install of Pyodide or network access is needed"""
 
+import importlib.metadata
 import json
 import subprocess
 import sys
@@ -97,7 +98,7 @@ def test_static_page(server_url):
     assert content_type.startswith("text/javascript")
 
 
-def test_config(server_url):
+def test_config(server_url, static_dir):
     status, content_type, body = get(server_url, "/config")
     assert status == 200
     config = json.loads(body)
@@ -107,6 +108,11 @@ def test_config(server_url):
     assert config["wheels"] == [WHEEL]
     for k in ("blockly_block_names", "sandbox_function_names", "plugin_names"):
         assert isinstance(config[k], list)
+    # The test's manifest does not match the installed packages: the WebUI's error box shows the differences
+    from pyri.webui_server.webui_server import check_install_current
+
+    assert config["install_changes"] == check_install_current(MANIFEST, static_dir)
+    assert config["install_changes"]
 
 
 def test_installed_files(server_url):
@@ -134,7 +140,7 @@ def test_version():
     out = subprocess.run(
         [sys.executable, "-m", "pyri.webui_server", "--version"], capture_output=True, text=True, check=True
     ).stdout
-    assert "0.4.0" in out
+    assert importlib.metadata.version("pyri-webui-server") in out
 
 
 def test_check_install_current(tmp_path, caplog):
@@ -160,4 +166,6 @@ def test_webui_resources_declared():
     merged = merge_declarations(server)
     assert merged["pyodide"]["name"] == "pyodide"
     assert {"vue", "bootstrap", "golden-layout", "monaco-editor"} <= {p["name"] for p in merged["npm"]}
-    assert merged["browser_packages"]["pyri-webui-browser"]["requirement"] == "pyri-webui-browser==0.4.0"
+    # The same version as the declaring package
+    version = importlib.metadata.version("pyri-webui-server")
+    assert merged["browser_packages"]["pyri-webui-browser"]["requirement"] == f"pyri-webui-browser=={version}"

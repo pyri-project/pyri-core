@@ -591,3 +591,9 @@
 }
 
   /*--------------------------------------------*/
+
+/* A bundle's row in the Globals and Procedures lists: a stripe in the bundle's color (--pyri-bundle-color, set on the
+   row) on the left of its first cell */
+tr.pyri-bundle-row > td:first-child {
+  box-shadow: inset 0.4rem 0 0 var(--pyri-bundle-color, #6c757d);
+}

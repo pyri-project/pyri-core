@@ -8,16 +8,17 @@
 
     geometry_pose_new(x, y, z, r_r, r_p, r_y)
 
-Create a new pose using XYZ-RPY format. Units are meters and degrees
+Create a new pose using XYZ-RPY format. Units are meters and radians (use
+`geometry_degrees_to_radians()` to convert from degrees)
 
 Parameters:
 
 * x (float): X position in meters
 * y (float): Y position in meters
 * z (float): Z position in meters
-* r_r (float): Roll in degrees
-* r_p (float): Pitch in degrees
-* r_y (float): Yaw in degrees
+* r_r (float): Roll in radians
+* r_p (float): Pitch in radians
+* r_y (float): Yaw in radians
 
 Return (Pose): Pose named array
 
@@ -56,14 +57,14 @@ Return (Pose): The result of the multiplication
 
     geometry_pose_component_get(pose, component_name)
 
-Get an XYZ-RPY component of a pose.
+Get an XYZ-RPY component of a pose, in meters or radians.
 
 Parameters:
 
 * pose (Pose): The pose
 * component_name (str): The component to get. May be `X`, `Y`, `Z`, `R_R`, `R_P`, or `R_Y`
 
-Return (float): The pose value
+Return (float): The pose value, in meters or radians
 
 ## geometry_pose_component_set
 
@@ -78,6 +79,32 @@ Parameters:
 
 * pose (Pose): The pose
 * component_name (str): The component to get. May be `X`, `Y`, `Z`, `R_R`, `R_P`, or `R_Y`
-* value (float): The new pose component value in meters or degrees
+* value (float): The new pose component value in meters or radians
 
 Return (Pose): The new pose with updated value
+
+## geometry_degrees_to_radians
+
+    geometry_degrees_to_radians(value)
+
+Convert an angle, or a list of angles such as a joint position, from degrees to radians. Joint positions
+and pose orientations (RPY) are in radians.
+
+Parameters:
+
+* value (float or array): The angle or angles in degrees
+
+Return (float or array): The angle or angles in radians
+
+## geometry_radians_to_degrees
+
+    geometry_radians_to_degrees(value)
+
+Convert an angle, or a list of angles such as a joint position, from radians to degrees. Joint positions
+and pose orientations (RPY) are in radians.
+
+Parameters:
+
+* value (float or array): The angle or angles in radians
+
+Return (float or array): The angle or angles in degrees

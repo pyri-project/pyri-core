@@ -1,0 +1,236 @@
+"""add_variable3 and add_variables (VariableDefinition), extended fields, capabilities, and VariableChange.subpath"""
+
+import sqlite3
+
+import pytest
+import RobotRaconteur as RR
+import RobotRaconteurCompanion as RRC
+
+from pyri.plugins import robdef as robdef_plugins
+from pyri.util.variable_storage import new_variable_definition
+from pyri.variable_storage import storage
+from pyri.variable_storage.storage import VariableStorageDB, VariableStorageDatabaseError
+
+
+@pytest.fixture
+def node():
+    node = RR.RobotRaconteurNode()
+    node.Init(1)
+    RRC.RegisterStdRobDefServiceTypes(node)
+    robdef_plugins.register_all_plugin_robdefs(node)
+    yield node
+    node.Shutdown()
+
+
+@pytest.fixture
+def db(node):
+    db = VariableStorageDB("sqlite:///:memory:", node=node)
+    db.RRServiceObjectInit(None, "")
+    yield db
+    db.close()
+
+
+@pytest.fixture
+def change_type_names(node):
+    return {v: k for k, v in node.GetConstants("tech.pyri.variable_storage")["VariableChangeType"].items()}
+
+
+def _def(node, device, name, value, **kwargs):
+    return new_variable_definition(node, None, device, name, "string", value, **kwargs)
+
+
+def test_add_variable3(db, node):
+    d = _def(
+        node,
+        "dev",
+        "v1",
+        "a",
+        tags=["bundle:t1"],
+        persistence="persistent",
+        reset_value="r",
+        default_protection="read_only",
+        doc="the doc",
+        extended={"note": RR.VarValue("hello", "string")},
+    )
+    db.add_variable3(d, False)
+    v = db.getf_variable("dev", "v1")
+    assert v.value.data == "a"
+    assert v.doc == "the doc" and v.info.doc == "the doc"
+    assert db.getf_variable_reset_value("dev", "v1").data == "r"
+    info = v.info
+    assert info.persistence == 2 and info.default_protection == 1
+    assert list(info.tags) == ["bundle:t1"]
+    # extended is in the robdef for later versions; this version doesn't store it
+    assert dict(info.extended) == {}
+    assert dict(v.extended) == {}
+
+    # The reset value defaults to the value
+    db.add_variable3(_def(node, "dev", "v2", "b"), False)
+    assert db.getf_variable_reset_value("dev", "v2").data == "b"
+    assert dict(db.getf_variable_info("dev", "v2").extended) == {}
+
+
+def test_add_variable3_overwrite(db, node, change_type_names):
+    db.add_variable3(_def(node, "dev", "v1", "a"), False)
+    with pytest.raises(RR.InvalidOperationException, match="already exists"):
+        db.add_variable3(_def(node, "dev", "v1", "b"), False)
+    gen = db.getf_variable_changes("")
+    db.add_variable3(_def(node, "dev", "v1", "c", doc="new"), True)
+    assert db.getf_variable_value("dev", "v1").data == "c"
+    assert db.getf_variable_doc("dev", "v1") == "new"
+    assert [change_type_names[c.change_type] for c in gen.Next().changes] == ["value", "info"]
+    gen.Close()
+
+
+@pytest.mark.parametrize(
+    "field,value,message",
+    [
+        ("device", "", "device is empty"),
+        ("name", "", "name is empty"),
+        ("datatype", "", "datatype is empty"),
+        ("persistence", 7, "invalid persistence"),
+        ("default_protection", 9, "invalid default_protection"),
+    ],
+)
+def test_invalid_definition(db, node, field, value, message):
+    d = _def(node, "dev", "v1", "a")
+    setattr(d, field, value)
+    with pytest.raises(RR.InvalidArgumentException, match=message):
+        db.add_variable3(d, False)
+
+
+def test_add_variables_all_or_none(db, node, change_type_names):
+    db.add_variable3(_def(node, "dev", "exists", "a"), False)
+    gen = db.getf_variable_changes("")
+    # The third one exists: nothing is added
+    with pytest.raises(RR.InvalidOperationException):
+        db.add_variables(
+            [_def(node, "dev", "n1", "a"), _def(node, "dev", "n2", "b"), _def(node, "dev", "exists", "c")], False
+        )
+    assert sorted(db.getf_variable_names("dev")) == ["exists"]
+    assert db.getf_variable_value("dev", "exists").data == "a"
+    # A name twice in one batch
+    with pytest.raises(RR.InvalidArgumentException, match="defined twice"):
+        db.add_variables([_def(node, "dev", "n1", "a"), _def(node, "dev", "n1", "b")], False)
+    assert sorted(db.getf_variable_names("dev")) == ["exists"]
+
+    db.add_variables([_def(node, "dev", f"n{i}", str(i)) for i in range(5)], False)
+    assert sorted(db.getf_variable_names("dev")) == ["exists"] + [f"n{i}" for i in range(5)]
+    res = gen.Next()
+    assert [(change_type_names[c.change_type], c.name) for c in res.changes] == [("added", f"n{i}") for i in range(5)]
+    gen.Close()
+
+
+def test_add_variables_overwrite(db, node):
+    db.add_variable3(_def(node, "dev", "a", "1"), False)
+    db.add_variables([_def(node, "dev", "a", "2"), _def(node, "dev", "b", "3")], True)
+    assert db.getf_variable_value("dev", "a").data == "2"
+    assert db.getf_variable_value("dev", "b").data == "3"
+
+
+def test_add_variables_changes_come_together(db, node):
+    # Every change of a batch is in the journal before any Next can see one of them
+    journal = db._journal
+    calls = []
+    orig = journal.add_many
+    journal.add_many = lambda changes: (calls.append(len(changes)), orig(changes))[1]
+    db.add_variables([_def(node, "dev", f"n{i}", "x") for i in range(4)], False)
+    assert calls == [4]
+
+
+def test_change_subpath_is_empty_for_whole_values(db, node):
+    gen = db.getf_variable_changes("")
+    db.add_variable3(_def(node, "dev", "v1", "a"), False)
+    db.setf_variable_value("dev", "v1", RR.VarValue("b", "string"))
+    res = gen.Next()
+    assert [c.subpath for c in res.changes] == ["", ""]
+    assert dict(res.extended) == {}
+    gen.Close()
+
+
+# Capabilities
+
+
+def _set_up(node, path):
+    VariableStorageDB(f"sqlite:///{path}", node=node).close()
+
+
+def test_database_requiring_unsupported_capability_is_refused(node, tmp_path):
+    path = tmp_path / "caps.db"
+    _set_up(node, path)
+    with sqlite3.connect(path) as c:
+        c.execute(
+            "INSERT INTO pyri_database_capabilities (name, version, database_required) VALUES ('compressed', 1, 1)"
+        )
+    with pytest.raises(VariableStorageDatabaseError, match="capability 'compressed'"):
+        _set_up(node, path)
+
+
+def test_capability_not_required_by_the_database_is_accepted(node, tmp_path):
+    path = tmp_path / "caps.db"
+    _set_up(node, path)
+    with sqlite3.connect(path) as c:
+        c.execute(
+            "INSERT INTO pyri_database_capabilities (name, version, database_required) VALUES ('compressed', 1, 0)"
+        )
+    _set_up(node, path)
+
+
+def test_supported_capability_version(node, tmp_path, monkeypatch):
+    path = tmp_path / "caps.db"
+    _set_up(node, path)
+    with sqlite3.connect(path) as c:
+        c.execute(
+            "INSERT INTO pyri_database_capabilities (name, version, database_required) VALUES ('compressed', 2, 1)"
+        )
+    monkeypatch.setattr(storage, "SUPPORTED_CAPABILITIES", {"compressed": 2})
+    _set_up(node, path)
+    monkeypatch.setattr(storage, "SUPPORTED_CAPABILITIES", {"compressed": 1})
+    with pytest.raises(VariableStorageDatabaseError, match="capability 'compressed'"):
+        _set_up(node, path)
+
+
+def test_variable_with_unsupported_capability_is_not_read(node, tmp_path):
+    path = tmp_path / "caps.db"
+    db = VariableStorageDB(f"sqlite:///{path}?check_same_thread=False", node=node)
+    db.RRServiceObjectInit(None, "")
+    db.add_variable3(_def(node, "dev", "v1", "a"), False)
+    db.add_variable3(_def(node, "dev", "v2", "b"), False)
+    db.close()
+    with sqlite3.connect(path) as c:
+        c.execute("UPDATE pyri_variables SET required_capabilities = 'compressed' WHERE name = 'v1'")
+
+    db = VariableStorageDB(f"sqlite:///{path}?check_same_thread=False", node=node)
+    db.RRServiceObjectInit(None, "")
+    try:
+        for read in (db.getf_variable_value, db.getf_variable, db.getf_variable_reset_value):
+            with pytest.raises(RR.RobotRaconteurException, match="capability 'compressed'"):
+                read("dev", "v1")
+        # Its info can still be read, and other variables are not affected
+        assert db.getf_variable_info("dev", "v1").name == "v1"
+        assert db.getf_variable_value("dev", "v2").data == "b"
+    finally:
+        db.close()
+
+
+def test_open_existing_database_before_robdefs_are_registered(node, tmp_path):
+    """The service opens the database before it registers its robdefs (see __main__): opening a database that has
+    variables must not need them"""
+    url = f"sqlite:///{tmp_path / 'db.sqlite'}"
+    db = VariableStorageDB(url, node=node)
+    db.RRServiceObjectInit(None, "")
+    db.add_variable3(_def(node, "globals", "v1", "a"), False)
+    db.close()
+
+    node2 = RR.RobotRaconteurNode()
+    node2.Init(1)
+    try:
+        db = VariableStorageDB(url, node=node2)
+        RRC.RegisterStdRobDefServiceTypes(node2)
+        robdef_plugins.register_all_plugin_robdefs(node2)
+        db.RRServiceObjectInit(None, "")
+        assert db.getf_variable_names("globals") == ["v1"]
+        assert db.getf_variable_value("globals", "v1").data == "a"
+        db.close()
+    finally:
+        node2.Shutdown()

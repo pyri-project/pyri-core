@@ -10,6 +10,15 @@ from ..pyri_vue import PyriVue, VueComponent, vue_register_component, vue_data, 
 from ..variable_changes import VariableChangeWatcher
 from .procedure_util import run_procedure, stop_all_procedure, new_blockly_procedure, do_stop_all
 import json
+from pyri.util.variable_storage import new_variable_definition
+from ..variable_tags_ui import (
+    BUNDLE_ACTIONS_HTML,
+    bundle_row,
+    delete_bundle_dialog,
+    edit_variable_tags,
+    load_tag_styles,
+)
+from ..variable_rows import BundleEntry, build_entries
 
 
 @VueComponent
@@ -26,21 +35,36 @@ class PyriProcedureListComponent(PyriVue):
         lambda vue: [
             {"field": "select", "checkbox": True},
             {"field": "procedure_name", "title": "Name"},
+            {"field": "bundle", "title": "Bundle"},
             {"field": "procedure_type", "title": "Type"},
             {"field": "docstring", "title": "Docstring"},
+            {"field": "tags", "title": "Tags", "escape": False},
             {"field": "modified", "title": "Modified"},
             {
                 "field": "actions",
                 "title": "Actions",
                 "searchable": False,
-                "formatter": lambda a, b, c, d: (
-                    """<a class="procedure_list_play" title="Run Procedure"><i class="fas fa-2x fa-play"></i></a>&nbsp;
+                "formatter": lambda a, row, c, d: (
+                    BUNDLE_ACTIONS_HTML
+                    if row.row_kind == "bundle"
+                    else (
+                        """<a class="procedure_list_play" title="Run Procedure"><i class="fas fa-2x fa-play"></i></a>&nbsp;
                                                 <a class="procedure_list_open" title="Open Procedure"><i class="fas fa-2x fa-folder-open"></i></a>&nbsp;
                                                 <a class="procedure_list_copy" title="Copy Procedure"><i class="fas fa-2x fa-copy"></i></a>&nbsp;
+                                                <a class="procedure_list_tags" title="Edit Tags"><i class="fas fa-2x fa-tags"></i></a>&nbsp;
                                                 <a class="procedure_list_info" title="Procedure Info"><i class="fas fa-2x fa-info-circle"></i></a>&nbsp;
                                                 <a class="procedure_list_remove" title="Delete Procedure"><i class="fas fa-2x fa-trash"></i></a>"""
+                    )
                 ),
                 "events": {
+                    "click .pyri_bundle_toggle": js.Function.new(
+                        "vue_this",
+                        "return (function (e, value, row, d) { vue_this.bundle_toggle(row.procedure_name); })",
+                    )(vue),
+                    "click .pyri_bundle_delete": js.Function.new(
+                        "vue_this",
+                        "return (function (e, value, row, d) { vue_this.bundle_delete(row.procedure_name); })",
+                    )(vue),
                     "click .procedure_list_play": js.Function.new(
                         "vue_this",
                         "return (function (e, value, row, d) { vue_this.procedure_run(row.procedure_name); })",
@@ -52,6 +76,10 @@ class PyriProcedureListComponent(PyriVue):
                     "click .procedure_list_copy": js.Function.new(
                         "vue_this",
                         "return (function (e, value, row, d) { vue_this.procedure_copy(row.procedure_name); })",
+                    )(vue),
+                    "click .procedure_list_tags": js.Function.new(
+                        "vue_this",
+                        "return (function (e, value, row, d) { vue_this.procedure_tags(row.procedure_name); })",
                     )(vue),
                     "click .procedure_list_info": js.Function.new(
                         "vue_this",
@@ -78,15 +106,22 @@ class PyriProcedureListComponent(PyriVue):
         }
     )
 
+    show_quiet = vue_data(lambda: False)
+
     def __init__(self):
         super().__init__()
         self._variable_changes = None
+        self._infos = []
+        self._styles = None
+        self._expanded = set()
 
     def core_ready(self):
         super().core_ready()
         # Keep the table up to date with changes from anywhere, such as another WebUI or the VS Code extension
         self._variable_changes = VariableChangeWatcher(
-            self.core, '{"device": "procedure", "tags": {"$in": ["pyri", "blockly"]}}', self.refresh_procedure_table
+            self.core,
+            '{"device": "procedure", "tags": {"$in": ["procedure:pyri", "procedure:blockly"]}}',
+            self.refresh_procedure_table,
         )
         self._variable_changes.start()
 
@@ -105,11 +140,11 @@ class PyriProcedureListComponent(PyriVue):
         try:
             var_storage = self.core.device_manager.get_device_subscription("variable_storage").GetDefaultClient()
             tags = await var_storage.async_getf_variable_tags("procedure", name, None)
-            if "pyri" in tags:
+            if "procedure:pyri" in tags:
                 from .procedure_pyri_component import open_pyri_editor_panel
 
                 await open_pyri_editor_panel(self.core, name)
-            elif "blockly" in tags:
+            elif "procedure:blockly" in tags:
                 from .procedure_blockly_component import open_blockly_editor_panel
 
                 await open_blockly_editor_panel(self.core, name)
@@ -125,26 +160,32 @@ class PyriProcedureListComponent(PyriVue):
             var_storage = self.core.device_manager.get_device_subscription("variable_storage").GetDefaultClient()
             var_consts = RRN.GetConstants("tech.pyri.variable_storage", var_storage)
             variable_persistence = var_consts["VariablePersistence"]
-            variable_protection_level = var_consts["VariableProtectionLevel"]
             procedure = await var_storage.async_getf_variable_value("procedure", name, None)
             tags = await var_storage.async_getf_variable_tags("procedure", name, None)
             doc = await var_storage.async_getf_variable_doc("procedure", name, None)
-            await var_storage.async_add_variable2(
-                "procedure",
-                copy_name,
-                "string",
-                procedure,
-                tags,
-                {},
-                variable_persistence["const"],
-                None,
-                variable_protection_level["read_write"],
-                [],
-                doc,
+            await var_storage.async_add_variable3(
+                new_variable_definition(
+                    RRN,
+                    var_storage,
+                    "procedure",
+                    copy_name,
+                    "string",
+                    procedure,
+                    tags,
+                    persistence=variable_persistence["const"],
+                    doc=doc,
+                ),
                 False,
                 None,
             )
         except:
+            traceback.print_exc()
+
+    @vue_method
+    async def procedure_tags(self, name):
+        try:
+            await edit_variable_tags(self.core, "procedure", name)
+        except Exception:
             traceback.print_exc()
 
     @vue_method
@@ -170,7 +211,10 @@ class PyriProcedureListComponent(PyriVue):
         count = len(selections)
         for i in range(count):
             t = selections[i]
-            names.append(t.procedure_name)
+            if t.row_kind == "bundle":
+                continue
+            if t.procedure_name not in names:
+                names.append(t.procedure_name)
 
         if len(names) == 0:
             return
@@ -191,29 +235,64 @@ class PyriProcedureListComponent(PyriVue):
     async def refresh_procedure_table(self, *args):
         try:
             db = self.core.device_manager.get_device_subscription("variable_storage").GetDefaultClient()
-
-            res = await db.async_filter_variables("procedure", "", ["blockly", "pyri"], None)
-
-            procedures = []
-            for r in res:
-                try:
-                    tags = await db.async_getf_variable_tags("procedure", r, None)
-                    doc = await db.async_getf_variable_doc("procedure", r, None)
-                    procedure_info = {"procedure_name": r, "docstring": doc, "modified": ""}
-
-                    if "blockly" in tags:
-                        procedure_info["procedure_type"] = "Blockly"
-                    elif "pyri" in tags:
-                        procedure_info["procedure_type"] = "PyRI"
-                    procedures.append(procedure_info)
-                except:
-                    traceback.print_exc()
-                    procedures.append(
-                        {"procedure_name": r, "procedure_type": "Unknown", "docstring": "", "modified": "Unknown"}
-                    )
-
-            self.procedures = to_js2(procedures)
+            self._styles = await load_tag_styles(self.core, db)
+            self._infos = list(
+                await db.async_query_variables_info(
+                    '{"device": "procedure", "tags": {"$in": ["procedure:pyri", "procedure:blockly"]}}', None
+                )
+            )
+            self.show_rows()
         except:
+            traceback.print_exc()
+
+    @vue_method
+    def show_rows(self, *args):
+        styles = self._styles
+        if styles is None:
+            return
+        procedures = []
+        for e in build_entries(self._infos, bool(self.show_quiet), self._expanded, styles.is_bundle_attribute):
+            if isinstance(e, BundleEntry):
+                row = bundle_row(e, styles, "procedure_name")
+                row["procedure_type"] = "Bundle"
+                procedures.append(row)
+                continue
+            info = e.info
+            tags = list(info.tags)
+            procedure_info = {
+                "row_kind": "variable",
+                "procedure_name": info.name,
+                "bundle": f"↳ {e.member_of}" + (f" [{e.key}]" if e.key else "") if e.member_of else "",
+                "docstring": info.doc,
+                "tags": styles.tags_html(t for t in tags if not t.startswith("procedure:")),
+                "modified": "",
+                "procedure_type": "Unknown",
+            }
+            if "procedure:blockly" in tags:
+                procedure_info["procedure_type"] = "Blockly"
+            elif "procedure:pyri" in tags:
+                procedure_info["procedure_type"] = "PyRI"
+            procedures.append(procedure_info)
+        self.procedures = to_js2(procedures)
+
+    @vue_method
+    def toggle_show_quiet(self, *args):
+        self.show_quiet = not bool(self.show_quiet)
+        self.show_rows()
+
+    @vue_method
+    def bundle_toggle(self, bundle):
+        if bundle in self._expanded:
+            self._expanded.discard(bundle)
+        else:
+            self._expanded.add(bundle)
+        self.show_rows()
+
+    @vue_method
+    async def bundle_delete(self, bundle):
+        try:
+            await delete_bundle_dialog(self.core, "procedure", bundle)
+        except Exception:
             traceback.print_exc()
 
     @vue_method
@@ -225,20 +304,19 @@ class PyriProcedureListComponent(PyriVue):
 
             var_consts = RRN.GetConstants("tech.pyri.variable_storage", variable_manager)
             variable_persistence = var_consts["VariablePersistence"]
-            variable_protection_level = var_consts["VariableProtectionLevel"]
 
-            await variable_manager.async_add_variable2(
-                "procedure",
-                procedure_name,
-                "string",
-                RR.VarValue(procedure_json, "string"),
-                ["blockly"],
-                {},
-                variable_persistence["const"],
-                None,
-                variable_protection_level["read_write"],
-                [],
-                "User defined procedure",
+            await variable_manager.async_add_variable3(
+                new_variable_definition(
+                    RRN,
+                    variable_manager,
+                    "procedure",
+                    procedure_name,
+                    "string",
+                    RR.VarValue(procedure_json, "string"),
+                    ["procedure:blockly"],
+                    persistence=variable_persistence["const"],
+                    doc="User defined procedure",
+                ),
                 False,
                 None,
             )
@@ -259,20 +337,19 @@ class PyriProcedureListComponent(PyriVue):
 
             var_consts = RRN.GetConstants("tech.pyri.variable_storage", variable_manager)
             variable_persistence = var_consts["VariablePersistence"]
-            variable_protection_level = var_consts["VariableProtectionLevel"]
 
-            await variable_manager.async_add_variable2(
-                "procedure",
-                procedure_name,
-                "string",
-                RR.VarValue(pyri_src, "string"),
-                ["pyri"],
-                {},
-                variable_persistence["const"],
-                None,
-                variable_protection_level["read_write"],
-                [],
-                "User defined procedure",
+            await variable_manager.async_add_variable3(
+                new_variable_definition(
+                    RRN,
+                    variable_manager,
+                    "procedure",
+                    procedure_name,
+                    "string",
+                    RR.VarValue(pyri_src, "string"),
+                    ["procedure:pyri"],
+                    persistence=variable_persistence["const"],
+                    doc="User defined procedure",
+                ),
                 False,
                 None,
             )

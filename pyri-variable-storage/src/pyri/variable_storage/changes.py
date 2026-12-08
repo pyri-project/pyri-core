@@ -33,11 +33,31 @@ _FILTER_MEMORY_LIMIT_BYTES = 64 * 1024 * 1024
 
 _FILTER_JS = ["mingo.min.js", "pyri_variable_filter.js"]
 
-CHANGE_TYPES = ("added", "value", "info", "deleted", "reset")
+CHANGE_TYPES = ("added", "value", "info", "deleted", "reset", "configuration")
+
+
+# The largest filter accepted, in characters
+MAX_FILTER_LENGTH = 64 * 1024
 
 
 class VariableFilterError(Exception):
     pass
+
+
+def check_filter_json(filter_json: str):
+    """Check that a filter is a JSON object of a reasonable size, with an error that says where it does not parse"""
+    if len(filter_json) > MAX_FILTER_LENGTH:
+        raise VariableFilterError(
+            f"The filter is too large ({len(filter_json)} characters; at most {MAX_FILTER_LENGTH})"
+        )
+    try:
+        f = json.loads(filter_json)
+    except json.JSONDecodeError as e:
+        raise VariableFilterError(
+            f"The filter is not valid JSON: {e.msg} at line {e.lineno}, column {e.colno}"
+        ) from None
+    if not isinstance(f, dict):
+        raise VariableFilterError('The filter must be a JSON object: a MongoDB query, such as {"device": "procedure"}.')
 
 
 class VariableChangeFilters:
@@ -73,11 +93,21 @@ class VariableChangeFilters:
         """Check a filter and return its id, or None for an empty filter, which matches every change"""
         if filter_json is None or len(filter_json.strip()) == 0:
             return None
+        check_filter_json(filter_json)
         with self._lock:
             filter_id = self._next_id
             self._next_id += 1
             self._call("pyri_filter_compile", filter_id, filter_json)
             return filter_id
+
+    def query(self, filter_json: str, docs_json):
+        """Test documents, given as JSON texts, against a filter used once. Returns a list of booleans. An empty
+        filter matches every document"""
+        if filter_json is None or len(filter_json.strip()) == 0:
+            return [True] * len(docs_json)
+        check_filter_json(filter_json)
+        with self._lock:
+            return json.loads(self._call("pyri_filter_query", filter_json, "[" + ",".join(docs_json) + "]"))
 
     def test(self, filter_id, docs):
         """Test change documents against a filter. Returns a list of booleans"""
@@ -107,9 +137,34 @@ def _datetime_doc(dt):
 
 
 class _Change:
-    __slots__ = ("change_number", "change_type", "device", "name", "datatype", "tags", "updated_on", "time", "doc")
+    __slots__ = (
+        "change_number",
+        "change_type",
+        "device",
+        "name",
+        "datatype",
+        "tags",
+        "updated_on",
+        "time",
+        "subpath",
+        "configuration",
+        "doc",
+    )
 
-    def __init__(self, change_number, change_type, device, name, datatype, tags, updated_on, time):
+    def __init__(
+        self,
+        change_number,
+        change_type,
+        device,
+        name,
+        datatype,
+        tags,
+        updated_on,
+        time,
+        subpath="",
+        var_doc=None,
+        configuration="",
+    ):
         self.change_number = change_number
         self.change_type = change_type
         self.device = device
@@ -118,17 +173,25 @@ class _Change:
         self.tags = tags
         self.updated_on = updated_on
         self.time = time
-        # The document filters are tested against: change_type by name, and times as seconds and nanoseconds
-        self.doc = {
-            "change_number": change_number,
-            "change_type": change_type,
-            "device": device,
-            "name": name,
-            "datatype": datatype,
-            "tags": tags,
-            "updated_on": _datetime_doc(updated_on),
-            "time": _datetime_doc(time),
-        }
+        self.subpath = subpath
+        self.configuration = configuration
+        # The document filters are tested against: the variable's document (the same as for queries), with the
+        # change's fields. change_type by name, and times as seconds and nanoseconds
+        self.doc = dict(var_doc) if var_doc is not None else {"device": device, "name": name, "datatype": datatype}
+        self.doc.update(
+            {
+                "change_number": change_number,
+                "change_type": change_type,
+                "device": device,
+                "name": name,
+                "datatype": datatype,
+                "tags": tags,
+                "updated_on": _datetime_doc(updated_on),
+                "time": _datetime_doc(time),
+                "subpath": subpath,
+                "configuration": configuration,
+            }
+        )
 
 
 class VariableChangeJournal:
@@ -151,13 +214,38 @@ class VariableChangeJournal:
         with self._cond:
             return self._closed
 
-    def add(self, change_type, device, name, datatype, tags, updated_on, time):
-        assert change_type in CHANGE_TYPES
+    def add(self, change_type, device, name, datatype, tags, updated_on, time, subpath=""):
+        return self.add_many([(change_type, device, name, datatype, tags, updated_on, time, subpath)])
+
+    def add_many(self, changes):
+        """Add changes together, so that a Next sees all of them or none. Each change is (change_type, device, name,
+        datatype, tags, updated_on, time[, subpath[, var_doc[, configuration]]]): var_doc is the variable's query
+        document. Returns the last change number"""
+        if len(changes) == 0:
+            return self.last_number
         with self._cond:
-            self._last_number += 1
-            self._changes.append(
-                _Change(self._last_number, change_type, device, name, datatype, list(tags), updated_on, time)
-            )
+            for c in changes:
+                change_type, device, name, datatype, tags, updated_on, time = c[:7]
+                subpath = c[7] if len(c) > 7 else ""
+                var_doc = c[8] if len(c) > 8 else None
+                configuration = c[9] if len(c) > 9 else ""
+                assert change_type in CHANGE_TYPES
+                self._last_number += 1
+                self._changes.append(
+                    _Change(
+                        self._last_number,
+                        change_type,
+                        device,
+                        name,
+                        datatype,
+                        list(tags),
+                        updated_on,
+                        time,
+                        subpath,
+                        var_doc,
+                        configuration,
+                    )
+                )
             self._cond.notify_all()
             number = self._last_number
         self._wake_waiters()
@@ -251,7 +339,7 @@ class VariableChangesGenerator:
         ret = []
         for c, m in zip(changes, matched):
             self._position = c.change_number
-            if m or c.change_type == "reset":
+            if m or c.change_type in ("reset", "configuration"):
                 ret.append(c)
                 if len(ret) >= MAX_CHANGES_PER_NEXT:
                     break
@@ -319,6 +407,7 @@ class VariableChangesGenerator:
         res = self._change_list_type()
         res.complete = complete
         res.changes = [self._to_rr(c) for c in changes]
+        res.extended = {}
         return res
 
     def _to_rr(self, c):
@@ -331,6 +420,9 @@ class VariableChangesGenerator:
         res.tags = list(c.tags)
         res.updated_on = c.updated_on if c.updated_on is not None else _zero_like(c.time)
         res.time = c.time
+        res.subpath = c.subpath
+        res.configuration = c.configuration
+        res.extended = {}
         return res
 
     def _close(self):

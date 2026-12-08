@@ -34,6 +34,150 @@ This service may use any standard `--robotraconteur-*` service node options.
 
 This service adds the `--db-file=` and `--db-url=` options to `pyri-core`.
 
+## Database version
+
+The service creates a `pyri_database_info` table in a new database, with key/value rows:
+
+| Key | Value |
+| --- | --- |
+| `magic` | `pyri-variable-storage-database`: identifies a PyRI variable database |
+| `format_version` | `1`: joint angles and orientations in radians (PyRI 0.5) |
+| `angular_units` | `radians` |
+| `linear_units` | `meters` |
+| `database_id` | A UUID, to tell databases (and copies) apart |
+| `created_by` | The pyri-variable-storage version that created the database |
+| `created_on` | When it was created (ISO 8601, UTC) |
+
+SQLite databases are also marked with SQLite's `application_id` header field (`0x50795249`, "PyRI"). The service
+refuses to open a database:
+
+* from PyRI 0.4 or earlier, which has no `pyri_database_info` table: those versions stored joint angles in degrees,
+  and PyRI now uses radians. Start a new database file.
+* that is not a PyRI variable database (another magic, another `application_id`, or other tables), or has another
+  format version.
+
+### Capabilities
+
+Later versions may store values in new ways (compressed, kept outside the row, encrypted) without a new format
+version, as long as older versions refuse what they can't read. Each variable row has `required_capabilities`, the
+comma-separated capabilities a reader must support to read its value (empty for a plain packed value), and the
+`pyri_database_capabilities` table lists the capabilities used in the database. The service refuses a database that
+requires (`database_required`) a capability it doesn't support, and raises `VariableCapabilityNotSupported` when
+reading a variable whose value needs one. This version supports none: every value is a plain packed `varvalue`.
+
+### Schema freeze
+
+Format version 1 is frozen once PyRI 0.5 ships. `test/test_database_schema.py` creates a new database and compares
+its schema with `test/database_schema_v1.json`. A schema change fails it until the format version is bumped and the
+copy is written again with `tools/update_database_schema.py`.
+
+## Adding variables
+
+`add_variable3(VariableDefinition definition, bool overwrite)` adds one variable, and
+`add_variables(VariableDefinition{list} definitions, bool overwrite)` adds several in one transaction: all or none,
+with their changes sent together. A `VariableDefinition` has the device, name, datatype, value, reset value, tags,
+persistence, default protection, doc, `per_configuration` and `extended`. Clients build one with
+`pyri.util.variable_storage.new_variable_definition` (pyri-common).
+
+The `extended` fields of the robdef structs are for later versions: this version returns them empty and ignores
+what clients send. They are not stored.
+
+## Tags
+
+A tag is `category:name` or `category:name=param`. `category` and `name` start with a letter, followed by letters,
+digits and `_`. A variable has a tag of a category and name at most once.
+
+Each category says what its tags are for, and has a color for the user interface:
+
+| Category | Purpose | Names | Per variable |
+| --- | --- | --- | --- |
+| `kind` | What the data is: `kind:joint_pose`, `kind:image`, ... | defined | many |
+| `procedure` | Procedure language: `procedure:pyri`, `procedure:blockly` | defined | one |
+| `bundle` | Groups related variables: `bundle:seq1`, `bundle:seq1=3` | any | many |
+| `display` | How the UI shows the variable: `display:quiet`, `display:quiet_bundle=<bundle>` | defined | many |
+| `system` | Used by PyRI itself: `system:active_device`, `system:program`, `system:program_state` | defined | many |
+
+Plugins declare categories and tags (`pyri.plugins.variable_tags`, see pyri-common), and the service writes them
+into the `pyri_tag_categories` and `pyri_tag_definitions` tables when it starts. Users add their own with
+`add_tag_category` and `add_tag_definition`, can change the doc and color of any (a plugin update keeps the user's
+changes), and can delete their own when no variable uses them. A tag whose category, or whose name in a category
+that is not open, is not defined is refused with `VariableTagNotDefined`.
+
+A param's type comes from the tag's definition, or the category for open names: `none`, `string`, `number`,
+`numbers` (comma-separated, such as `2,7`) or `bool`. The service normalizes params (`bundle:seq1=02` is stored as
+`bundle:seq1=2`) and refuses invalid ones. A category marked `bundle_attribute` names a bundle and says what kind of
+bundle it is (`image_sequence:seq1`): every variable with it must also have the bundle tag (`bundle:seq1`), and the
+service refuses changes that break this. Removing a tag ignores its param.
+
+## Bundles
+
+A bundle is the set of variables of a device with the tag `bundle:<name>`; there is no bundle table. The tag's
+param is the member's key (`bundle:seq1=3`), and `getf_bundle_variables` returns the members sorted by key, then by
+name. `getf_bundle_names`, `add_to_bundle`, `remove_from_bundle` (which also removes the member's bundle attribute
+tags for that bundle) and `delete_bundle` work on these tags. `delete_bundle(device, bundle, delete_variables)`
+removes the bundle's tags in one transaction; with `delete_variables`, it also deletes the members that are in no
+other bundle, not counting bundles where the member is quiet.
+
+`display:quiet` hides a variable from the lists: it shows only as a member of an expanded bundle.
+`display:quiet_bundle=<bundle>` (or with no param, every bundle of the variable) hides the bundle row when all its
+members have it. The WebUI's and VS Code's "Show quiet" shows everything. A camera capture with its system state is
+a bundle of the image and the state (`image_capture:<name>`, the state quiet), and an image sequence is a bundle of
+the captures (`image_sequence:<name>`), each capture's own pair bundle marked `display:quiet_bundle`.
+
+## Configurations
+
+A variable can hold one value for each configuration, such as `real` and `sim`: it is still one variable, with one
+name, datatype, set of tags and doc. A new database has one configuration, `default`. The current configuration is
+service-wide and stored in the database; `getf_variable_value`, `setf_variable_value`, `getf_variable` and the reset
+value functions use the current configuration's value of a per-configuration variable, and reading raises
+`VariableConfigurationValueNotFound` when it has none there. `VariableInfo.per_configuration` and
+`VariableInfo.configuration` say which value a client sees.
+
+`VariableDefinition.per_configuration` adds a per-configuration variable (its value is the current
+configuration's), and `setf_variable_per_configuration` converts a variable either way (back to plain, it keeps the
+current configuration's value). `getf_variable_configurations`, `getf_variable_value_for_configuration`,
+`setf_variable_value_for_configuration` and `delete_variable_value_for_configuration` work on other configurations;
+a plain variable has the same value in every configuration.
+
+`setf_current_configuration` sends a `configuration` change, then a `value` change for each per-configuration
+variable (`VariableChange.configuration` says whose value changed). Adding and deleting configurations also send a
+`configuration` change. Configuration changes pass every change filter. The change is refused while a program runs:
+the program master keeps the variable `program/program_master_running` (tag `system:program_running`) while it runs
+one.
+
+The device manager stores the active devices as per-configuration variables, so a cell can have real and sim devices
+with the same nicknames; PyRI's own services (root object type `tech.pyri.*`) stay plain, active in every
+configuration.
+
+## Queries
+
+The service keeps every variable's metadata (everything but the values) in memory, updated in the same code path
+that sends the change notifications. Queries are MongoDB filters, evaluated with mingo like the change filters, on
+a document for each variable:
+
+```json
+{
+  "device": "globals", "name": "seq1_capture_01_image", "datatype": "com.robotraconteur.image.CompressedImage",
+  "persistence": "normal", "doc": "...", "created_on": {"seconds": 0, "nanoseconds": 0},
+  "updated_on": {"seconds": 0, "nanoseconds": 0}, "per_configuration": false,
+  "tags": ["kind:image", "bundle:seq1=1", "image_sequence:seq1"],
+  "tag": [{"category": "kind", "name": "image", "param": null}, {"category": "bundle", "name": "seq1", "param": [1]}]
+}
+```
+
+A `number` param is a number and a `numbers` param a list, so that
+`{"tag": {"$elemMatch": {"category": "bundle", "name": "seq1", "param.0": {"$gte": 2}}}}` works.
+
+* `query_variables(filter)`: the matching variables (device and name), sorted by device and name.
+* `query_variables_info(filter)`: their `VariableInfo` (with tags and doc), for lists and trees.
+* `query_variables_count(filter)`.
+* `query_tag_values(filter, category)`: the distinct tag names of a category among the matching variables, with
+  how many variables have each.
+* `filter_variables(device, name_regex, tags)`: the names of a device's variables whose name matches and that have
+  any of the tags. A tag without a param matches any param.
+
+Filters must be JSON objects of at most 64 KiB. A filter that does not parse is refused with the line and column.
+
 ## Change notifications
 
 `getf_variable_changes(filter)` returns a generator of the changes to variables, as they happen, so a client can
@@ -43,11 +187,12 @@ variable (`device`, `name`, `datatype`, `tags`), what changed (`change_type`: `a
 or `reset`), and the variable's `updated_on` after the change, the same as `getf_variable_info` returns. It does
 not carry the value.
 
-`filter` is a MongoDB query, in JSON, on the change, with `change_type` by name. An empty string matches every
+`filter` is a MongoDB query, in JSON, on the change: the variable's query document (see Queries), with the change's
+`change_number`, `change_type` (by name), `updated_on`, `time` and `subpath`. An empty string matches every
 change. For example, the changes to Python and Blockly procedures:
 
 ```json
-{"device": "procedure", "tags": {"$in": ["pyri", "blockly"]}}
+{"device": "procedure", "tags": {"$in": ["procedure:pyri", "procedure:blockly"]}}
 ```
 
 Filters are evaluated by [mingo](https://github.com/kofrasa/mingo), run in QuickJS, with the same allowed operators
@@ -68,7 +213,7 @@ To keep a copy of variables up to date:
    than 10000 changes behind and missed some.
 4. If the generator fails, such as when the service restarts, start again from step 1.
 
-Every change to a variable, including its tags, attributes, and doc, sets its `updated_on`, which increases with
+Every change to a variable, including its tags and doc, sets its `updated_on`, which increases with
 every change.
 
 ## Acknowledgment

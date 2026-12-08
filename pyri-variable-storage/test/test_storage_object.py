@@ -2,6 +2,7 @@ import RobotRaconteur as RR
 import RobotRaconteurCompanion as RRC
 from pyri.plugins import robdef as robdef_plugins
 from pyri.variable_storage.storage import VariableStorageDB
+from pyri.util.variable_storage import new_variable_definition
 
 import pytest
 import os
@@ -62,48 +63,38 @@ def _run_test_on_db(node, obj, db: VariableStorageDB):
     storage_consts = node.GetConstants("tech.pyri.variable_storage", obj)
     variable_persistence = storage_consts["VariablePersistence"]
     variable_protection_level = storage_consts["VariableProtectionLevel"]
-    variable_user_permission = node.GetStructureType("tech.pyri.variable_storage.VariableUserPermission", obj)
-    variable_group_permission = node.GetStructureType("tech.pyri.variable_storage.VariableGroupPermission", obj)
 
-    # Test add_variable and add_variable2
-    db.add_variable(
-        "test_device1", "test_var1", "string", RR.VarValue("This is a test string", "string"), ["tag1", "tag2"]
+    def definition(device, name, value, tags, **kwargs):
+        return new_variable_definition(node, obj, device, name, "string", RR.VarValue(value, "string"), tags, **kwargs)
+
+    # Test add_variable3
+    db.add_variable3(
+        definition("test_device1", "test_var1", "This is a test string", ["bundle:t1", "bundle:t2"]), False
     )
     with pytest.raises(RR.InvalidOperationException):
-        db.add_variable(
-            "test_device1", "test_var1", "string", RR.VarValue("This is a test string", "string"), ["tag1", "tag2"]
+        db.add_variable3(
+            definition("test_device1", "test_var1", "This is a test string", ["bundle:t1", "bundle:t2"]), False
         )
 
-    db.add_variable("test_device2", "test_var1", "string", RR.VarValue("1342543", "string"), ["tag1", "tag7", "tag9"])
+    db.add_variable3(definition("test_device2", "test_var1", "1342543", ["bundle:t1", "bundle:t7", "bundle:t9"]), False)
 
-    test_var2_perms = []
-    test_var2_perms_1 = variable_user_permission()
-    test_var2_perms_1.username = "testuser1"
-    test_var2_perms_1.permission = variable_protection_level["private"]
-    test_var2_perms.append(RR.VarValue(test_var2_perms_1, "tech.pyri.variable_storage.VariableUserPermission"))
-    test_var2_perms_2 = variable_group_permission()
-    test_var2_perms_2.groupname = "testgroup1"
-    test_var2_perms_2.permission = variable_protection_level["read_only"]
-    test_var2_perms.append(RR.VarValue(test_var2_perms_2, "tech.pyri.variable_storage.VariableGroupPermission"))
-
-    db.add_variable2(
-        "test_device1",
-        "test_var2",
-        "string",
-        RR.VarValue("This is another test string", "string"),
-        ["tag3", "tag2"],
-        {"attr1": "some_value1", "attr2": "some_value2"},
-        variable_persistence["persistent"],
-        RR.VarValue("This has been reset!", "string"),
-        variable_protection_level["read_write"],
-        test_var2_perms,
-        "This is a doc string",
+    db.add_variable3(
+        definition(
+            "test_device1",
+            "test_var2",
+            "This is another test string",
+            ["bundle:t3", "bundle:t2"],
+            persistence=variable_persistence["persistent"],
+            reset_value=RR.VarValue("This has been reset!", "string"),
+            default_protection=variable_protection_level["read_write"],
+            doc="This is a doc string",
+        ),
         True,
     )
 
     # Test filter_variables
 
-    filter_res = db.filter_variables("test_device1", "^test_var[0-9]+$", ["tag1", "tag2"])
+    filter_res = db.filter_variables("test_device1", "^test_var[0-9]+$", ["bundle:t1", "bundle:t2"])
 
     assert set(filter_res) == set(["test_var1", "test_var2"])
 
@@ -139,52 +130,26 @@ def _run_test_on_db(node, obj, db: VariableStorageDB):
 
     # Test getf_variable_tags
     test_var1_tags = db.getf_variable_tags("test_device1", "test_var1")
-    assert set(test_var1_tags) == set(["tag1", "tag2"])
+    assert set(test_var1_tags) == set(["bundle:t1", "bundle:t2"])
 
     # Test add_variable_tags
-    db.add_variable_tags("test_device1", "test_var1", ["tag11", "tag12", "tag13", "tag1"])
+    db.add_variable_tags("test_device1", "test_var1", ["bundle:t11", "bundle:t12", "bundle:t13", "bundle:t1"])
     test_var1_tags_2 = db.getf_variable_tags("test_device1", "test_var1")
-    assert set(test_var1_tags_2) == set(["tag1", "tag2", "tag11", "tag12", "tag13"])
+    assert set(test_var1_tags_2) == set(["bundle:t1", "bundle:t2", "bundle:t11", "bundle:t12", "bundle:t13"])
 
-    # Test list_all_tags
-    all_tags = db.list_all_tags()
-    assert set(all_tags) == set(["tag1", "tag2", "tag3", "tag7", "tag9", "tag11", "tag12", "tag13"])
+    # Test query_tag_values
+    all_tags = db.query_tag_values("{}", "bundle")
+    assert dict(all_tags) == {"t1": 2, "t2": 2, "t3": 1, "t7": 1, "t9": 1, "t11": 1, "t12": 1, "t13": 1}
 
     # Test remove_variable_tags
-    db.remove_variable_tags("test_device1", "test_var1", ["tag1", "tag12"])
+    db.remove_variable_tags("test_device1", "test_var1", ["bundle:t1", "bundle:t12"])
     test_var1_tags_3 = db.getf_variable_tags("test_device1", "test_var1")
-    assert set(test_var1_tags_3) == set(["tag2", "tag11", "tag13"])
+    assert set(test_var1_tags_3) == set(["bundle:t2", "bundle:t11", "bundle:t13"])
 
     # Test clear_variable_tags
     db.clear_variable_tags("test_device1", "test_var1")
     test_var1_tags_4 = db.getf_variable_tags("test_device1", "test_var1")
     assert len(test_var1_tags_4) == 0
-
-    # Test getf_variable_attributes
-    test_var1_attrs = db.getf_variable_attributes("test_device1", "test_var2")
-    assert len(test_var1_attrs) == 2
-    assert test_var1_attrs["attr1"] == "some_value1"
-    assert test_var1_attrs["attr2"] == "some_value2"
-
-    # Test add_variable_attribute
-    db.add_variable_attribute("test_device1", "test_var2", "attr3", "some_value3")
-    test_var1_attrs_2 = db.getf_variable_attributes("test_device1", "test_var2")
-    assert len(test_var1_attrs_2) == 3
-    assert test_var1_attrs_2["attr1"] == "some_value1"
-    assert test_var1_attrs_2["attr2"] == "some_value2"
-    assert test_var1_attrs_2["attr3"] == "some_value3"
-
-    # Test remove_variable_attribute
-    db.remove_variable_attribute("test_device1", "test_var2", "attr2")
-    test_var1_attrs_3 = db.getf_variable_attributes("test_device1", "test_var2")
-    assert len(test_var1_attrs_3) == 2
-    assert test_var1_attrs_3["attr1"] == "some_value1"
-    assert test_var1_attrs_3["attr3"] == "some_value3"
-
-    # Test clear_variable_attributes
-    db.clear_variable_attributes("test_device1", "test_var2")
-    test_var1_attrs_4 = db.getf_variable_attributes("test_device1", "test_var2")
-    assert len(test_var1_attrs_4) == 0
 
     # Test doc
     test_var2_doc1 = db.getf_variable_doc("test_device1", "test_var2")

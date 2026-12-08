@@ -6,6 +6,7 @@ from RobotRaconteurCompanion.Util.UuidUtil import UuidUtil
 import numpy as np
 import uuid
 import traceback
+from pyri.util.variable_storage import new_variable_definition
 
 
 class PyriProgramMaster:
@@ -60,6 +61,15 @@ class PyriProgramMaster:
         except:
             traceback.print_exc()
 
+        # While a program runs, the variable program/program_master_running (tag system:program_running) exists: the
+        # variable storage refuses to change the configuration then. A thread writes it, so the timer never waits
+        self._running_cond = threading.Condition()
+        self._running_wanted = False
+        self._running_published = None  # Unknown: a previous run may have left the variable
+        self._running_closed = False
+        self._running_thread = threading.Thread(target=self._publish_running_thread, daemon=True)
+        self._running_thread.start()
+
         self._timer = self._node.CreateTimer(0.1, self._timer_cb)
         self._timer.Start()
 
@@ -103,6 +113,13 @@ class PyriProgramMaster:
             s.current_step = self._current_step_id
             s.current_step_name = self._current_step_name
 
+            # stop() leaves _running set with _stopped
+            running = bool(self._running and not self._stopped)
+            if running != self._running_wanted:
+                with self._running_cond:
+                    self._running_wanted = running
+                    self._running_cond.notify_all()
+
             self.program_state.OutValue = s
 
     def _read_program(self):
@@ -135,7 +152,6 @@ class PyriProgramMaster:
 
         var_consts = self._node.GetConstants("tech.pyri.variable_storage", var_storage)
         variable_persistence = var_consts["VariablePersistence"]
-        variable_protection_level = var_consts["VariableProtectionLevel"]
 
         step_str = self._uuid_util.UuidToString(self._current_step_id)
         try:
@@ -143,18 +159,18 @@ class PyriProgramMaster:
         except:
             traceback.print_exc()
             pass
-        var_storage.add_variable2(
-            "program",
-            "program_master_current_step",
-            "string",
-            RR.VarValue(step_str, "string"),
-            ["program_current_step"],
-            {},
-            variable_persistence["temporary"],
-            None,
-            variable_protection_level["read_write"],
-            [],
-            "program state machine current step uuid",
+        var_storage.add_variable3(
+            new_variable_definition(
+                self._node,
+                var_storage,
+                "program",
+                "program_master_current_step",
+                "string",
+                RR.VarValue(step_str, "string"),
+                ["system:program_state"],
+                persistence=variable_persistence["temporary"],
+                doc="program state machine current step uuid",
+            ),
             True,
         )
 
@@ -540,8 +556,51 @@ class PyriProgramMaster:
                 raise RR.InvalidOperationException("Program must be stopped to clear errors")
             self._error = False
 
+    def _publish_running_thread(self):
+        while True:
+            with self._running_cond:
+                while not self._running_closed and self._running_wanted == self._running_published:
+                    self._running_cond.wait()
+                if self._running_closed:
+                    return
+                wanted = self._running_wanted
+            try:
+                self._publish_running(wanted)
+                self._running_published = wanted
+            except Exception:
+                traceback.print_exc()
+                with self._running_cond:
+                    self._running_cond.wait(1)
+
+    def _publish_running(self, running):
+        var_storage = self._device_manager.get_device_client("variable_storage", 1)
+        if not running:
+            try:
+                var_storage.delete_variable("program", "program_master_running")
+            except RR.RobotRaconteurException as e:
+                if "VariableNotFound" not in (e.errorname or ""):
+                    raise
+            return
+        var_consts = self._node.GetConstants("tech.pyri.variable_storage", var_storage)
+        var_storage.add_variable3(
+            new_variable_definition(
+                self._node,
+                var_storage,
+                "program",
+                "program_master_running",
+                "string",
+                RR.VarValue(self._current_program, "string"),
+                ["system:program_running"],
+                persistence=var_consts["VariablePersistence"]["temporary"],
+                doc="Exists while the program master runs a program: the configuration can't change then",
+            ),
+            True,
+        )
+
     def close(self):
-        pass
+        with self._running_cond:
+            self._running_closed = True
+            self._running_cond.notify_all()
 
     @property
     def isoch_downsample(self):

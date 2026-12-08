@@ -1,11 +1,11 @@
 from RobotRaconteur.Client import *
 from RobotRaconteurCompanion.Util.UuidUtil import UuidUtil
 import uuid
+from pyri.util.variable_storage import new_variable_definition
 
 var_storage = RRN.ConnectService("rr+tcp://localhost:59901?service=variable_storage")
 var_consts = RRN.GetConstants("tech.pyri.variable_storage", var_storage)
 variable_persistence = var_consts["VariablePersistence"]
-variable_protection_level = var_consts["VariableProtectionLevel"]
 
 program_type = RRN.GetStructureType("tech.pyri.program_master.PyriProgram", var_storage)
 program_step_type = RRN.GetStructureType("tech.pyri.program_master.PyriProgramStep", var_storage)
@@ -72,18 +72,17 @@ for i in (1, 2, 3):
     # filter_variables takes a regex, so print2 would also match print2_blockly
     if f"print{i}" not in var_storage.filter_variables("procedure", f"print{i}", []):
         src = f'def print{i}():\n    print("print{i}")\n'
-        var_storage.add_variable2(
-            "procedure",
-            f"print{i}",
-            "string",
-            RR.VarValue(src, "string"),
-            ["pyri"],
-            {},
-            variable_persistence["const"],
-            None,
-            variable_protection_level["read_write"],
-            [],
-            "",
+        var_storage.add_variable3(
+            new_variable_definition(
+                RRN,
+                var_storage,
+                "procedure",
+                f"print{i}",
+                "string",
+                RR.VarValue(src, "string"),
+                ["procedure:pyri"],
+                persistence=variable_persistence["const"],
+            ),
             False,
         )
 
@@ -92,17 +91,17 @@ try:
 except:
     pass
 
-var_storage.add_variable2(
-    "program",
-    "main",
-    "tech.pyri.program_master.PyriProgram",
-    RR.VarValue(program, "tech.pyri.program_master.PyriProgram"),
-    ["program"],
-    {},
-    variable_persistence["const"],
-    None,
-    variable_protection_level["read_write"],
-    [],
-    "test state machine program",
+var_storage.add_variable3(
+    new_variable_definition(
+        RRN,
+        var_storage,
+        "program",
+        "main",
+        "tech.pyri.program_master.PyriProgram",
+        RR.VarValue(program, "tech.pyri.program_master.PyriProgram"),
+        ["system:program"],
+        persistence=variable_persistence["const"],
+        doc="test state machine program",
+    ),
     False,
 )

@@ -4,15 +4,15 @@ from pyodide.ffi import to_js
 import js
 
 
-def device_status_name(devices_states, local_device_name):
+def device_status_name(devices_states, nickname):
     try:
-        if local_device_name is None:
+        if nickname is None:
             return "invalid"
-        if devices_states.devices_states[local_device_name].ready:
+        if devices_states.devices_states[nickname].ready:
             status = "ready"
-        elif devices_states.devices_states[local_device_name].error:
+        elif devices_states.devices_states[nickname].error:
             status = "error"
-        elif devices_states.devices_states[local_device_name].connected:
+        elif devices_states.devices_states[nickname].connected:
             status = "connected"
         else:
             status = "disconnected"
@@ -21,13 +21,13 @@ def device_status_name(devices_states, local_device_name):
         return "internal_error"
 
 
-def device_state_flags(devices_states, local_name):
+def device_state_flags(devices_states, nickname):
     if devices_states is None:
         return ""
 
     state_flags = []
     try:
-        typed_device_states = devices_states.devices_states[local_name].state
+        typed_device_states = devices_states.devices_states[nickname].state
     except KeyError:
         traceback.print_exc()
         return ""
@@ -48,9 +48,9 @@ def get_devices_with_type(core, device_types):
         device_types = [device_types]
     robot_device_names = []
 
-    for local_name in core.active_device_names:
+    for nickname in core.active_device_names:
         try:
-            device_infos = core.device_infos[local_name]
+            device_infos = core.device_infos[nickname]
         except KeyError:
             continue
         if "device_info" not in device_infos:
@@ -59,11 +59,11 @@ def get_devices_with_type(core, device_types):
         try:
             root_object_type = device_infos["device_info"].root_object_type
             if root_object_type in device_types:
-                robot_device_names.append(local_name)
+                robot_device_names.append(nickname)
                 continue
             root_object_implements = device_infos["device_info"].root_object_implements
             if not set(device_types).isdisjoint(set(root_object_implements)):
-                robot_device_names.append(local_name)
+                robot_device_names.append(nickname)
                 continue
         except AttributeError:
             traceback.print_exc()

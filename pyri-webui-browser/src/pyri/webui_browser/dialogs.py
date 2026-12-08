@@ -10,8 +10,15 @@ Each function shows the dialog and returns an asyncio Future for the answer at o
     if await dialogs.confirm("Delete?"): ...
     dialogs.alert("Saved")                                # no need to await an alert
 
+    values = await dialogs.form("New tag type", [
+        {"name": "category", "label": "Category", "value": "station"},
+        {"name": "color", "label": "Color", "type": "color", "value": "#4e79a7"},
+        {"name": "open", "label": "Any name", "type": "checkbox", "value": False},
+        {"name": "kind", "label": "Kind", "type": "select", "options": [("one", "One"), ("many", "Many")]},
+    ])                                                     # a dict of the values, or None if canceled
+
 The dialog elements have the class pyri-dialog; the input is pyri-dialog-input and the buttons pyri-dialog-ok and
-pyri-dialog-cancel.
+pyri-dialog-cancel. Form fields have the class pyri-dialog-field-<name>.
 """
 
 import asyncio
@@ -24,7 +31,8 @@ try:
 except ImportError:  # Pyodide before 0.26 converts JavaScript null to None
     jsnull = None
 
-_STYLE_ID = "pyri-dialog-style"
+# Each dialog carries this style, in its backdrop, rather than a <style> in <head>: the VS Code extension copies the
+# page's body to its webviews (with the stylesheets the WebUI loads by URL), not styles added to <head>
 _STYLE = """
 .pyri-dialog-backdrop { position: fixed; inset: 0; z-index: 20000; background: rgba(0, 0, 0, 0.4);
     display: flex; align-items: center; justify-content: center; }
@@ -34,15 +42,12 @@ _STYLE = """
 .pyri-dialog-message { white-space: pre-wrap; overflow: auto; margin-bottom: 1rem; }
 .pyri-dialog-input { margin-bottom: 1rem; }
 .pyri-dialog-buttons { display: flex; justify-content: flex-end; gap: 0.5rem; }
+.pyri-dialog-field { margin-bottom: 0.75rem; }
+.pyri-dialog-field label { display: block; margin-bottom: 0.25rem; font-weight: 500; }
+.pyri-dialog-field input[type=color] { width: 4rem; height: 2.2rem; padding: 0.1rem; }
+.pyri-dialog-field .form-check-input { margin-left: 0; position: static; margin-right: 0.4rem; width: auto;
+    padding: 0; vertical-align: middle; }
 """
-
-
-def _ensure_style():
-    if js.document.getElementById(_STYLE_ID) in (None, jsnull):
-        style = js.document.createElement("style")
-        style.id = _STYLE_ID
-        style.textContent = _STYLE
-        js.document.head.appendChild(style)
 
 
 def _button(text, cls, variant):
@@ -53,13 +58,61 @@ def _button(text, cls, variant):
     return b
 
 
-def _show(message, kind, default=""):
-    """kind: alert, confirm or prompt. Returns a Future: None for alert, bool for confirm, str or None for prompt."""
-    _ensure_style()
+def _form_field(field):
+    """A form field's element, and a function that reads its value"""
+    name = field["name"]
+    ftype = field.get("type", "text")
+    wrap = js.document.createElement("div")
+    wrap.className = f"pyri-dialog-field pyri-dialog-field-{name}"
+    label = js.document.createElement("label")
+    label.textContent = field.get("label", name)
+    if ftype == "checkbox":
+        inp = js.document.createElement("input")
+        inp.type = "checkbox"
+        inp.className = "form-check-input pyri-dialog-input"
+        inp.checked = bool(field.get("value", False))
+        label.prepend(inp)
+        wrap.appendChild(label)
+        return wrap, inp, lambda: bool(inp.checked)
+    wrap.appendChild(label)
+    if ftype == "select":
+        inp = js.document.createElement("select")
+        inp.className = "form-control pyri-dialog-input"
+        for opt in field.get("options", []):
+            value, text = opt if isinstance(opt, (tuple, list)) else (opt, opt)
+            o = js.document.createElement("option")
+            o.value = str(value)
+            o.textContent = str(text)
+            inp.appendChild(o)
+        if field.get("value") is not None:
+            inp.value = str(field["value"])
+    else:
+        inp = js.document.createElement("input")
+        inp.type = ftype
+        inp.className = "form-control pyri-dialog-input" if ftype != "color" else "pyri-dialog-input"
+        inp.value = str(field.get("value", ""))
+    inp.setAttribute("aria-label", field.get("label", name))
+    if field.get("help"):
+        help_el = js.document.createElement("small")
+        help_el.className = "form-text text-muted"
+        help_el.textContent = field["help"]
+        wrap.appendChild(inp)
+        wrap.appendChild(help_el)
+    else:
+        wrap.appendChild(inp)
+    return wrap, inp, lambda: str(inp.value)
+
+
+def _show(message, kind, default="", fields=None):
+    """kind: alert, confirm, prompt or form. Returns a Future: None for alert, bool for confirm, str or None for prompt,
+    a dict or None for form."""
     fut = asyncio.get_event_loop().create_future()
 
     backdrop = js.document.createElement("div")
     backdrop.className = "pyri-dialog-backdrop"
+    style = js.document.createElement("style")
+    style.textContent = _STYLE
+    backdrop.appendChild(style)
     dialog = js.document.createElement("div")
     dialog.className = f"pyri-dialog pyri-dialog-{kind}"
     dialog.setAttribute("role", "alertdialog" if kind != "prompt" else "dialog")
@@ -70,6 +123,14 @@ def _show(message, kind, default=""):
     dialog.appendChild(msg)
 
     text_input = None
+    readers = {}
+    if kind == "form":
+        for field in fields:
+            el, inp, read = _form_field(field)
+            dialog.appendChild(el)
+            readers[field["name"]] = read
+            if text_input is None:
+                text_input = inp
     if kind == "prompt":
         text_input = js.document.createElement("input")
         text_input.type = "text"
@@ -100,7 +161,9 @@ def _show(message, kind, default=""):
         fut.set_result(result)
 
     def on_ok(evt=None):
-        if kind == "prompt":
+        if kind == "form":
+            close({k: read() for k, read in readers.items()})
+        elif kind == "prompt":
             close(text_input.value)
         elif kind == "confirm":
             close(True)
@@ -108,7 +171,7 @@ def _show(message, kind, default=""):
             close(None)
 
     def on_cancel(evt=None):
-        close(None if kind == "prompt" else (False if kind == "confirm" else None))
+        close(False if kind == "confirm" else None)
 
     def on_key(evt):
         if evt.key == "Enter":
@@ -131,7 +194,8 @@ def _show(message, kind, default=""):
     js.document.body.appendChild(backdrop)
     if text_input is not None:
         text_input.focus()
-        text_input.select()
+        if kind == "prompt" or getattr(text_input, "type", "") == "text":
+            text_input.select()
     else:
         ok.focus()
     return fut
@@ -150,3 +214,10 @@ def confirm(message):
 def prompt(message, default=""):
     """Ask the user for text. Returns a Future: the text, or None if canceled."""
     return _show(message, "prompt", default)
+
+
+def form(message, fields):
+    """Ask the user for several values. fields: dicts with name, label, type ("text", "color", "checkbox" or
+    "select", with options: (value, text) pairs), value and help. Returns a Future: a dict of name -> value (str, or
+    bool for a checkbox), or None if canceled."""
+    return _show(message, "form", fields=fields)

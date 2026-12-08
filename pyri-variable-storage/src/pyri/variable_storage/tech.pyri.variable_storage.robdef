@@ -27,10 +27,17 @@ enum VariableChangeType
     value = 1,
     info = 2,
     deleted = 3,
-    reset = 4
+    reset = 4,
+    configuration = 5
 end
 
 exception VariableNotFound
+# A tag's category or name is not defined (and the category's names are not open): define it first
+exception VariableTagNotDefined
+# A variable's value needs a capability (a storage feature, such as compression) that this version doesn't support
+exception VariableCapabilityNotSupported
+# A per-configuration variable has no value for the configuration. The message names the configurations that have one
+exception VariableConfigurationValueNotFound
 
 struct VariableInfo
     field string name
@@ -41,7 +48,11 @@ struct VariableInfo
     field DateTimeUTC created_on
     field DateTimeUTC updated_on
     field string{list} tags
-    field string{string} attributes
+    field string doc
+    # A per-configuration variable has a value for each configuration. configuration is the configuration whose value
+    # getf_variable_value returns (the current one), or "" for a plain variable
+    field bool per_configuration
+    field string configuration
     field VariableUserPermission{list} user_permissions
     field VariableGroupPermission{list} group_permissions
     field varvalue{string} extended
@@ -57,16 +68,89 @@ struct VariableGroupPermission
     field VariableProtectionLevel permission
 end
 
+# A tag category: what its tags are for. Tags are category:name or category:name=param. color is #rrggbb.
+# cardinality is "one" or "many" tags of the category per variable. param_type is "none", "string", "number",
+# "numbers" (comma-separated numbers) or "bool".
+# open_names: names are created as they are used (such as bundle names), with param_type. Otherwise each name must
+# be defined (TagDefinition). bundle_attribute: the tag names a bundle and says what kind it is (image_sequence:seq1);
+# every variable with it must also have the bundle tag (bundle:seq1). source is the plugin's name, or "user"
+struct TagCategory
+    field string category
+    field string doc
+    field string color
+    field string cardinality
+    field bool open_names
+    field bool bundle_attribute
+    field string param_type
+    field string source
+    field DateTimeUTC created_on
+    field varvalue{string} extended
+end
+
+# A defined tag. color overrides the category's color, or is ""
+struct TagDefinition
+    field string category
+    field string name
+    field string doc
+    field string color
+    field string param_type
+    field string source
+    field DateTimeUTC created_on
+    field varvalue{string} extended
+end
+
+# A configuration, such as real or sim. Exactly one is current
+struct Configuration
+    field string name
+    field string doc
+    field DateTimeUTC created_on
+    field bool is_current
+    field varvalue{string} extended
+end
+
+struct VariableName
+    field string device
+    field string name
+end
+
+# A member of a bundle. key is the param of its bundle tag (such as "3" or "2,7"), or ""
+struct BundleMember
+    field string device
+    field string name
+    field string key
+    field varvalue{string} extended
+end
+
 # A variable's value and info, read together, so that info.updated_on is the value's
 struct VariableValueAndInfo
     field VariableInfo info
     field varvalue value
     field string doc
+    field varvalue{string} extended
+end
+
+# A variable to add, with add_variable3 or add_variables
+struct VariableDefinition
+    field string device
+    field string name
+    field string datatype
+    field varvalue value
+    field varvalue reset_value
+    field string{list} tags
+    field VariablePersistence persistence
+    field VariableProtectionLevel default_protection
+    field string doc
+    field bool per_configuration
+    field varvalue{string} extended
 end
 
 # A change to a variable. updated_on is the variable's updated_on after the change, as getf_variable_info returns
 # it (for deleted, the last one it had; for reset, zero). time is when the change happened. A reset change means
-# that every variable of device ("" for every device) may have changed: reload them
+# that every variable of device ("" for every device) may have changed: reload them. subpath is "" for a change to
+# the whole value, or the field that changed (such as "pose.position.x"). configuration is the configuration whose value
+# changed, for a per-configuration variable, or "". A configuration change (device and name "") means that the
+# configurations, or the current one (configuration), changed: it is followed by a value change for each
+# per-configuration variable
 struct VariableChange
     field uint64 change_number
     field VariableChangeType change_type
@@ -76,12 +160,16 @@ struct VariableChange
     field string{list} tags
     field DateTimeUTC updated_on
     field DateTimeUTC time
+    field string subpath
+    field string configuration
+    field varvalue{string} extended
 end
 
 # complete is false if changes were missed because the client fell behind: reload everything
 struct VariableChangeList
     field bool complete
     field VariableChange{list} changes
+    field varvalue{string} extended
 end
 
 object VariableStorage
@@ -95,13 +183,10 @@ object VariableStorage
     function VariableInfo getf_variable_info(string device, string name)
     function VariableValueAndInfo getf_variable(string device, string name)
 
-    function void reset_variables()
-    function void reset_variables_to_defaults()
-
-    function void add_variable(string device, string name, string datatype, varvalue value, string{list} tags)
-    function void add_variable2(string device, string name, string datatype, varvalue value, string{list} tags, \
-        string{string} attributes, VariablePersistence persistence, varvalue reset_value, \
-        VariableProtectionLevel default_protection, varvalue{list} permissions, string doc, bool overwrite)
+    # Add a variable. With overwrite, an existing variable of the same device and name is replaced
+    function void add_variable3(VariableDefinition definition, bool overwrite)
+    # Add several variables in one transaction: all or none. Their changes are sent together
+    function void add_variables(VariableDefinition{list} definitions, bool overwrite)
     function varvalue getf_variable_value(string device, string name)
     function void setf_variable_value(string device, string name, varvalue value)
     function varvalue getf_variable_reset_value(string device, string name)
@@ -110,23 +195,70 @@ object VariableStorage
 
     function void delete_device(string device)
 
+    # The names of device's variables that match name_regex ("" for any) and have any of tags (empty for any). A tag
+    # without a param matches any param: bundle:seq1 matches bundle:seq1=3
     function string{list} filter_variables(string device, string name_regex, string{list} tags)
 
+    # Queries. filter is a MongoDB query (JSON) on each variable's document: device, name, datatype, persistence (by
+    # name), doc, created_on, updated_on, per_configuration, tags (strings) and tag (a list of {category, name,
+    # param}, with number params as numbers and numbers params as lists). "" or "{}" matches every variable.
+    # The same documents are what getf_variable_changes filters test, with the change's fields added
+    function VariableName{list} query_variables(string filter)
+    function VariableInfo{list} query_variables_info(string filter)
+    function uint32 query_variables_count(string filter)
+    # The distinct tag names of category among the matching variables, with how many variables have each
+    function uint32{string} query_tag_values(string filter, string category)
+
+    # Tags are category:name or category:name=param. Removing a tag ignores its param
     function string{list} getf_variable_tags(string device, string name)
     function void add_variable_tags(string device, string name, string{list} tags)
     function void remove_variable_tags(string device, string name, string{list} tags)
+    # Remove, then add, in one change: for example to move a variable from one bundle to another
+    function void update_variable_tags(string device, string name, string{list} remove_tags, string{list} add_tags)
     function void clear_variable_tags(string device, string name)
-    function string{list} list_all_tags()
 
-    function string{string} getf_variable_attributes(string device, string name)
-    function void add_variable_attribute(string device, string name, string attribute_name, string attribute_value)
-    function void remove_variable_attribute(string device, string name, string attribute_name)
-    function void clear_variable_attributes(string device, string name)
+    # Bundles: a bundle is the tag bundle:<name>, or bundle:<name>=<key>, on each member. It exists while a variable
+    # has it. device "" means every device
+    function string{list} getf_bundle_names(string device)
+    # The members, sorted by key (element by element), then by name
+    function BundleMember{list} getf_bundle_variables(string device, string bundle)
+    # key "" for no key
+    function void add_to_bundle(string device, string bundle, string name, string key)
+    function void remove_from_bundle(string device, string bundle, string name)
+    # Remove the bundle (its bundle tag, and the bundle attribute tags that name it, such as image_sequence:seq1) from
+    # every member, in one transaction. With delete_variables, also delete the members that are in no other bundle
+    # that shows (a bundle that every member marks display:quiet_bundle does not count)
+    function void delete_bundle(string device, string bundle, bool delete_variables)
 
-    function varvalue{list} getf_variable_permissions(string device, string name)
-    function void add_variable_permission(string device, string name, varvalue permission)
-    function void remove_variable_permission(string device, string name, varvalue permission)
-    function void clear_variable_permissions(string device, string name)
+    # Tag categories and tag definitions. Users can add their own, edit the doc and color ("" leaves it unchanged)
+    # of any, and delete their own when no variable uses them
+    function TagCategory{list} getf_tag_categories()
+    function TagDefinition{list} getf_tag_definitions(string category)
+    function void add_tag_category(TagCategory category)
+    function void add_tag_definition(TagDefinition definition)
+    function void update_tag_category(string category, string doc, string color)
+    function void update_tag_definition(string category, string name, string doc, string color)
+    function void delete_tag_category(string category)
+    function void delete_tag_definition(string category, string name)
+
+    # Configurations. A new database has one, default. The current configuration is service-wide, and stored in the
+    # database. The per-configuration variables' values (getf_variable_value, setf_variable_value, ...) are the
+    # current configuration's; with no value there, reading raises VariableConfigurationValueNotFound. Changing the
+    # current configuration is refused while a program runs (a variable tagged system:program_running exists)
+    function Configuration{list} getf_configurations()
+    function void add_configuration(string name, string doc)
+    # Deletes the configuration's values too. The current configuration can't be deleted
+    function void delete_configuration(string name)
+    function string getf_current_configuration()
+    function void setf_current_configuration(string name)
+    # Make a variable per-configuration: its value becomes the current configuration's. Back to plain: it keeps the
+    # current configuration's value, and the other values are deleted
+    function void setf_variable_per_configuration(string device, string name, bool per_configuration)
+    # A per-configuration variable's values in any configuration
+    function string{list} getf_variable_configurations(string device, string name)
+    function varvalue getf_variable_value_for_configuration(string device, string name, string configuration)
+    function void setf_variable_value_for_configuration(string device, string name, string configuration, varvalue value)
+    function void delete_variable_value_for_configuration(string device, string name, string configuration)
 
     function string getf_variable_doc(string device, string name)
     function void setf_variable_doc(string device, string name, string doc)
@@ -134,8 +266,8 @@ object VariableStorage
     # Changes to variables, as they happen. Each Next() returns the changes since the previous one that match
     # filter, waiting up to 10 seconds for one, and otherwise returns an empty list. filter is a MongoDB query (JSON)
     # on the change, as mingo evaluates it, with change_type by name, such as
-    # {"device": "procedure", "tags": {"$in": ["pyri", "blockly"]}}. "" matches every change. Reset changes are
-    # always returned. Start the generator before reading the variables, and read them with getf_variable, so
+    # {"device": "procedure", "tags": {"$in": ["procedure:pyri", "procedure:blockly"]}}. "" matches every change. Reset and configuration
+    # changes are always returned. Start the generator before reading the variables, and read them with getf_variable, so
     # that no change is missed and each value comes with its updated_on
     function VariableChangeList{generator} getf_variable_changes(string filter)
 end

@@ -211,7 +211,7 @@ class Vue:
                 "created": _vue_method_proxy(type(self).before_mount),
                 "beforeMount": _vue_method_proxy(type(self).before_mount),
                 "mounted": _vue_method_proxy(type(self).mounted),
-                "beforeDestray": _vue_method_proxy(type(self).before_destroy),
+                "beforeDestroy": _vue_method_proxy(type(self).before_destroy),
                 "computed": to_js2(vue_computed),
                 "watch": to_js2(vue_watch),
             }

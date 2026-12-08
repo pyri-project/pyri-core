@@ -55,6 +55,7 @@ See https://github.com/robotraconteur/robotraconteur-mini-training-sim for more 
 
 * WebUI Interface Documentation: [InterfaceMenuDocumentation.md](doc/InterfaceMenuDocumentation.md)
 * User Programming Guide: [user_programming_guide.md](doc/user_programming_guide.md)
+* Tags, Bundles and Configurations: [tags_bundles_configurations.md](doc/tags_bundles_configurations.md)
 * Teach Pendant Construction Instructions: [TeachPendantConstructionInstructions.md](doc/TeachPendantConstructionInstructions.md)
 
 Blocks and Functions Reference:

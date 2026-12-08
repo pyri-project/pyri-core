@@ -233,6 +233,12 @@ All Python code must be inside a single function. **This function MUST have the 
 
 See [Examples](#examples) for examples of Blockly procedures.
 
+## Tags, Bundles and Configurations
+
+Global variables and procedures have tags (what a variable is), bundles (variables that belong together) and,
+for a cell with real and simulated devices, configurations. See
+[tags_bundles_configurations.md](tags_bundles_configurations.md) for how to use them and the conventions to follow.
+
 ## Examples
 
 * Hello World Example Procedure: [hello_world_example.md](hello_world_example.md)

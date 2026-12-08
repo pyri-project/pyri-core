@@ -6,6 +6,7 @@ from RobotRaconteurCompanion.Util.ImageUtil import ImageUtil
 from pathlib import Path
 
 import argparse
+from pyri.util.variable_storage import new_variable_definition
 
 parser = argparse.ArgumentParser(description="Import a sequence of images from a directory into PyRI globals")
 parser.add_argument("source_dir", help="Directory containing the images")
@@ -44,52 +45,25 @@ image_util = ImageUtil(client_obj=var_storage)
 
 var_consts = var_storage.RRGetNode().GetConstants("tech.pyri.variable_storage", var_storage)
 variable_persistence = var_consts["VariablePersistence"]
-variable_protection_level = var_consts["VariableProtectionLevel"]
 
 
-def save_image(img, i):
-    global_name = f"{seq_name}_{i}"
+# The images are a bundle named seq_name, tagged image_sequence:seq_name, which is what the calibrations take
+if len(var_storage.getf_bundle_variables("globals", seq_name)) > 0:
+    raise RR.InvalidOperationException(f"The image sequence {seq_name} already exists")
 
-    if len(var_storage.filter_variables("globals", global_name, [])) > 0:
-        raise RR.InvalidOperationException(f"Global {global_name} already exists")
-
-    img = image_util.array_to_compressed_image_png(img)
-
-    attrs = {}
-
-    var_storage.add_variable2(
-        "globals",
-        global_name,
-        "com.robotraconteur.image.CompressedImage",
-        RR.VarValue(img, "com.robotraconteur.image.CompressedImage"),
-        ["image"],
-        attrs,
-        variable_persistence["const"],
-        None,
-        variable_protection_level["read_write"],
-        [],
-        "Imported image",
-        False,
+defs = []
+for i, img in enumerate(imgs):
+    defs.append(
+        new_variable_definition(
+            RR.RobotRaconteurNode.s,
+            var_storage,
+            "globals",
+            f"{seq_name}_{i}",
+            "com.robotraconteur.image.CompressedImage",
+            RR.VarValue(image_util.array_to_compressed_image_png(img), "com.robotraconteur.image.CompressedImage"),
+            ["kind:image", f"bundle:{seq_name}={i}", f"image_sequence:{seq_name}", "display:quiet"],
+            persistence=variable_persistence["const"],
+            doc="Imported image",
+        )
     )
-
-
-for i in range(len(imgs)):
-    img = imgs[i]
-    save_image(img, i)
-
-seq_text = "\n".join([f"{seq_name}_{i}" for i in range(len(imgs))])
-
-var_storage.add_variable2(
-    "globals",
-    seq_name,
-    "string",
-    RR.VarValue(seq_text, "string"),
-    ["image_sequence"],
-    {},
-    variable_persistence["const"],
-    None,
-    variable_protection_level["read_write"],
-    [],
-    "Imported image sequence",
-    False,
-)
+var_storage.add_variables(defs, False)

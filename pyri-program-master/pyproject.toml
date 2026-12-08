@@ -1,7 +1,7 @@
 [project]
 
 name = "pyri-program-master"
-version = "0.4.0"
+version = "0.5.0"
 description = "PyRI Teach Pendant Program Master"
 readme = "README.md"
 requires-python = ">=3.11"

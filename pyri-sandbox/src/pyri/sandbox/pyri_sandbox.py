@@ -85,9 +85,9 @@ class PyriSandbox:
 
             assert isinstance(procedure_src.data, str), "Procedure variable must be string"
 
-            if "pyri" in procedure_tags:
+            if "procedure:pyri" in procedure_tags:
                 pyri_src = procedure_src.data
-            elif "blockly" in procedure_tags:
+            elif "procedure:blockly" in procedure_tags:
                 blockly_blocks = get_all_blockly_blocks()
                 pyri_src = self._blockly_compiler.compile(procedure_name, procedure_src.data, blockly_blocks)
             else:

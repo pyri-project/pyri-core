@@ -42,26 +42,26 @@ class PyriSandboxActionRunner:
         self._runners = dict()
         self._abort = False
 
-    def run_action(self, local_device_name, gen, wait=False):
+    def run_action(self, nickname, gen, wait=False):
         with self.lock:
             if self._abort:
                 raise RR.OperationAbortedException("Procedure has been aborted")
-            current_r = self._runners.get(local_device_name, None)
+            current_r = self._runners.get(nickname, None)
             if current_r is not None:
                 if current_r.running:
-                    raise RR.InvalidOperationException(f"Device {local_device_name} already running action")
-            r = PyriSandboxActionRunnerInst(self, local_device_name, gen, wait)
-            self._runners[local_device_name] = r
+                    raise RR.InvalidOperationException(f"Device {nickname} already running action")
+            r = PyriSandboxActionRunnerInst(self, nickname, gen, wait)
+            self._runners[nickname] = r
             r.run()
 
-    def _run_complete(self, local_device_name, err):
+    def _run_complete(self, nickname, err):
         # TODO: Stop all on errors?
         with self.lock:
-            del self._runners[local_device_name]
+            del self._runners[nickname]
 
-    def wait_for_completion(self, local_device_name, timeout):
+    def wait_for_completion(self, nickname, timeout):
         with self.lock:
-            d = self._runners.get(local_device_name, None)
+            d = self._runners.get(nickname, None)
             if d is None:
                 return
         d.wait_for_completion(timeout)
@@ -85,12 +85,12 @@ class PyriSandboxActionRunner:
 
 
 class PyriSandboxActionRunnerInst:
-    def __init__(self, parent, local_device_name, gen, wait):
+    def __init__(self, parent, nickname, gen, wait):
         self._parent = parent
         self._gen = gen
         self._wait = wait
         self.running = True
-        self.local_device_name = local_device_name
+        self.nickname = nickname
         self.error = None
         self.evt = threading.Event()
 
@@ -139,12 +139,12 @@ class PyriSandboxActionRunnerInst:
             if not isinstance(err, RR.StopIterationException):
                 self.error = err
         self.running = False
-        self._parent._run_complete(self.local_device_name, err)
+        self._parent._run_complete(self.nickname, err)
         self.evt.set()
 
     def wait_for_completion(self, timeout=15.0):
         if not self.evt.wait(timeout):
-            raise RR.OperationTimeoutException(f"Wait for device {self.local_device_name} timed out")
+            raise RR.OperationTimeoutException(f"Wait for device {self.nickname} timed out")
         with self._parent.lock:
             if self.error is not None:
                 raise self.error
