@@ -1,6 +1,6 @@
 # Plan: variable storage and related changes for PyRI 0.5
 
-Status: draft for review. Nothing here is implemented yet.
+Status: agreed, except the 0.5.x snapshot questions. Nothing here is implemented yet.
 
 Everything except sections 5 and 6 (functions) lands before the 0.5 release. Snapshots (section 5) and the
 field-access functions (section 6) come in 0.5.x: neither changes the database schema. The schema parts of section 6
@@ -252,8 +252,7 @@ key, element by element.
     `image_capture:seq1_capture_01`. The pair bundle is how a calibration finds the state that belongs to an image.
   - Members are tagged `display:quiet` and `display:quiet_bundle=<pair bundle>`. In the lists, the user sees one
     row, `seq1`. Expanding it shows the images and states, and the pair bundles stay out of the way.
-  - Variable names stay unique, as for every variable: `seq1_capture_01_image` and `seq1_capture_01_state` (the
-    exact names are an open question).
+  - Variable names stay unique, as for every variable: `seq1_capture_01_image` and `seq1_capture_01_state` .
   - Tags: `kind:image` and `kind:system_state`.
   - The newline-separated string variable and the `system_state` attribute go away.
   - The calibration services and dialogs take the sequence bundle's name instead of an image sequence global. The
@@ -479,12 +478,11 @@ After 0.5 (0.5.x):
 - `add_variable2`: replaced by `VariableDefinition`, `add_variable3` and `add_variables`.
 - Bundle attribute consistency: the service refuses, rather than fixing.
 - Queries: an in-memory metadata cache queried with mingo, with the query functions in section 2.
+- Tag categories: `kind`, `procedure`, `bundle`, `display` and `system`, as in section 2.
+- Vision capture names: `seq1_capture_01` for the pair bundles, `seq1_capture_01_image` and
+  `seq1_capture_01_state` for the variables.
 
-## Open questions
+## Open questions (for 0.5.x)
 
-- Are the tag categories and names above the ones you want? In particular `kind` versus one category per plugin,
-  and `system` for PyRI's own tags.
-- Vision captures: names of the pair bundles and of the variables in them (`seq1_capture_01`,
-  `seq1_capture_01_image`, `seq1_capture_01_state`)?
 - Snapshots (0.5.x): when are they taken (by hand, when a program runs, on a schedule)? Do they include images?
   Should the git repository live next to the database file or somewhere configured? `git` CLI or dulwich?
