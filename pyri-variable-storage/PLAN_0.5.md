@@ -1,0 +1,318 @@
+# Plan: variable storage and related changes for PyRI 0.5
+
+Status: draft for review. Nothing here is implemented yet.
+
+All of this lands before the 0.5 release. Database format version 1 has not been released, so these schema changes
+stay format version 1. Every older database is already refused (see README, "Database version"). The robdef and
+Python APIs can break, because 0.5 already does.
+
+General rules for everything below:
+
+- Units: everything stored or passed as a parameter is in radians and meters (ROS REP 103). Only UI inputs and
+  displays use degrees.
+- Future-proofing: every new or changed robdef struct gets `field varvalue{string} extended`. New database tables
+  get an `extended` column (a packed `varvalue{string}`), so later features can add data without a schema change.
+- Each item is its own set of commits, with tests, so that it can be reviewed and reverted on its own.
+
+## 1. Rename "local device name" to "nickname"
+
+Every `local_device_name` in code becomes `nickname`. Today that is 216 occurrences in 37 files.
+
+- Robdefs: `tech.pyri.device_manager`, `tech.pyri.devices_states`, `tech.pyri.robotics.motion`,
+  `tech.pyri.vision.calibration`, `tech.pyri.vision.robot_calibration`, `tech.pyri.vision.aruco_detection` and
+  `tech.pyri.vision.template_matching`: field and parameter names.
+- Python: parameters, attributes and local variables in the services, `device_manager_client`, `sandbox_context`,
+  sandbox functions, the WebUI (`util.py`, the components and dialogs), the VS Code bridge, scripts and tests.
+- Variants: `local_name`, `localDeviceName`, and the UI labels "Local Device Name" / "local name" become
+  "Nickname".
+- Docs: `pyri_software_architecture.md`, `time_blocks_functions.md` and the READMEs.
+- Check: after the rename, a grep for `local_device_name|local_name|local device name` in all repos finds nothing.
+
+This is mostly a mechanical rename across repos. It is independent of the schema work and can be done first, as one
+commit per repository.
+
+## 2. Structured, defined tags
+
+### Format
+
+A tag is `category:name` or `category:name=param`.
+
+- `category` and `name`: letters, digits, `_`, `-` and `.`. `name` is unique within its category.
+- `param`: optional free text after the first `=`.
+- The string form is what the API and change notifications use. The database stores the parts in separate
+  columns.
+
+### Categories by purpose
+
+A category says what the tag is for. Each category has a color, so the UI can tell tag purposes apart.
+
+| Category | Purpose | Names | Per variable |
+| --- | --- | --- | --- |
+| `kind` | What the data is: `kind:joint_pose`, `kind:image`, ... | defined | many |
+| `procedure` | Procedure language: `procedure:pyri`, `procedure:blockly` | defined | one |
+| `bundle` | Groups related variables (section 3) | open: any name | many |
+| `display` | How the UI shows the variable: `display:quiet` | defined | many |
+| `alias` | The alias a variable is a value of (section 4) | open | one |
+| `config` | The configuration that value belongs to (section 4) | defined | one |
+| `system` | Used by PyRI itself: `system:active_device`, `system:program`, `system:program_state` | defined | many |
+
+Notes:
+
+- "open" means that names are created as they are used, for example a new bundle.
+- "defined" means that each name must be defined before it is used.
+- "Per variable" is the category's cardinality: whether a variable can have one tag of the category or several.
+
+### Definitions: plugins and users
+
+- A new plugin factory type, `pyri.plugins.variable_tags` (`PyriVariableTagsPluginFactory`), lets plugins declare
+  categories and tags:
+  - `get_tag_categories()` returns, for each category, its name, doc, color, cardinality, and whether its names
+    are open.
+  - `get_tag_definitions()` returns, for each tag, its category, name, doc, and the type of its param (none,
+    string, number or bool).
+- pyri-common declares the categories above, plus the `kind` tags that core uses. pyri-robotics declares
+  `kind:joint_pose`. pyri-vision declares `kind:image`, `kind:image_roi`, `kind:image_template`,
+  `kind:camera_calibration_intrinsic`, `kind:camera_calibration_extrinsic` and `kind:robot_origin_calibration`.
+- When the variable storage service starts, it writes the plugins' definitions into the database (insert or
+  update). It never deletes definitions that users added.
+- Users add categories and tags through the API (`add_tag_category`, `add_tag_definition`).
+- The service refuses a tag whose category or name is not defined, unless the category's names are open. It raises
+  the new `VariableTagNotDefined` exception.
+- The WebUI then asks the user whether to create the new tag type, with an in-page dialog: category, color and
+  description.
+
+### Schema
+
+- `pyri_tag_categories`:
+  - category (primary key), doc, color, cardinality (`one` or `many`), open_names.
+  - source: the plugin name, or `user`.
+  - created_on, extended.
+- `pyri_tag_definitions`:
+  - category and name (primary key), doc, param_type.
+  - color: optional, overrides the category's color.
+  - source, created_on, extended.
+- `pyri_variables_tags` gets new columns:
+  - category, name and param, replacing the single tag column.
+  - Hidden metadata: created_on, and source (the user, the service or the plugin that added the tag).
+  - extended.
+  - It is unique on (variable_id, category, name). The service enforces the `one` cardinality.
+
+### Attributes are removed
+
+The attributes table and its functions are removed:
+
+- functions: `getf_variable_attributes`, `add_variable_attribute`, `remove_variable_attribute`,
+  `clear_variable_attributes`;
+- the `attributes` field of `VariableInfo`;
+- the attributes parameter of `add_variable2`.
+
+The only use of attributes today is linking a captured image to its system state (`system_state`), and bundles
+replace that (section 3). Tag params and `extended` cover any other need.
+
+### Mapping of today's tags
+
+| Today | 0.5 |
+| --- | --- |
+| `pyri`, `blockly` | `procedure:pyri`, `procedure:blockly` |
+| `program` | `system:program` |
+| `program_current_step` | `system:program_state` |
+| `active_device` | `system:active_device` (see section 4: device manager aliases) |
+| `joint_pose` | `kind:joint_pose` |
+| `image`, `image_roi`, `image_template` | `kind:image`, `kind:image_roi`, `kind:image_template` |
+| `camera_calibration_intrinsic` / `_extrinsic` | `kind:camera_calibration_intrinsic` / `_extrinsic` |
+| `robot_origin_pose_calibration` | `kind:robot_origin_calibration` |
+| `image_sequence`, `system_state` | replaced by bundles plus `kind:system_state` (section 3) |
+
+### Queries
+
+- `filter_variables(device, name_regex, tags)` matches tags by their string form. A tag without a param matches
+  any param: `bundle:seq1` matches `bundle:seq1=3`.
+- New `query_variables(string filter)` uses the same mingo filters as the change notifications. It works on a
+  document for each variable, holding the device, the name, the datatype and the tags, both as strings and as
+  `{category, name, param}`.
+- In change notifications, `VariableChange.tags` are strings in the new form. The filter document also gets the
+  structured tags.
+
+## 3. Bundles and `display:quiet`
+
+A bundle is a tag, not a variable: `bundle:<name>`, optionally `bundle:<name>=<key>`. The key orders the members
+or pairs them, for example the sample index.
+
+- A variable can be in any number of bundles, for example a calibration image that is in both its capture
+  bundle and a "used for calibration X" bundle. It is in each bundle at most once: tags stay unique on
+  (variable, category, name).
+- Bundle membership never changes a variable's identity. A variable keeps its unique name (unique within its
+  device, as today), and every function still finds it by that name. A bundle is only a grouping, not a namespace.
+- Bundles don't nest. This is deliberately flat, because technicians struggle with hierarchy.
+- Bundle metadata (doc, color, created_on) is the bundle name's row in `pyri_tag_definitions`. It is created with
+  the bundle's first member, and can be edited later.
+- `display:quiet` on a variable hides it in the flat lists. The UI shows each of its bundles as one row, and the
+  variable appears under every bundle it is in when the row is expanded.
+- Functions:
+  - `getf_bundle_names(device)`.
+  - `getf_bundle_variables(device, bundle)`: the members, with their keys.
+  - `add_to_bundle(device, bundle, name, key)` and `remove_from_bundle(device, bundle, name)`: shorthands for
+    adding or removing the `bundle:` tag.
+  - `delete_bundle(device, bundle, bool delete_variables)`: removes the bundle tag from all members in one
+    transaction. With `delete_variables`, it also deletes the members that are in no other bundle, and leaves the
+    others in place. Each change sends its notification.
+  - `setf_bundle_doc(device, bundle, doc)`.
+- Vision calibration moves to bundles:
+  - Capturing a sequence creates the images `seq1_0`, `seq1_1`, ..., each tagged `kind:image`,
+    `bundle:seq1=<i>` and `display:quiet`.
+  - Their system states are `seq1_0_system_state`, ..., tagged `kind:system_state` and `bundle:seq1=<i>`.
+  - An image and its state are paired by the same key.
+  - The newline-separated string variable and the `system_state` attribute go away.
+  - The calibration services and dialogs take a bundle name instead of an image sequence global.
+- UI: in the Globals panel and the VS Code Globals tree, bundles are rows or folders that expand to their members. A variable in several
+  bundles appears in each.
+  Each tag shows in its category's color.
+
+## 4. Aliases and configurations
+
+An alias is a variable of datatype `alias`. Its values are other variables, one for each configuration. Each value
+is tagged `alias:<alias name>` and `config:<configuration>`.
+
+- Value variables are named `<alias>@<config>` by default, and are tagged `display:quiet`. They must have the
+  alias's target datatype, which is stored with the alias.
+- The current configuration is a service-wide setting, stored in the database. Its default is `default`.
+  - `getf_current_configuration()` reads it, and `setf_current_configuration(config)` changes it.
+  - Changing it sends a new change type, `configuration`, and then a `value` change for each alias.
+- Resolution, done in the service so that every client agrees:
+  - `getf_variable_value`, `getf_variable` and `setf_variable_value` on an alias use its value for the current
+    configuration. Writing writes the resolved value variable.
+  - If the alias has values for other configurations but none for the current one, the service raises the new
+    `VariableAliasNotResolved` exception, which names the configurations that do have a value.
+  - The variable info says what was resolved: `VariableInfo` gets `configuration` (the configuration that was used)
+    and `alias_target` (the value variable's name).
+- Advanced query functions, for a specific configuration:
+  - `getf_variable_for_configuration(device, name, config)`.
+  - `setf_variable_value_for_configuration(device, name, config, value)`.
+  - `getf_variable_configurations(device, name)`.
+  - `add_alias(device, name, target_datatype, doc)`.
+- Device manager: the active devices are stored as aliases, so that a cell can have a `real` and a `sim`
+  configuration.
+  - When the configuration changes, the device manager switches devices.
+  - A device that has no value in the current configuration is not active. The device manager lists devices with
+    the advanced query, so the `VariableAliasNotResolved` rule doesn't stop it.
+- Only one configuration is current at a time. Layered configurations (cell, then tool) could come later, through
+  `extended`.
+
+## 5. Version capturing (snapshots in git)
+
+Snapshots of the variables go to a parallel git repository, which can be pushed to GitHub.
+
+- Export layout: one file per variable, under `<device>/`.
+  - Procedures: `<name>.py`, or `<name>.blockly.yaml` (the hierarchical Blockly form from the MCP server design).
+  - Plain values: JSON or YAML.
+  - Images: PNG.
+  - Other Robot Raconteur types: JSON with type info. If a type can't be shown that way, a packed binary file
+    with a `.rrbin` extension.
+  - Metadata: `<name>.meta.yaml` holds the datatype, tags, doc, persistence and alias or configuration.
+- Each snapshot is a commit. `snapshot.yaml` records the PyRI and plugin versions, the `database_id`, the current
+  configuration and the change number.
+- Operations:
+  - snapshot: a commit, with a message.
+  - list snapshots.
+  - diff two snapshots.
+  - restore: a whole snapshot, a bundle or a variable, imported in one transaction. It shows the changes first.
+- Implementation:
+  - A separate package, `pyri-variable-snapshots`, with a CLI and a service, using the `git` command line or
+    dulwich.
+  - The variable storage keeps no git logic. Its change numbers tell the snapshot service what changed.
+- Large binaries: images grow a repository fast. Use git LFS, or exclude them by tag (for example
+  `kind:image`, `display:quiet`) from automatic snapshots.
+- This also gives Claude Code and the MCP server a file view and a history of the project.
+
+## 6. Robot Raconteur values with field access (option A)
+
+Values stay as packed Robot Raconteur message elements. The service reads and writes fields inside a value.
+
+- Functions:
+  - `getf_variable_field(device, name, string subpath)`.
+  - `setf_variable_field(device, name, string subpath, varvalue value)`.
+- Subpath syntax:
+  - `.field` for a struct, namedarray or pod field;
+  - `[i]` for a list or array element;
+  - `["key"]` for a map entry.
+  - Examples: `pose.position.x`, `waypoints[3].joint_position[2]`.
+- How writes work:
+  - A write unpacks the value with the registered types, sets the field, checks its type, and packs the value
+    again.
+  - All of this happens under the storage lock, as one transaction, and moves `updated_on` forward.
+- Change notifications: `VariableChange` gets `string subpath`. It is `""` for a change to the whole value, and the
+  subpath for a field change. This goes in now, before 0.5.
+
+### Capabilities, for future features
+
+Later features can change how values are stored, without a new format version, as long as older code refuses what it
+can't read. Examples: compressed values, large values kept outside the row, encrypted values.
+
+- A `required_capabilities` column on each variable row lists what a reader must support to read the value. Today
+  that is empty: a plain packed value.
+- A `pyri_database_capabilities` table lists the capabilities used in the database: name, version, doc,
+  required_since, and whether the whole database requires it. It is part of the database metadata, next to
+  `pyri_database_info`.
+- On open, the service refuses the database if it requires a capability this version doesn't support. On read, it
+  raises an error for a variable whose required capabilities it doesn't support, instead of misreading the value.
+
+## Robdef changes, summarized
+
+- New exceptions: `VariableTagNotDefined` and `VariableAliasNotResolved`.
+- New structs: `TagCategory` and `TagDefinition`. Both have `extended`.
+- `VariableInfo`:
+  - attributes removed;
+  - `configuration` and `alias_target` added;
+  - tags in the new form.
+- `VariableChange`: `subpath` and `extended` added.
+- `VariableChangeList` and `VariableValueAndInfo`: `extended` added.
+- New `VariableChangeType`: `configuration`.
+- New functions for tags, bundles, configurations, aliases, field access and `query_variables`, as above.
+- Removed: the attribute functions.
+- `add_variable2`'s attributes parameter is removed. Alternatively, replace `add_variable2` with
+  `add_variable3(VariableDefinition definition, bool overwrite)`, where the struct has `extended`, so that later
+  options don't change the signature again.
+- The robdef declares functions that storage.py doesn't implement: `reset_variables`,
+  `reset_variables_to_defaults`, and the permission functions (whose names also differ, singular in the robdef and
+  plural in the code). Implement them or remove them while the API is being changed anyway.
+
+## Client changes
+
+- **WebUI:**
+  - Procedures and Globals lists: tags in their category's colors, bundles collapsed (with `display:quiet`), and a
+    current-configuration selector.
+  - A dialog for creating a new tag type.
+  - The Devices panel says "Nickname".
+- **pyri-robotics:** the jog panel's joint poses use `kind:joint_pose`.
+- **pyri-vision:** captures and calibrations use bundles (section 3). The ROI and template dialogs use the `kind`
+  tags.
+- **Device manager:** aliases with `real` and `sim` configurations.
+- **Program master:** `system:program` and `system:program_state`.
+- **VS Code extension:** the bridge uses the new tags. Bundles are folders in the Globals tree, and the
+  configuration shows in the status bar.
+- **MCP server design:** tools for field access, bundles and configurations.
+- **Integration tests:** a test for each feature. The existing tests move to the new tags and to nicknames.
+
+## Order
+
+1. Nickname rename, one commit per repository. It is independent of the rest.
+2. Capabilities, `extended` fields and `subpath` (section 6, schema only). They are small, and the robdef should
+   have them first.
+3. Tags: schema, plugin factory, definitions, queries, mapping, removal of attributes, the clients.
+4. Bundles and `display:quiet`, and vision calibration moving to bundles.
+5. Aliases and configurations, and the device manager's `real`/`sim`.
+6. Field access (section 6, functions).
+7. Version capturing, as its own package, after its open questions are settled.
+
+## Open questions
+
+- Are the tag categories and names above the ones you want? In particular `kind` versus one category per plugin,
+  and `system` for PyRI's own tags.
+- Tag colors: a fixed palette, or any color the user picks?
+- Can users delete or edit tag definitions that a plugin declared? (Proposed: they can edit doc and color, and
+  can't delete them.)
+- Aliases: should the value variables be named `<alias>@<config>`, or should the user name them?
+- Snapshots: when are they taken (by hand, when a program runs, on a schedule)? Do they include images? Should the
+  git repository live next to the database file or somewhere configured? `git` CLI or dulwich?
+- `add_variable2`: change it, or replace it with `add_variable3(VariableDefinition)`?
+- `reset_variables`, `reset_variables_to_defaults` and the permission functions: implement them or remove them?
