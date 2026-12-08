@@ -291,6 +291,11 @@
           "nullable": false
         },
         {
+          "name": "uid",
+          "type": "VARCHAR(16)",
+          "nullable": false
+        },
+        {
           "name": "name",
           "type": "VARCHAR(512)",
           "nullable": true
@@ -370,6 +375,13 @@
             "name"
           ],
           "unique": false
+        },
+        {
+          "name": "ix_pyri_variables_uid",
+          "columns": [
+            "uid"
+          ],
+          "unique": true
         }
       ],
       "foreign_keys": []

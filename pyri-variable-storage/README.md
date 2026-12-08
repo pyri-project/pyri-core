@@ -79,6 +79,11 @@ with their changes sent together. A `VariableDefinition` has the device, name, d
 persistence, default protection, doc, `per_configuration` and `extended`. Clients build one with
 `pyri.util.variable_storage.new_variable_definition` (pyri-common).
 
+Each variable has a `uid`, a globally unique identifier: 12 lowercase Crockford base32 characters (60 random bits,
+such as `3k7q0z9mxv2a`), assigned when it is added. Changing its value, tags or doc, or overwriting it with
+`overwrite`, keeps it; deleting the variable and adding it again gives a new one. `VariableInfo.uid` returns it, and the
+query `{"uid": "..."}` finds the variable.
+
 The `extended` fields of the robdef structs are for later versions: this version returns them empty and ignores
 what clients send. They are not stored.
 
@@ -157,7 +162,8 @@ a document for each variable:
 
 ```json
 {
-  "device": "globals", "name": "seq1_capture_01_image", "datatype": "com.robotraconteur.image.CompressedImage",
+  "uid": "3k7q0z9mxv2a", "device": "globals", "name": "seq1_capture_01_image",
+  "datatype": "com.robotraconteur.image.CompressedImage",
   "persistence": "normal", "doc": "...", "created_on": {"seconds": 0, "nanoseconds": 0},
   "updated_on": {"seconds": 0, "nanoseconds": 0}, "per_configuration": false,
   "tags": ["kind:image", "bundle:seq1=1", "image_sequence:seq1"],

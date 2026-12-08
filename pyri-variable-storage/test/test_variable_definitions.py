@@ -234,3 +234,33 @@ def test_open_existing_database_before_robdefs_are_registered(node, tmp_path):
         db.close()
     finally:
         node2.Shutdown()
+
+
+def test_variable_uid(db, node):
+    db.add_variables([_def(node, "dev", "v1", "a"), _def(node, "dev", "v2", "b")], False)
+    uid1 = db.getf_variable_info("dev", "v1").uid
+    uid2 = db.getf_variable_info("dev", "v2").uid
+    for uid in (uid1, uid2):
+        assert len(uid) == storage.UID_LENGTH
+        assert set(uid) <= set("0123456789abcdefghjkmnpqrstvwxyz")
+    assert uid1 != uid2
+    assert db.getf_variable("dev", "v1").info.uid == uid1
+
+    # Overwriting keeps the uid; setting the value doesn't change it
+    db.add_variable3(_def(node, "dev", "v1", "c"), True)
+    db.setf_variable_value("dev", "v1", RR.VarValue("d", "string"))
+    assert db.getf_variable_info("dev", "v1").uid == uid1
+
+    # Found with a query
+    found = db.query_variables('{"uid": "%s"}' % uid2)
+    assert [(v.device, v.name) for v in found] == [("dev", "v2")]
+
+    # A deleted and re-added variable is a new variable
+    db.delete_variable("dev", "v2")
+    db.add_variable3(_def(node, "dev", "v2", "b"), False)
+    assert db.getf_variable_info("dev", "v2").uid not in (uid1, uid2)
+
+
+def test_new_variable_uid_is_random():
+    uids = {storage.new_variable_uid() for _ in range(1000)}
+    assert len(uids) == 1000

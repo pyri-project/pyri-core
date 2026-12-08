@@ -8,6 +8,7 @@ import datetime
 import importlib.metadata
 import json
 import re
+import secrets
 import threading
 import uuid
 
@@ -148,6 +149,17 @@ DEFAULT_CONFIGURATION = "default"
 _PROGRAM_RUNNING_TAG = vt.Tag("system", "program_running")
 
 
+# Crockford base32, lowercase: no i, l, o or u, so a uid can't be misread or spell words
+_UID_ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz"
+UID_LENGTH = 12
+
+
+def new_variable_uid() -> str:
+    """A new random variable uid: UID_LENGTH lowercase Crockford base32 characters (60 bits)"""
+    n = secrets.randbits(5 * UID_LENGTH)
+    return "".join(_UID_ALPHABET[(n >> (5 * i)) & 31] for i in range(UID_LENGTH))
+
+
 def _iso_now():
     return datetime.datetime.now(datetime.timezone.utc).isoformat()
 
@@ -161,6 +173,7 @@ class _VarMeta:
 
     __slots__ = (
         "id",
+        "uid",
         "device",
         "name",
         "datatype",
@@ -303,6 +316,7 @@ class VariableStorageDB(object):
         # CALL LOCKED (or from __init__)! Cache var's metadata, from the database row
         m = _VarMeta()
         m.id = var.id
+        m.uid = var.uid
         m.device = var.device
         m.name = var.name
         m.datatype = var.datatype
@@ -322,6 +336,7 @@ class VariableStorageDB(object):
     def _query_doc(self, m: _VarMeta):
         # The document queries and change filters are tested against
         return {
+            "uid": m.uid,
             "device": m.device,
             "name": m.name,
             "datatype": m.datatype,
@@ -423,6 +438,7 @@ class VariableStorageDB(object):
     def _make_variable_info(self, m: _VarMeta):
         # CALL LOCKED!
         res = self._variable_info()
+        res.uid = m.uid
         res.name = m.name
         res.device = m.device
         res.datatype = m.datatype
@@ -554,7 +570,8 @@ class VariableStorageDB(object):
                     if prev_var is not None:
                         self._session.delete(prev_var)
                         self._session.flush()
-                    var = self._new_variable(d, tags, ts_now)
+                    # Overwriting keeps the variable's uid: it is still the same variable
+                    var = self._new_variable(d, tags, ts_now, prev_var.uid if prev_var is not None else None)
                     self._session.add(var)
                     self._session.flush()
                     if prev_var is not None:
@@ -584,9 +601,10 @@ class VariableStorageDB(object):
         if not 0 <= int(d.default_protection) <= 2:
             raise RR.InvalidArgumentException(f"Variable {d.name}: invalid default_protection {d.default_protection}")
 
-    def _new_variable(self, d, tags, ts_now) -> models.Variable:
+    def _new_variable(self, d, tags, ts_now, uid=None) -> models.Variable:
         # CALL LOCKED!
         var = models.Variable()
+        var.uid = uid if uid is not None else self._unused_uid()
         var.name = d.name
         var.device = d.device
         var.datatype = d.datatype
@@ -616,6 +634,14 @@ class VariableStorageDB(object):
         var.created_on = _rr_varvalue_to_bytes(ts_now, self._node)
         var.updated_on = _rr_varvalue_to_bytes(ts_now, self._node)
         return var
+
+    def _unused_uid(self):
+        # CALL LOCKED! A new uid. 60 random bits make a collision very unlikely, but check the database anyway (the
+        # column is unique, so a collision would otherwise fail the add)
+        while True:
+            uid = new_variable_uid()
+            if self._session.query(models.Variable.id).filter(models.Variable.uid == uid).first() is None:
+                return uid
 
     def _find_variable(self, device: str, name: str):
         # CALL LOCKED!

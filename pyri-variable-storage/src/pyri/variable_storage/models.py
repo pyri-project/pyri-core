@@ -46,6 +46,9 @@ class Variable(Base):
     __tablename__ = "pyri_variables"
     __table_args__ = (UniqueConstraint("name", "device", name="_unique_var"),)
     id = Column(Integer(), primary_key=True)
+    # A globally unique identifier: 12 lowercase Crockford base32 characters (60 random bits), assigned when the
+    # variable is added and never changed (overwriting the variable keeps it). See storage.new_variable_uid
+    uid = Column(String(16), nullable=False, unique=True, index=True)
     name = Column(String(512), index=True)
     device = Column(String(128))
     datatype = Column(String(128))

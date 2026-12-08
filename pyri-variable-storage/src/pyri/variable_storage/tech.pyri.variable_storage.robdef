@@ -40,6 +40,9 @@ exception VariableCapabilityNotSupported
 exception VariableConfigurationValueNotFound
 
 struct VariableInfo
+    # A globally unique identifier, assigned when the variable is added and never changed (12 lowercase Crockford
+    # base32 characters). Find a variable by it with a query: {"uid": "..."}
+    field string uid
     field string name
     field string device
     field string datatype
