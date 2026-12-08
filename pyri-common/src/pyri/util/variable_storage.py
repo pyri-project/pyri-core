@@ -34,7 +34,8 @@ def new_variable_definition(
     value and reset_value are RR.VarValue, or plain data that is wrapped with datatype. reset_value defaults to
     value. persistence and default_protection are names ("normal", "read_write", ...) or numbers. uid is "" for a new
     random uid, or the uid to give the variable (see VariableDefinition in tech.pyri.variable_storage). source_info is
-    where the value came from (com.robotraconteur.sensordata.SensorDataSourceInfo), or None."""
+    where the value came from (com.robotraconteur.sensordata.SensorDataSourceInfo), or None, for a value without a
+    sensor data header: the service takes a header's source from the value itself."""
     d = node.NewStructure("tech.pyri.variable_storage.VariableDefinition", client)
     d.device = device
     d.name = name

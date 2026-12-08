@@ -333,73 +333,162 @@ def test_definition_uid(db, node):
     assert db.getf_variable_info_by_uid(uid).name == "v1_renamed"
 
 
-def _source_info(node, name="camera1", uid="6f1c2a7e-3b4d-4c5e-8f90-a1b2c3d4e5f6", nonce="", params=None, pose=None):
+def _source_info(node, name="camera1", uid="6f1c2a7e-3b4d-4c5e-8f90-a1b2c3d4e5f6"):
     from RobotRaconteurCompanion.Util.IdentifierUtil import IdentifierUtil
 
     si = node.NewStructure("com.robotraconteur.sensordata.SensorDataSourceInfo")
     si.source = IdentifierUtil(node).CreateIdentifier(name, uid)
-    pose_dt = node.GetNamedArrayDType("com.robotraconteur.geometry.Pose")
-    si.source_world_pose = np.zeros((1,), dtype=pose_dt)
-    if pose is not None:
-        si.source_world_pose[0]["orientation"]["w"] = pose[0]
-        si.source_world_pose[0]["position"]["x"] = pose[1]
-    si.source_config_nonce = nonce
-    si.source_params = params or {}
+    si.source_world_pose = np.zeros((1,), dtype=node.GetNamedArrayDType("com.robotraconteur.geometry.Pose"))
+    si.source_config_nonce = "n1"
+    si.source_params = {}
     si.extended = {}
     return si
 
 
-def _source(info):
-    si = info.source_info
-    return (
-        si.source.name,
-        str(uuid.UUID(bytes=si.source.uuid[0]["uuid_bytes"].tobytes())),
-        float(si.source_world_pose[0]["orientation"]["w"]),
-        float(si.source_world_pose[0]["position"]["x"]),
-        si.source_config_nonce,
-        {k: v.data for k, v in si.source_params.items()},
+def _header(node, source_info):
+    h = node.NewStructure("com.robotraconteur.sensordata.SensorDataHeader")
+    h.ts = np.zeros((1,), dtype=node.GetPodDType("com.robotraconteur.datetime.TimeSpec2"))
+    h.seqno = 7
+    h.source_info = source_info
+    return h
+
+
+def _image(node, source_info):
+    """A CompressedImage: the header is in image_info.data_header (the first *_info field)"""
+    img = node.NewStructure("com.robotraconteur.image.CompressedImage")
+    info = node.NewStructure("com.robotraconteur.image.ImageInfo")
+    info.width = info.height = info.step = info.encoding = 0
+    info.data_header = _header(node, source_info) if source_info is not None else None
+    info.extended = {}
+    img.image_info = info
+    img.data = np.zeros(4, dtype=np.uint8)
+    return RR.VarValue(img, "com.robotraconteur.image.CompressedImage")
+
+
+def _sensor_data(node, source_info):
+    """A SensorData: the header is its data_header"""
+    sd = node.NewStructure("com.robotraconteur.sensor.SensorData")
+    sd.data_header = _header(node, source_info)
+    sd.data_flags = 0
+    sd.data = np.zeros(3)
+    sd.data_type = node.NewStructure("com.robotraconteur.datatype.DataType")
+    sd.data_type.name = ""
+    sd.data_type.type_code = 0
+    sd.data_type.type_string = ""
+    sd.data_type.array_type_code = 0
+    sd.data_type.array_var_len = False
+    sd.data_type.array_len = np.zeros(0, dtype=np.uint32)
+    sd.data_units = []
+    sd.parameters = {}
+    sd.extended = {}
+    return sd
+
+
+def _image_def(node, name, header_source, **kwargs):
+    return new_variable_definition(
+        node, None, "dev", name, "com.robotraconteur.image.CompressedImage", _image(node, header_source), **kwargs
     )
 
 
-_NO_SOURCE = ("", "00000000-0000-0000-0000-000000000000", 0.0, 0.0, "", {})
+def _source(info):
+    si = info.source_info
+    return si.source.name, str(uuid.UUID(bytes=si.source.uuid[0]["uuid_bytes"].tobytes()))
+
+
+_NO_SOURCE = ("", "00000000-0000-0000-0000-000000000000")
+_UUID = "6f1c2a7e-3b4d-4c5e-8f90-a1b2c3d4e5f6"
+
+
+def test_sensor_data_header():
+    # The places the standard sensor data types keep their header (see storage._sensor_data_header)
+    node = RR.RobotRaconteurNode()
+    node.Init(1)
+    RRC.RegisterStdRobDefServiceTypes(node)
+    try:
+        si = _source_info(node)
+        assert storage._sensor_data_header(_image(node, si).data).seqno == 7  # image_info.data_header
+        assert storage._sensor_data_header(_image(node, None).data) is None
+        sd = _sensor_data(node, si)
+        assert storage._sensor_data_header(sd).seqno == 7  # data_header
+        fid = node.NewStructure("com.robotraconteur.fiducial.FiducialSensorData")
+        fid.sensor_data = _header(node, si)
+        assert storage._sensor_data_header(fid).seqno == 7  # sensor_data, a SensorDataHeader
+        pc = node.NewStructure("com.robotraconteur.pointcloud.sensor.PointCloudSensorData")
+        pc.sensor_data = sd
+        assert storage._sensor_data_header(pc).seqno == 7  # sensor_data, a SensorData
+        scan = node.NewStructure("com.robotraconteur.laserscan.LaserScan")
+        scan.scan_info = node.NewStructure("com.robotraconteur.laserscan.LaserScanInfo")
+        scan.scan_info.data_header = _header(node, si)
+        assert storage._sensor_data_header(scan).seqno == 7  # scan_info.data_header
+        # Not sensor data
+        assert storage._sensor_data_header("text") is None
+        assert storage._sensor_data_header(np.zeros(6)) is None
+        assert storage._sensor_data_header(node.NewStructure("com.robotraconteur.geometry.NamedPose")) is None
+    finally:
+        node.Shutdown()
 
 
 def test_source_info(db, node):
-    uid = "6f1c2a7e-3b4d-4c5e-8f90-a1b2c3d4e5f6"
-    si = _source_info(node, nonce="n1", params={"exposure": RR.VarValue(0.5, "double")}, pose=(1.0, 2.5))
-    db.add_variable3(_def(node, "dev", "img", "a", source_info=si), False)
+    # From the value's header
+    db.add_variable3(_image_def(node, "img", _source_info(node)), False)
+    assert _source(db.getf_variable_info("dev", "img")) == ("camera1", _UUID)
+    info = db.getf_variable_info("dev", "img").source_info
+    assert info.source_config_nonce == ""  # Only the source is kept: the value's header has the rest
+    # Given, for a value without a header; a header's source wins over the given one
+    db.add_variable3(
+        _def(
+            node,
+            "dev",
+            "file",
+            "a",
+            source_info=_source_info(node, "calib_file", "11111111-2222-4333-8444-555555555555"),
+        ),
+        False,
+    )
+    assert _source(db.getf_variable_info("dev", "file"))[0] == "calib_file"
+    db.add_variable3(
+        _image_def(
+            node,
+            "img2",
+            _source_info(node),
+            source_info=_source_info(node, "other", "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"),
+        ),
+        False,
+    )
+    assert _source(db.getf_variable_info("dev", "img2"))[0] == "camera1"
+    db.add_variable3(
+        _image_def(node, "img3", None, source_info=_source_info(node, "other", "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee")),
+        False,
+    )
+    assert _source(db.getf_variable_info("dev", "img3"))[0] == "other"
     db.add_variable3(_def(node, "dev", "plain", "a"), False)
-    assert _source(db.getf_variable_info("dev", "img")) == ("camera1", uid, 1.0, 2.5, "n1", {"exposure": 0.5})
     assert _source(db.getf_variable_info("dev", "plain")) == _NO_SOURCE
 
     # Queries see the source's name and uuid
-    found = db.query_variables('{"source.uuid": "%s"}' % uid)
-    assert [v.name for v in found] == ["img"]
-    assert [v.name for v in db.query_variables('{"source.name": "camera1"}')] == ["img"]
+    assert [v.name for v in db.query_variables('{"source.uuid": "%s"}' % _UUID)] == ["img", "img2"]
+    assert [v.name for v in db.query_variables('{"source.name": "calib_file"}')] == ["file"]
 
-    # Setting the value without a source clears it; setting the reset value leaves it
-    db.setf_variable_value_with_source("dev", "plain", RR.VarValue("b", "string"), _source_info(node, "camera2"))
-    assert _source(db.getf_variable_info("dev", "plain"))[0] == "camera2"
-    db.setf_variable_reset_value("dev", "plain", RR.VarValue("r", "string"))
-    assert _source(db.getf_variable_info("dev", "plain"))[0] == "camera2"
-    db.setf_variable_value("dev", "plain", RR.VarValue("c", "string"))
-    assert _source(db.getf_variable_info("dev", "plain")) == _NO_SOURCE
+    # The source follows the value: a new value's header, or none
+    db.setf_variable_value("dev", "img", _image(node, _source_info(node, "camera2")))
+    assert _source(db.getf_variable_info("dev", "img"))[0] == "camera2"
+    db.setf_variable_reset_value("dev", "img", _image(node, None))  # The reset value leaves it
+    assert _source(db.getf_variable_info("dev", "img"))[0] == "camera2"
+    db.setf_variable_value("dev", "img", _image(node, None))
+    assert _source(db.getf_variable_info("dev", "img")) == _NO_SOURCE
+    db.setf_variable_value("dev", "file", RR.VarValue("b", "string"))
+    assert _source(db.getf_variable_info("dev", "file")) == _NO_SOURCE
 
-    # An empty source_info is stored as no source
-    db.setf_variable_value_with_source("dev", "plain", RR.VarValue("d", "string"), _source_info(node, "", None))
+    # An empty source is no source
+    db.setf_variable_value("dev", "img", _image(node, _source_info(node, "", None)))
     with db._lock:
-        row = db._find_variable("dev", "plain")
+        row = db._find_variable("dev", "img")
         assert all(getattr(row, c) is None for c in storage._SourceInfoCodec.COLUMNS)
 
 
 def test_source_info_per_configuration(db, node):
     db.add_configuration("sim", "")
-    db.add_variable3(
-        _def(node, "dev", "img", "a", per_configuration=True, source_info=_source_info(node, "real")), False
-    )
-    db.setf_variable_value_for_configuration_with_source(
-        "dev", "img", "sim", RR.VarValue("s", "string"), _source_info(node, "simcam")
-    )
+    db.add_variable3(_image_def(node, "img", _source_info(node, "real"), per_configuration=True), False)
+    db.setf_variable_value_for_configuration("dev", "img", "sim", _image(node, _source_info(node, "simcam")))
     assert _source(db.getf_variable_info("dev", "img"))[0] == "real"
     db.setf_current_configuration("sim")
     assert _source(db.getf_variable_info("dev", "img"))[0] == "simcam"

@@ -61,7 +61,9 @@ struct VariableInfo
     field bool per_configuration
     field string configuration
     # Where the value (the current configuration's, for a per-configuration variable) came from, such as the camera
-    # that captured an image: the source_info of the data's SensorDataHeader. All empty (zero) when it has none
+    # that captured an image: the source of the source_info in the value's SensorDataHeader (data_header or
+    # sensor_data, or in the first *_info field), or VariableDefinition.source_info for a value without one. Only
+    # source is kept: the value's header has the rest. All empty (zero) when it has none
     field SensorDataSourceInfo source_info
     # The Robot Raconteur node (NodeName, NodeID) that added the variable, and that last changed it (its value, for
     # any configuration, or its info). The service's own node for a change it made itself. Empty (zero) when unknown:
@@ -160,7 +162,8 @@ struct VariableDefinition
     field VariableProtectionLevel default_protection
     field string doc
     field bool per_configuration
-    # Where the value came from, or null. extended is not stored
+    # Where the value came from, for a value without a sensor data header (such as data loaded from a file), or null.
+    # Only its source is kept
     field SensorDataSourceInfo source_info
     field varvalue{string} extended
 end
@@ -214,9 +217,8 @@ object VariableStorage
     # Add several variables in one transaction: all or none. Their changes are sent together
     function void add_variables(VariableDefinition{list} definitions, bool overwrite)
     function varvalue getf_variable_value(string device, string name)
-    # Set the value. It then has no source (VariableInfo.source_info): setf_variable_value_with_source gives one
+    # Set the value. Its source (VariableInfo.source_info) is then its sensor data header's, or none
     function void setf_variable_value(string device, string name, varvalue value)
-    function void setf_variable_value_with_source(string device, string name, varvalue value, SensorDataSourceInfo source_info)
     function varvalue getf_variable_reset_value(string device, string name)
     function void setf_variable_reset_value(string device, string name, varvalue value)
     function void delete_variable(string device, string name)
@@ -286,7 +288,6 @@ object VariableStorage
     function string{list} getf_variable_configurations(string device, string name)
     function varvalue getf_variable_value_for_configuration(string device, string name, string configuration)
     function void setf_variable_value_for_configuration(string device, string name, string configuration, varvalue value)
-    function void setf_variable_value_for_configuration_with_source(string device, string name, string configuration, varvalue value, SensorDataSourceInfo source_info)
     function void delete_variable_value_for_configuration(string device, string name, string configuration)
 
     function string getf_variable_doc(string device, string name)

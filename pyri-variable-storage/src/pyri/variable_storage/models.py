@@ -43,15 +43,12 @@ class DatabaseCapability(Base):
 
 
 class _SourceInfoColumns:
-    """Where a value came from: a com.robotraconteur.sensordata.SensorDataSourceInfo (see
-    storage._SourceInfoCodec). Every column is NULL for a value with no source, and each is NULL when its field is
-    empty. extended is not stored"""
+    """Where a value came from: the source (an Identifier) of its com.robotraconteur.sensordata.SensorDataSourceInfo,
+    from the value's sensor data header or VariableDefinition.source_info (see storage._SourceInfoCodec). NULL for a
+    value with no source, and each NULL when empty"""
 
     source_name = Column(Text())  # source.name
     source_uuid = Column(LargeBinary())  # source.uuid, the 16 bytes
-    source_world_pose = Column(LargeBinary())  # Pose: 7 little-endian doubles (orientation w, x, y, z; position)
-    source_config_nonce = Column(Text())
-    source_params = Column(LargeBinary())  # varvalue{string}, a packed Robot Raconteur message element
 
 
 class Variable(_SourceInfoColumns, Base):

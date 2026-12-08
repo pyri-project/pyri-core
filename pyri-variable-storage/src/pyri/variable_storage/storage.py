@@ -182,12 +182,39 @@ def _datetime_ns(dt) -> int:
     return int(dt[0]["seconds"]) * _NS_PER_SECOND + int(dt[0]["nanoseconds"])
 
 
-class _SourceInfoCodec:
-    """A com.robotraconteur.sensordata.SensorDataSourceInfo, to and from the source_* columns
-    (models._SourceInfoColumns). A field that is empty (or zero) is stored as NULL; extended is not stored"""
+def _sensor_data_header(data):
+    """The com.robotraconteur.sensordata.SensorDataHeader in a value of a standard sensor data type, or None.
 
-    COLUMNS = ("source_name", "source_uuid", "source_world_pose", "source_config_nonce", "source_params")
-    _POSE_BYTES = 56
+    The standard types have it in a data_header or sensor_data field, or, if the struct has neither, in one of those
+    in its first field whose name contains "_info" (ImageInfo, LaserScanInfo, OcTreeInfo). A sensor_data field can
+    also be a SensorData (PointCloudSensorData), which has the header in its data_header"""
+    fields = getattr(type(data), "__slots__", None)
+    if not fields:
+        return None
+    holders = [data]
+    if "data_header" not in fields and "sensor_data" not in fields:
+        info = next((f for f in fields if "_info" in f), None)
+        if info is None:
+            return None
+        holders = [getattr(data, info, None)]
+    for holder in holders:
+        for name in ("data_header", "sensor_data"):
+            h = getattr(holder, name, None) if holder is not None else None
+            if h is None:
+                continue
+            if not hasattr(h, "source_info"):
+                h = getattr(h, "data_header", None)  # SensorData
+            if h is not None and hasattr(h, "source_info"):
+                return h
+    return None
+
+
+class _SourceInfoCodec:
+    """Where a value came from, to and from the source_* columns (models._SourceInfoColumns): the source (an
+    Identifier) of a com.robotraconteur.sensordata.SensorDataSourceInfo. The rest of the source info (pose, nonce,
+    params) is not stored: a sensor data value carries all of it in its own header"""
+
+    COLUMNS = ("source_name", "source_uuid")
 
     def __init__(self, node):
         self._node = node
@@ -195,31 +222,26 @@ class _SourceInfoCodec:
         self._identifier_type = node.GetStructureType("com.robotraconteur.identifier.Identifier")
         self._uuid_dt = node.GetPodDType("com.robotraconteur.uuid.UUID")
         self._pose_dt = node.GetNamedArrayDType("com.robotraconteur.geometry.Pose")
-        assert self._pose_dt.itemsize == self._POSE_BYTES
 
     def to_columns(self, si) -> dict:
+        """The columns for a SensorDataSourceInfo (None, or one whose source is empty: no source)"""
         cols = dict.fromkeys(self.COLUMNS)
-        if si is None:
-            return cols
-        ident = si.source
+        ident = si.source if si is not None else None
         if ident is not None:
             cols["source_name"] = ident.name or None
             if ident.uuid is not None:
                 b = np.asarray(ident.uuid["uuid_bytes"], dtype=np.uint8).tobytes()
                 if any(b):
                     cols["source_uuid"] = b
-        if si.source_world_pose is not None:
-            # Little-endian, as Robot Raconteur and every platform PyRI runs on (x86, ARM, WebAssembly)
-            b = np.ascontiguousarray(si.source_world_pose, dtype=self._pose_dt).tobytes()
-            if len(b) != self._POSE_BYTES:
-                raise RR.InvalidArgumentException("source_info.source_world_pose must be one Pose")
-            if any(b):
-                cols["source_world_pose"] = b
-        cols["source_config_nonce"] = si.source_config_nonce or None
-        if si.source_params:
-            cols["source_params"] = _rr_varvalue_to_bytes(
-                RR.VarValue(dict(si.source_params), "varvalue{string}"), self._node
-            )
+        return cols
+
+    def value_columns(self, value, given=None) -> dict:
+        """The columns for a value: the source_info of its sensor data header (see _sensor_data_header), or, if it has
+        none or its source is empty, the source_info given (VariableDefinition.source_info), or no source"""
+        header = _sensor_data_header(getattr(value, "data", None))
+        cols = self.to_columns(header.source_info if header is not None else None)
+        if cols["source_name"] is None and cols["source_uuid"] is None:
+            cols = self.to_columns(given)
         return cols
 
     @classmethod
@@ -244,16 +266,12 @@ class _SourceInfoCodec:
         return ident
 
     def from_columns(self, cols: dict):
+        """A SensorDataSourceInfo with the stored source; the other fields empty"""
         si = self._source_info_type()
         si.source = self.identifier(cols["source_name"], cols["source_uuid"])
-        if cols["source_world_pose"]:
-            si.source_world_pose = np.frombuffer(cols["source_world_pose"], dtype=self._pose_dt).copy()
-        else:
-            si.source_world_pose = np.zeros((1,), dtype=self._pose_dt)
-        si.source_config_nonce = cols["source_config_nonce"] or ""
-        si.source_params = (
-            _rr_varvalue_from_bytes(cols["source_params"], self._node).data if cols["source_params"] else {}
-        )
+        si.source_world_pose = np.zeros((1,), dtype=self._pose_dt)
+        si.source_config_nonce = ""
+        si.source_params = {}
         si.extended = {}
         return si
 
@@ -668,14 +686,14 @@ class VariableStorageDB(object):
             + (f" (it has values for: {', '.join(has)})" if has else " (it has no values)")
         )
 
-    def _set_value(self, var: models.Variable, value, configuration=None, reset=False, source_info=None):
+    def _set_value(self, var: models.Variable, value, configuration=None, reset=False):
         # CALL LOCKED! Set the value (or reset value) of a variable, and its updated_on; for a per-configuration
         # variable, configuration's (default the current one), adding the row if needed (its reset value is then the
-        # value). Setting the value sets its source to source_info (None: no source); setting the reset value
-        # leaves the source. Returns updated_on
+        # value). Setting the value sets its source from the value's sensor data header (none if it has none);
+        # setting the reset value leaves the source. Returns updated_on
         self._check_capabilities(var)
         b = _rr_varvalue_to_bytes(value, self._node)
-        source = self._source_info_codec.to_columns(source_info)
+        source = self._source_info_codec.value_columns(value)
         updated_on = self._touch(var)
         if var.per_configuration:
             configuration = configuration or self._current_configuration
@@ -822,7 +840,7 @@ class VariableStorageDB(object):
         value = _rr_varvalue_to_bytes(d.value, self._node)
         reset_value = d.reset_value if d.reset_value is not None else d.value
         reset_value = _rr_varvalue_to_bytes(reset_value, self._node)
-        source = self._source_info_codec.to_columns(getattr(d, "source_info", None))
+        source = self._source_info_codec.value_columns(d.value, getattr(d, "source_info", None))
         if d.per_configuration:
             # The value is the current configuration's
             var.per_configuration = True
@@ -879,16 +897,11 @@ class VariableStorageDB(object):
             return self._value_of(var)
 
     def setf_variable_value(self, device: str, name: str, value: Any) -> None:
-        """Set the value. The value then has no source (VariableInfo.source_info): use setf_variable_value_with_source
-        to give one"""
-        self.setf_variable_value_with_source(device, name, value, None)
-
-    def setf_variable_value_with_source(self, device: str, name: str, value: Any, source_info) -> None:
-        """Set the value, and where it came from (a com.robotraconteur.sensordata.SensorDataSourceInfo, or None)"""
+        """Set the value. Its source (VariableInfo.source_info) is then its sensor data header's, or none"""
         with self._lock:
             var = self._query_variable(device, name)
             try:
-                updated_on = self._set_value(var, value, source_info=source_info)
+                updated_on = self._set_value(var, value)
                 self._session.commit()
                 self._record_change("value", var, updated_on)
             except:
@@ -1322,16 +1335,11 @@ class VariableStorageDB(object):
             return _rr_varvalue_from_bytes(row.value, self._node)
 
     def setf_variable_value_for_configuration(self, device: str, name: str, configuration: str, value):
-        self.setf_variable_value_for_configuration_with_source(device, name, configuration, value, None)
-
-    def setf_variable_value_for_configuration_with_source(
-        self, device: str, name: str, configuration: str, value, source_info
-    ):
         with self._lock:
             self._query_configuration(configuration)
             var = self._per_configuration_variable(device, name)
             try:
-                updated_on = self._set_value(var, value, configuration, source_info=source_info)
+                updated_on = self._set_value(var, value, configuration)
                 self._session.commit()
                 self._record_changes([("value", var, updated_on, configuration)])
             except:

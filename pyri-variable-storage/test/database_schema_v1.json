@@ -247,21 +247,6 @@
           "name": "source_uuid",
           "type": "BLOB",
           "nullable": true
-        },
-        {
-          "name": "source_world_pose",
-          "type": "BLOB",
-          "nullable": true
-        },
-        {
-          "name": "source_config_nonce",
-          "type": "TEXT",
-          "nullable": true
-        },
-        {
-          "name": "source_params",
-          "type": "BLOB",
-          "nullable": true
         }
       ],
       "primary_key": [
@@ -387,21 +372,6 @@
         },
         {
           "name": "source_uuid",
-          "type": "BLOB",
-          "nullable": true
-        },
-        {
-          "name": "source_world_pose",
-          "type": "BLOB",
-          "nullable": true
-        },
-        {
-          "name": "source_config_nonce",
-          "type": "TEXT",
-          "nullable": true
-        },
-        {
-          "name": "source_params",
           "type": "BLOB",
           "nullable": true
         }

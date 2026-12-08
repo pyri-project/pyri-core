@@ -63,10 +63,8 @@ refuses to open a database:
   can add an encoding as a capability, with a nullable column on the value rows saying which encoding each uses.
 * `created_on` and `updated_on` are integers: nanoseconds since the Unix epoch, UTC. The service returns them as
   `DateTimeUTC` with the default clock.
-* A value's source (`VariableInfo.source_info`, see Adding variables) is in the `source_*` columns of the value's
-  row: `source_name` (text), `source_uuid` (the 16 bytes), `source_world_pose` (7 little-endian doubles: orientation
-  w, x, y, z, then position x, y, z), `source_config_nonce` (text) and `source_params` (a packed `varvalue{string}`).
-  A field that is empty or zero is NULL, so a value with no source costs nothing.
+* A value's source (`VariableInfo.source_info`, see Adding variables) is in the `source_name` (text) and
+  `source_uuid` (the 16 bytes) columns of the value's row, NULL when it has none.
 
 ### Capabilities
 
@@ -99,13 +97,17 @@ without a query), and queries can use `{"uid": "..."}`. The uid identifies the v
 copying a variable into another database as the same variable (a snapshot or restore) should keep it, and a
 duplicate gets a new one.
 
-A value can say where it came from: `VariableDefinition.source_info`, a
-`com.robotraconteur.sensordata.SensorDataSourceInfo` such as the `source_info` of a camera image's `data_header`.
-`VariableInfo.source_info` returns it (for a per-configuration variable, the current configuration's value's), all
-empty when the value has none, and queries can use `source.name` and `source.uuid`. The source describes the
-value: `setf_variable_value_with_source` and `setf_variable_value_for_configuration_with_source` set both, while
-`setf_variable_value` and `setf_variable_value_for_configuration` leave the value with no source. Setting the reset
-value leaves it.
+A value says where it came from: `VariableInfo.source_info` (for a per-configuration variable, the current
+configuration's value's) has the source (an `Identifier`) of the `source_info` in the value's own
+`com.robotraconteur.sensordata.SensorDataHeader`, such as the camera that captured an image. The service finds the
+header in the value's `data_header` or `sensor_data` field, or, if it has neither, in those of its first field whose
+name contains `_info`: `image_info` (images), `scan_info` (laser scans), `octree_info`, and the `*SensorData` types
+(robot, tool, servo, joystick states, fiducials, recognized objects, generic sensors, IMU, point clouds). A value
+without a header can be given a source when it is added, with `VariableDefinition.source_info` (such as the file it
+was loaded from). The source follows the value: setting a value takes the new value's header's source, or none;
+setting the reset value leaves it. Only the source is kept: the rest of the source info (pose, nonce, params) is in
+the value's header, and `VariableInfo.source_info` returns those empty. Queries can use `source.name` and
+`source.uuid`.
 
 `VariableChange.updated_by` is the Robot Raconteur node (an `Identifier`: NodeName and NodeID) that made each change,
 so that a client can tell its own changes from others', and change filters can use `updated_by.name` and
