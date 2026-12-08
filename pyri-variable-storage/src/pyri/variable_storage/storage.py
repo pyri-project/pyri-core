@@ -33,6 +33,7 @@ def _rr_varvalue_from_bytes(b, node):
 #   magic           PYRI_DATABASE_MAGIC: identifies a PyRI variable database
 #   format_version  PYRI_DATABASE_FORMAT_VERSION. 1: joint angles and orientations in radians (PyRI 0.4)
 #   angle_units     "radians"
+#   linear_units    "meters"
 #   database_id     a UUID, to tell databases (and copies) apart
 #   created_by      the pyri-variable-storage version that created it
 #   created_on      when it was created (ISO 8601, UTC)
@@ -56,6 +57,7 @@ def _new_database_info():
         "magic": PYRI_DATABASE_MAGIC,
         "format_version": str(PYRI_DATABASE_FORMAT_VERSION),
         "angle_units": "radians",
+        "linear_units": "meters",
         "database_id": str(uuid.uuid4()),
         "created_by": created_by,
         "created_on": datetime.datetime.now(datetime.timezone.utc).isoformat(),
@@ -126,7 +128,7 @@ class VariableStorageDB(object):
 
     @property
     def database_info(self):
-        """The database's pyri_database_info rows (magic, format_version, angle_units, database_id, ...)"""
+        """The database's pyri_database_info rows (magic, format_version, angle_units, linear_units, ...)"""
         return dict(self._database_info)
 
     def RRServiceObjectInit(self, ctx, service_path):

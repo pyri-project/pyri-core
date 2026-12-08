@@ -1,4 +1,4 @@
-"""The variable storage sets up new databases with a pyri_database_info table (magic, format version, angle units,
+"""The variable storage sets up new databases with a pyri_database_info table (magic, format version, angle and linear units,
 ...) and, for SQLite, PyRI's application_id. It refuses databases it can't use: from before the table (PyRI 0.3
 and earlier, joint angles in degrees), from other applications, and with other format versions."""
 
@@ -54,6 +54,7 @@ def test_new_database_is_set_up_and_reopens(node, tmp_path):
     assert info["magic"] == PYRI_DATABASE_MAGIC
     assert info["format_version"] == str(PYRI_DATABASE_FORMAT_VERSION)
     assert info["angle_units"] == "radians"
+    assert info["linear_units"] == "meters"
     uuid.UUID(info["database_id"])
     assert info["created_by"].startswith("pyri-variable-storage")
     assert info["created_on"]

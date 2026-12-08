@@ -43,6 +43,7 @@ The service creates a `pyri_database_info` table in a new database, with key/val
 | `magic` | `pyri-variable-storage-database`: identifies a PyRI variable database |
 | `format_version` | `1`: joint angles and orientations in radians (PyRI 0.4) |
 | `angle_units` | `radians` |
+| `linear_units` | `meters` |
 | `database_id` | A UUID, to tell databases (and copies) apart |
 | `created_by` | The pyri-variable-storage version that created the database |
 | `created_on` | When it was created (ISO 8601, UTC) |
