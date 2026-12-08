@@ -251,16 +251,45 @@ def test_variable_uid(db, node):
     db.setf_variable_value("dev", "v1", RR.VarValue("d", "string"))
     assert db.getf_variable_info("dev", "v1").uid == uid1
 
-    # Found with a query
+    # Found with a query, and directly
     found = db.query_variables('{"uid": "%s"}' % uid2)
     assert [(v.device, v.name) for v in found] == [("dev", "v2")]
+    info = db.getf_variable_info_by_uid(uid2)
+    assert (info.device, info.name, info.uid) == ("dev", "v2", uid2)
+    assert db.getf_variable_info_by_uid(uid1).name == "v1"
 
     # A deleted and re-added variable is a new variable
     db.delete_variable("dev", "v2")
+    with pytest.raises(Exception, match="No variable has the uid"):
+        db.getf_variable_info_by_uid(uid2)
     db.add_variable3(_def(node, "dev", "v2", "b"), False)
-    assert db.getf_variable_info("dev", "v2").uid not in (uid1, uid2)
+    uid3 = db.getf_variable_info("dev", "v2").uid
+    assert uid3 not in (uid1, uid2)
+    assert db.getf_variable_info_by_uid(uid3).name == "v2"
+
+    # Deleting a device removes its variables from the index
+    db.delete_device("dev")
+    for uid in (uid1, uid3):
+        with pytest.raises(Exception, match="No variable has the uid"):
+            db.getf_variable_info_by_uid(uid)
+
+
+def test_variable_uid_index_after_reopen(node, tmp_path):
+    url = f"sqlite:///{tmp_path / 'vars.db'}"
+    db = VariableStorageDB(url, node=node)
+    db.RRServiceObjectInit(None, "")
+    db.add_variable3(_def(node, "dev", "v1", "a"), False)
+    uid = db.getf_variable_info("dev", "v1").uid
+    db.close()
+    db = VariableStorageDB(url, node=node)
+    db.RRServiceObjectInit(None, "")
+    try:
+        assert db.getf_variable_info_by_uid(uid).name == "v1"
+    finally:
+        db.close()
 
 
 def test_new_variable_uid_is_random():
     uids = {storage.new_variable_uid() for _ in range(1000)}
     assert len(uids) == 1000
+    assert storage.UID_LENGTH == 16 and all(len(u) == 16 for u in uids)

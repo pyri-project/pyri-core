@@ -151,11 +151,11 @@ _PROGRAM_RUNNING_TAG = vt.Tag("system", "program_running")
 
 # Crockford base32, lowercase: no i, l, o or u, so a uid can't be misread or spell words
 _UID_ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz"
-UID_LENGTH = 12
+UID_LENGTH = 16
 
 
 def new_variable_uid() -> str:
-    """A new random variable uid: UID_LENGTH lowercase Crockford base32 characters (60 bits)"""
+    """A new random variable uid: UID_LENGTH lowercase Crockford base32 characters (80 bits)"""
     n = secrets.randbits(5 * UID_LENGTH)
     return "".join(_UID_ALPHABET[(n >> (5 * i)) & 31] for i in range(UID_LENGTH))
 
@@ -226,6 +226,8 @@ class VariableStorageDB(object):
         # with every change in _record_changes, which also sends the change notifications, so it can't drift from
         # the database
         self.__cache = None
+        # The same metadata by uid: uid -> _VarMeta. Kept with the cache (_cache_put, _cache_remove)
+        self.__by_uid = {}
 
     def _init_configurations(self):
         # A new database has one configuration, default, which is current. Exactly one is current
@@ -269,11 +271,13 @@ class VariableStorageDB(object):
         # is opened
         if self.__cache is None:
             self.__cache = {}
+            self.__by_uid = {}
             try:
                 for var in self._session.query(models.Variable):
                     self._cache_put(var)
             except:
                 self.__cache = None
+                self.__by_uid = {}
                 raise
         return self.__cache
 
@@ -330,7 +334,18 @@ class VariableStorageDB(object):
         m.required_capabilities = var.required_capabilities or ""
         m.query_doc = self._query_doc(m)
         m.query_json = json.dumps(m.query_doc)
+        prev = self._cache.get((m.device, m.name))
+        if prev is not None:
+            self.__by_uid.pop(prev.uid, None)
         self._cache[(m.device, m.name)] = m
+        self.__by_uid[m.uid] = m
+        return m
+
+    def _cache_remove(self, device: str, name: str):
+        # CALL LOCKED! Remove a variable from the cache, and return its _VarMeta (or None)
+        m = self._cache.pop((device, name), None)
+        if m is not None:
+            self.__by_uid.pop(m.uid, None)
         return m
 
     def _query_doc(self, m: _VarMeta):
@@ -404,7 +419,7 @@ class VariableStorageDB(object):
                 entries.append(("configuration", "", "", "", [], None, now, "", None, configuration or ""))
                 continue
             if change_type == "deleted":
-                m = self._cache.pop((var.device, var.name), var)
+                m = self._cache_remove(var.device, var.name) or var
             else:
                 m = self._cache_put(var)
             if configuration is None:
@@ -524,6 +539,15 @@ class VariableStorageDB(object):
         with self._lock:
             return self._make_variable_info(self._meta(device, name))
 
+    def getf_variable_info_by_uid(self, uid: str) -> "tech.pyri.variable_storage.VariableInfo":  # noqa: F821 (a Robot Raconteur structure type)
+        """The info (with device and name) of the variable with uid"""
+        with self._lock:
+            self._cache
+            m = self.__by_uid.get(uid)
+            if m is None:
+                raise self._variable_not_found(f"No variable has the uid {uid!r}")
+            return self._make_variable_info(m)
+
     def getf_variable(self, device: str, name: str) -> "tech.pyri.variable_storage.VariableValueAndInfo":  # noqa: F821 (a Robot Raconteur structure type)
         # The value and info are read under one lock, so info.updated_on is the value's
         with self._lock:
@@ -636,7 +660,7 @@ class VariableStorageDB(object):
         return var
 
     def _unused_uid(self):
-        # CALL LOCKED! A new uid. 60 random bits make a collision very unlikely, but check the database anyway (the
+        # CALL LOCKED! A new uid. 80 random bits make a collision very unlikely, but check the database anyway (the
         # column is unique, so a collision would otherwise fail the add)
         while True:
             uid = new_variable_uid()
@@ -714,7 +738,7 @@ class VariableStorageDB(object):
                 self._session.commit()
                 if count > 0:
                     for k in [k for k in self._cache if k[0] == device]:
-                        del self._cache[k]
+                        self._cache_remove(*k)
                     self._journal.add("reset", device, "", "", [], None, self._datetime_util.UtcNow())
             except:
                 self._session.rollback()

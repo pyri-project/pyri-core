@@ -140,6 +140,7 @@ class _Change:
     __slots__ = (
         "change_number",
         "change_type",
+        "uid",
         "device",
         "name",
         "datatype",
@@ -175,6 +176,8 @@ class _Change:
         self.time = time
         self.subpath = subpath
         self.configuration = configuration
+        # The variable's uid comes from its query document; "" for a reset or configuration change
+        self.uid = var_doc.get("uid", "") if var_doc is not None else ""
         # The document filters are tested against: the variable's document (the same as for queries), with the
         # change's fields. change_type by name, and times as seconds and nanoseconds
         self.doc = dict(var_doc) if var_doc is not None else {"device": device, "name": name, "datatype": datatype}
@@ -414,6 +417,7 @@ class VariableChangesGenerator:
         res = self._change_type()
         res.change_number = c.change_number
         res.change_type = self._change_type_codes[c.change_type]
+        res.uid = c.uid
         res.device = c.device
         res.name = c.name
         res.datatype = c.datatype

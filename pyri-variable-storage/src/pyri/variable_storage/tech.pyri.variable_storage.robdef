@@ -40,8 +40,8 @@ exception VariableCapabilityNotSupported
 exception VariableConfigurationValueNotFound
 
 struct VariableInfo
-    # A globally unique identifier, assigned when the variable is added and never changed (12 lowercase Crockford
-    # base32 characters). Find a variable by it with a query: {"uid": "..."}
+    # A globally unique identifier, assigned when the variable is added and never changed (16 lowercase Crockford
+    # base32 characters). getf_variable_info_by_uid finds the variable
     field string uid
     field string name
     field string device
@@ -153,10 +153,11 @@ end
 # the whole value, or the field that changed (such as "pose.position.x"). configuration is the configuration whose value
 # changed, for a per-configuration variable, or "". A configuration change (device and name "") means that the
 # configurations, or the current one (configuration), changed: it is followed by a value change for each
-# per-configuration variable
+# per-configuration variable. uid is the variable's uid ("" for a reset or configuration change)
 struct VariableChange
     field uint64 change_number
     field VariableChangeType change_type
+    field string uid
     field string device
     field string name
     field string datatype
@@ -185,6 +186,8 @@ object VariableStorage
     function string{list} getf_variable_names(string device)
     function VariableInfo getf_variable_info(string device, string name)
     function VariableValueAndInfo getf_variable(string device, string name)
+    # The info (with device and name) of the variable with a uid. Raises VariableNotFound if there is none
+    function VariableInfo getf_variable_info_by_uid(string uid)
 
     # Add a variable. With overwrite, an existing variable of the same device and name is replaced
     function void add_variable3(VariableDefinition definition, bool overwrite)

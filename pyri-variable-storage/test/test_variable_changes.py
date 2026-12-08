@@ -427,3 +427,31 @@ def test_changes_rr(tmp_path, monkeypatch):
         client_node.Shutdown()
         node.Shutdown()
         db.close()
+
+
+def test_change_uid(db, change_type_names):
+    gen = db.getf_variable_changes("")
+    _add(db, "dev", "var1", _string("a"))
+    uid = db.getf_variable_info("dev", "var1").uid
+    db.setf_variable_value("dev", "var1", _string("b"))
+    db.delete_variable("dev", "var1")
+    _add(db, "dev", "var2", _string("c"))
+    db.delete_device("dev")
+    res = gen.Next()
+    assert [(change_type_names[c.change_type], c.name, c.uid) for c in res.changes][:3] == [
+        ("added", "var1", uid),
+        ("value", "var1", uid),
+        ("deleted", "var1", uid),
+    ]
+    added2, reset = res.changes[3:]
+    assert change_type_names[added2.change_type] == "added" and len(added2.uid) == 16 and added2.uid != uid
+    assert change_type_names[reset.change_type] == "reset" and reset.uid == ""
+
+    # Filters can use the uid
+    _add(db, "dev", "var3", _string("d"))
+    _add(db, "dev", "var4", _string("e"))
+    uid3 = db.getf_variable_info("dev", "var3").uid
+    gen = db.getf_variable_changes('{"uid": "%s"}' % uid3)
+    db.setf_variable_value("dev", "var4", _string("f"))
+    db.setf_variable_value("dev", "var3", _string("g"))
+    assert [(c.name, c.uid) for c in gen.Next().changes] == [("var3", uid3)]
