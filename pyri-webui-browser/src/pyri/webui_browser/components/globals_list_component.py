@@ -14,7 +14,6 @@ import re
 from pyri.util.variable_storage import new_variable_definition
 from ..variable_tags_ui import (
     BUNDLE_ACTIONS_HTML,
-    ROW_STYLE_JS,
     bundle_row,
     delete_bundle_dialog,
     edit_variable_tags,
@@ -118,7 +117,6 @@ class PyriGlobalsListComponent(PyriVue):
             "showRefresh": False,
             "cardView": True,
             "toolbar": "#variables_toolbar",
-            "rowStyle": js.Function.new(ROW_STYLE_JS)(),
         }
     )
 
@@ -266,7 +264,6 @@ class PyriGlobalsListComponent(PyriVue):
                     "configuration": configuration_ui.configuration_label(info),
                     "tags": styles.tags_html(info.tags),
                     "modified": "",
-                    "row_color": "",
                 }
             )
         self.variables = to_js2(rows)

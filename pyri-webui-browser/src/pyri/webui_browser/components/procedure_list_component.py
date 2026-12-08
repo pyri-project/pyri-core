@@ -13,7 +13,6 @@ import json
 from pyri.util.variable_storage import new_variable_definition
 from ..variable_tags_ui import (
     BUNDLE_ACTIONS_HTML,
-    ROW_STYLE_JS,
     bundle_row,
     delete_bundle_dialog,
     edit_variable_tags,
@@ -104,7 +103,6 @@ class PyriProcedureListComponent(PyriVue):
             "showRefresh": False,
             "cardView": True,
             "toolbar": "#procedure_list_toolbar",
-            "rowStyle": js.Function.new(ROW_STYLE_JS)(),
         }
     )
 
@@ -269,7 +267,6 @@ class PyriProcedureListComponent(PyriVue):
                 "tags": styles.tags_html(t for t in tags if not t.startswith("procedure:")),
                 "modified": "",
                 "procedure_type": "Unknown",
-                "row_color": "",
             }
             if "procedure:blockly" in tags:
                 procedure_info["procedure_type"] = "Blockly"
