@@ -11,6 +11,7 @@ from ..variable_changes import VariableChangeWatcher
 from .procedure_util import run_procedure, stop_all_procedure, new_blockly_procedure, do_stop_all
 import json
 from pyri.util.variable_storage import new_variable_definition
+from ..variable_tags_ui import edit_variable_tags, load_tag_styles
 
 
 @VueComponent
@@ -29,6 +30,7 @@ class PyriProcedureListComponent(PyriVue):
             {"field": "procedure_name", "title": "Name"},
             {"field": "procedure_type", "title": "Type"},
             {"field": "docstring", "title": "Docstring"},
+            {"field": "tags", "title": "Tags", "escape": False},
             {"field": "modified", "title": "Modified"},
             {
                 "field": "actions",
@@ -38,6 +40,7 @@ class PyriProcedureListComponent(PyriVue):
                     """<a class="procedure_list_play" title="Run Procedure"><i class="fas fa-2x fa-play"></i></a>&nbsp;
                                                 <a class="procedure_list_open" title="Open Procedure"><i class="fas fa-2x fa-folder-open"></i></a>&nbsp;
                                                 <a class="procedure_list_copy" title="Copy Procedure"><i class="fas fa-2x fa-copy"></i></a>&nbsp;
+                                                <a class="procedure_list_tags" title="Edit Tags"><i class="fas fa-2x fa-tags"></i></a>&nbsp;
                                                 <a class="procedure_list_info" title="Procedure Info"><i class="fas fa-2x fa-info-circle"></i></a>&nbsp;
                                                 <a class="procedure_list_remove" title="Delete Procedure"><i class="fas fa-2x fa-trash"></i></a>"""
                 ),
@@ -53,6 +56,10 @@ class PyriProcedureListComponent(PyriVue):
                     "click .procedure_list_copy": js.Function.new(
                         "vue_this",
                         "return (function (e, value, row, d) { vue_this.procedure_copy(row.procedure_name); })",
+                    )(vue),
+                    "click .procedure_list_tags": js.Function.new(
+                        "vue_this",
+                        "return (function (e, value, row, d) { vue_this.procedure_tags(row.procedure_name); })",
                     )(vue),
                     "click .procedure_list_info": js.Function.new(
                         "vue_this",
@@ -87,7 +94,9 @@ class PyriProcedureListComponent(PyriVue):
         super().core_ready()
         # Keep the table up to date with changes from anywhere, such as another WebUI or the VS Code extension
         self._variable_changes = VariableChangeWatcher(
-            self.core, '{"device": "procedure", "tags": {"$in": ["pyri", "blockly"]}}', self.refresh_procedure_table
+            self.core,
+            '{"device": "procedure", "tags": {"$in": ["procedure:pyri", "procedure:blockly"]}}',
+            self.refresh_procedure_table,
         )
         self._variable_changes.start()
 
@@ -106,11 +115,11 @@ class PyriProcedureListComponent(PyriVue):
         try:
             var_storage = self.core.device_manager.get_device_subscription("variable_storage").GetDefaultClient()
             tags = await var_storage.async_getf_variable_tags("procedure", name, None)
-            if "pyri" in tags:
+            if "procedure:pyri" in tags:
                 from .procedure_pyri_component import open_pyri_editor_panel
 
                 await open_pyri_editor_panel(self.core, name)
-            elif "blockly" in tags:
+            elif "procedure:blockly" in tags:
                 from .procedure_blockly_component import open_blockly_editor_panel
 
                 await open_blockly_editor_panel(self.core, name)
@@ -145,6 +154,13 @@ class PyriProcedureListComponent(PyriVue):
                 None,
             )
         except:
+            traceback.print_exc()
+
+    @vue_method
+    async def procedure_tags(self, name):
+        try:
+            await edit_variable_tags(self.core, "procedure", name)
+        except Exception:
             traceback.print_exc()
 
     @vue_method
@@ -191,26 +207,26 @@ class PyriProcedureListComponent(PyriVue):
     async def refresh_procedure_table(self, *args):
         try:
             db = self.core.device_manager.get_device_subscription("variable_storage").GetDefaultClient()
-
-            res = await db.async_filter_variables("procedure", "", ["blockly", "pyri"], None)
+            styles = await load_tag_styles(self.core, db)
+            infos = await db.async_query_variables_info(
+                '{"device": "procedure", "tags": {"$in": ["procedure:pyri", "procedure:blockly"]}}', None
+            )
 
             procedures = []
-            for r in res:
-                try:
-                    tags = await db.async_getf_variable_tags("procedure", r, None)
-                    doc = await db.async_getf_variable_doc("procedure", r, None)
-                    procedure_info = {"procedure_name": r, "docstring": doc, "modified": ""}
-
-                    if "blockly" in tags:
-                        procedure_info["procedure_type"] = "Blockly"
-                    elif "pyri" in tags:
-                        procedure_info["procedure_type"] = "PyRI"
-                    procedures.append(procedure_info)
-                except:
-                    traceback.print_exc()
-                    procedures.append(
-                        {"procedure_name": r, "procedure_type": "Unknown", "docstring": "", "modified": "Unknown"}
-                    )
+            for info in infos:
+                tags = list(info.tags)
+                procedure_info = {
+                    "procedure_name": info.name,
+                    "docstring": info.doc,
+                    "tags": styles.tags_html(t for t in tags if not t.startswith("procedure:")),
+                    "modified": "",
+                    "procedure_type": "Unknown",
+                }
+                if "procedure:blockly" in tags:
+                    procedure_info["procedure_type"] = "Blockly"
+                elif "procedure:pyri" in tags:
+                    procedure_info["procedure_type"] = "PyRI"
+                procedures.append(procedure_info)
 
             self.procedures = to_js2(procedures)
         except:
@@ -234,7 +250,7 @@ class PyriProcedureListComponent(PyriVue):
                     procedure_name,
                     "string",
                     RR.VarValue(procedure_json, "string"),
-                    ["blockly"],
+                    ["procedure:blockly"],
                     persistence=variable_persistence["const"],
                     doc="User defined procedure",
                 ),
@@ -267,7 +283,7 @@ class PyriProcedureListComponent(PyriVue):
                     procedure_name,
                     "string",
                     RR.VarValue(pyri_src, "string"),
-                    ["pyri"],
+                    ["procedure:pyri"],
                     persistence=variable_persistence["const"],
                     doc="User defined procedure",
                 ),

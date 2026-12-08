@@ -12,6 +12,7 @@ from .procedure_util import run_procedure, stop_all_procedure, new_blockly_proce
 import json
 import re
 from pyri.util.variable_storage import new_variable_definition
+from ..variable_tags_ui import edit_variable_tags, load_tag_styles
 
 
 @VueComponent
@@ -30,7 +31,7 @@ class PyriGlobalsListComponent(PyriVue):
             {"field": "variable_name", "title": "Name"},
             {"field": "docstring", "title": "Docstring"},
             {"field": "data_type", "title": "Data Type"},
-            {"field": "tags", "title": "Tags"},
+            {"field": "tags", "title": "Tags", "escape": False},
             {"field": "modified", "title": "Modified"},
             {
                 "field": "actions",
@@ -40,6 +41,7 @@ class PyriGlobalsListComponent(PyriVue):
                     """
                                             <a class="globals_table_open" title="Open Variable"><i class="fas fa-2x fa-folder-open"></i></a>&nbsp;
                                             <a class="globals_table_copy" title="Copy Variable"><i class="fas fa-2x fa-copy"></i></a>&nbsp;
+                                            <a class="globals_table_tags" title="Edit Tags"><i class="fas fa-2x fa-tags"></i></a>&nbsp;
                                             <a class="globals_table_info" title="Variable Info"><i class="fas fa-2x fa-info-circle"></i></a>&nbsp;
                                             <a class="globals_table_remove" title="Delete Variable"><i class="fas fa-2x fa-trash"></i></a>
                                             """
@@ -52,6 +54,10 @@ class PyriGlobalsListComponent(PyriVue):
                     "click .globals_table_copy": js.Function.new(
                         "vue_this",
                         "return (function (e, value, row, d) { vue_this.variable_copy(row.variable_name); })",
+                    )(vue),
+                    "click .globals_table_tags": js.Function.new(
+                        "vue_this",
+                        "return (function (e, value, row, d) { vue_this.variable_tags(row.variable_name); })",
                     )(vue),
                     "click .globals_table_info": js.Function.new(
                         "vue_this",
@@ -136,6 +142,13 @@ class PyriGlobalsListComponent(PyriVue):
             traceback.print_exc()
 
     @vue_method
+    async def variable_tags(self, name):
+        try:
+            await edit_variable_tags(self.core, "globals", name)
+        except Exception:
+            traceback.print_exc()
+
+    @vue_method
     def variable_info(self, name):
         dialogs.alert(f"Variable info: {name}")
 
@@ -179,28 +192,20 @@ class PyriGlobalsListComponent(PyriVue):
     async def refresh_globals_table(self, *args):
         try:
             db = self.core.device_manager.get_device_subscription("variable_storage").GetDefaultClient()
-
-            res = await db.async_filter_variables("globals", "", [], None)
+            styles = await load_tag_styles(self.core, db)
+            infos = await db.async_query_variables_info('{"device": "globals"}', None)
 
             vars = []
-            for r in res:
-                try:
-                    var_info = await db.async_getf_variable_info("globals", r, None)
-                    doc = await db.async_getf_variable_doc("globals", r, None)
-                    var_info2 = {
-                        "variable_name": r,
-                        "docstring": doc,
+            for var_info in infos:
+                vars.append(
+                    {
+                        "variable_name": var_info.name,
+                        "docstring": var_info.doc,
                         "data_type": var_info.datatype,
-                        "tags": " ".join(var_info.tags),
+                        "tags": styles.tags_html(var_info.tags),
                         "modified": "",
                     }
-
-                    vars.append(var_info2)
-                except:
-                    traceback.print_exc()
-                    vars.append(
-                        {"variable_name": r, "docstring": "", "data_type": "Unknown", "tags": "", "modified": "Unknown"}
-                    )
+                )
 
             self.variables = to_js2(vars)
         except:

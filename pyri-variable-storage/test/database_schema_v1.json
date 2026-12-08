@@ -60,6 +60,137 @@
       "indexes": [],
       "foreign_keys": []
     },
+    "pyri_tag_categories": {
+      "columns": [
+        {
+          "name": "category",
+          "type": "VARCHAR(128)",
+          "nullable": false
+        },
+        {
+          "name": "doc",
+          "type": "TEXT",
+          "nullable": true
+        },
+        {
+          "name": "color",
+          "type": "VARCHAR(16)",
+          "nullable": true
+        },
+        {
+          "name": "user_doc",
+          "type": "TEXT",
+          "nullable": true
+        },
+        {
+          "name": "user_color",
+          "type": "VARCHAR(16)",
+          "nullable": true
+        },
+        {
+          "name": "cardinality",
+          "type": "VARCHAR(16)",
+          "nullable": false
+        },
+        {
+          "name": "open_names",
+          "type": "BOOLEAN",
+          "nullable": false
+        },
+        {
+          "name": "bundle_attribute",
+          "type": "BOOLEAN",
+          "nullable": false
+        },
+        {
+          "name": "param_type",
+          "type": "VARCHAR(16)",
+          "nullable": false
+        },
+        {
+          "name": "source",
+          "type": "VARCHAR(128)",
+          "nullable": false
+        },
+        {
+          "name": "created_on",
+          "type": "VARCHAR(64)",
+          "nullable": true
+        },
+        {
+          "name": "extended",
+          "type": "BLOB",
+          "nullable": true
+        }
+      ],
+      "primary_key": [
+        "category"
+      ],
+      "unique": [],
+      "indexes": [],
+      "foreign_keys": []
+    },
+    "pyri_tag_definitions": {
+      "columns": [
+        {
+          "name": "category",
+          "type": "VARCHAR(128)",
+          "nullable": false
+        },
+        {
+          "name": "name",
+          "type": "VARCHAR(128)",
+          "nullable": false
+        },
+        {
+          "name": "doc",
+          "type": "TEXT",
+          "nullable": true
+        },
+        {
+          "name": "color",
+          "type": "VARCHAR(16)",
+          "nullable": true
+        },
+        {
+          "name": "user_doc",
+          "type": "TEXT",
+          "nullable": true
+        },
+        {
+          "name": "user_color",
+          "type": "VARCHAR(16)",
+          "nullable": true
+        },
+        {
+          "name": "param_type",
+          "type": "VARCHAR(16)",
+          "nullable": false
+        },
+        {
+          "name": "source",
+          "type": "VARCHAR(128)",
+          "nullable": false
+        },
+        {
+          "name": "created_on",
+          "type": "VARCHAR(64)",
+          "nullable": true
+        },
+        {
+          "name": "extended",
+          "type": "BLOB",
+          "nullable": true
+        }
+      ],
+      "primary_key": [
+        "category",
+        "name"
+      ],
+      "unique": [],
+      "indexes": [],
+      "foreign_keys": []
+    },
     "pyri_variables": {
       "columns": [
         {
@@ -151,55 +282,6 @@
       ],
       "foreign_keys": []
     },
-    "pyri_variables_attributes": {
-      "columns": [
-        {
-          "name": "attribute_id",
-          "type": "INTEGER",
-          "nullable": false
-        },
-        {
-          "name": "variable_id",
-          "type": "INTEGER",
-          "nullable": true
-        },
-        {
-          "name": "name",
-          "type": "VARCHAR(128)",
-          "nullable": true
-        },
-        {
-          "name": "value",
-          "type": "VARCHAR(1024)",
-          "nullable": true
-        }
-      ],
-      "primary_key": [
-        "attribute_id"
-      ],
-      "unique": [
-        {
-          "name": "_unique_attribute",
-          "columns": [
-            "variable_id",
-            "name"
-          ]
-        }
-      ],
-      "indexes": [],
-      "foreign_keys": [
-        {
-          "columns": [
-            "variable_id"
-          ],
-          "table": "pyri_variables",
-          "referred_columns": [
-            "id"
-          ],
-          "ondelete": null
-        }
-      ]
-    },
     "pyri_variables_group_permissions": {
       "columns": [
         {
@@ -262,8 +344,33 @@
           "nullable": true
         },
         {
-          "name": "tag",
+          "name": "category",
           "type": "VARCHAR(128)",
+          "nullable": false
+        },
+        {
+          "name": "name",
+          "type": "VARCHAR(128)",
+          "nullable": false
+        },
+        {
+          "name": "param",
+          "type": "TEXT",
+          "nullable": true
+        },
+        {
+          "name": "created_on",
+          "type": "VARCHAR(64)",
+          "nullable": true
+        },
+        {
+          "name": "source",
+          "type": "VARCHAR(256)",
+          "nullable": true
+        },
+        {
+          "name": "extended",
+          "type": "BLOB",
           "nullable": true
         }
       ],
@@ -275,11 +382,22 @@
           "name": "_unique_tag",
           "columns": [
             "variable_id",
-            "tag"
+            "category",
+            "name"
           ]
         }
       ],
-      "indexes": [],
+      "indexes": [
+        {
+          "name": "ix_pyri_variables_tags_category_name",
+          "columns": [
+            "category",
+            "name",
+            "variable_id"
+          ],
+          "unique": false
+        }
+      ],
       "foreign_keys": [
         {
           "columns": [

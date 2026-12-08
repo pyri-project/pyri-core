@@ -57,7 +57,7 @@ var_storage.add_variable3(
         "print2_blockly",
         "string",
         RR.VarValue(script_src, "string"),
-        ["blockly"],
+        ["procedure:blockly"],
         persistence=variable_persistence["const"],
         doc="text_print2 example diagram",
     ),

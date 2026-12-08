@@ -59,14 +59,14 @@ def _seconds(dt):
 def test_filter_matching():
     filters = VariableChangeFilters()
     docs = [
-        {"device": "procedure", "name": "Pick_And_Place", "tags": ["pyri"], "change_type": "value"},
-        {"device": "procedure", "name": "b", "tags": ["other"], "change_type": "value"},
-        {"device": "globals", "name": "c", "tags": ["pyri"], "change_type": "value"},
-        {"device": "procedure", "name": "d", "tags": ["blockly"], "change_type": "deleted"},
+        {"device": "procedure", "name": "Pick_And_Place", "tags": ["procedure:pyri"], "change_type": "value"},
+        {"device": "procedure", "name": "b", "tags": ["bundle:other"], "change_type": "value"},
+        {"device": "globals", "name": "c", "tags": ["procedure:pyri"], "change_type": "value"},
+        {"device": "procedure", "name": "d", "tags": ["procedure:blockly"], "change_type": "deleted"},
     ]
-    f = filters.compile('{"device": "procedure", "tags": {"$in": ["pyri", "blockly"]}}')
+    f = filters.compile('{"device": "procedure", "tags": {"$in": ["procedure:pyri", "procedure:blockly"]}}')
     assert filters.test(f, docs) == [True, False, False, True]
-    f2 = filters.compile('{"change_type": {"$ne": "deleted"}, "tags": "pyri"}')
+    f2 = filters.compile('{"change_type": {"$ne": "deleted"}, "tags": "procedure:pyri"}')
     assert filters.test(f2, docs) == [True, False, True, False]
     # Case-insensitive matching uses $expr, not regular expressions
     f3 = filters.compile('{"$expr": {"$eq": [{"$toLower": "$name"}, "pick_and_place"]}}')
@@ -115,21 +115,17 @@ def test_filter_regex_hint():
 def test_changes_from_each_function(db, change_type_names):
     gen = db.getf_variable_changes("")
 
-    _add(db, "dev1", "var1", _string("a"), ["tag1"])
+    _add(db, "dev1", "var1", _string("a"), ["bundle:tag1"])
     db.setf_variable_value("dev1", "var1", _string("b"))
     db.setf_variable_reset_value("dev1", "var1", _string("c"))
-    db.add_variable_tags("dev1", "var1", ["tag2"])
-    db.add_variable_tags("dev1", "var1", ["tag2"])  # No change: the tag is there already
-    db.remove_variable_tags("dev1", "var1", ["tag2"])
-    db.remove_variable_tags("dev1", "var1", ["tag_not_there"])  # No change
+    db.add_variable_tags("dev1", "var1", ["bundle:tag2"])
+    db.add_variable_tags("dev1", "var1", ["bundle:tag2"])  # No change: the tag is there already
+    db.remove_variable_tags("dev1", "var1", ["bundle:tag2"])
+    db.remove_variable_tags("dev1", "var1", ["bundle:tag_not_there"])  # No change
     db.clear_variable_tags("dev1", "var1")
-    db.add_variable_attribute("dev1", "var1", "a1", "v1")
-    db.remove_variable_attribute("dev1", "var1", "a1")
-    db.add_variable_attribute("dev1", "var1", "a2", "v2")
-    db.clear_variable_attributes("dev1", "var1")
     db.setf_variable_doc("dev1", "var1", "doc")
-    _add(db, "dev1", "var1", _string("d"), ["tag3"], doc="doc2", overwrite=True)  # Overwrite
-    _add(db, "dev1", "var2", _string("e"), ["tag4"], overwrite=True)
+    _add(db, "dev1", "var1", _string("d"), ["bundle:tag3"], doc="doc2", overwrite=True)  # Overwrite
+    _add(db, "dev1", "var2", _string("e"), ["bundle:tag4"], overwrite=True)
     db.delete_variable("dev1", "var1")
     _add(db, "dev2", "var3", _string("f"), [])
     db.delete_device("dev2")
@@ -141,10 +137,6 @@ def test_changes_from_each_function(db, change_type_names):
         ("added", "dev1", "var1"),
         ("value", "dev1", "var1"),
         ("value", "dev1", "var1"),
-        ("info", "dev1", "var1"),
-        ("info", "dev1", "var1"),
-        ("info", "dev1", "var1"),
-        ("info", "dev1", "var1"),
         ("info", "dev1", "var1"),
         ("info", "dev1", "var1"),
         ("info", "dev1", "var1"),
@@ -161,10 +153,10 @@ def test_changes_from_each_function(db, change_type_names):
 
     # The change carries the variable's datatype and tags, and for deleted, the ones it had
     assert res.changes[0].datatype == "string"
-    assert list(res.changes[0].tags) == ["tag1"]
-    assert list(res.changes[3].tags) == ["tag1", "tag2"]
-    assert list(res.changes[14].tags) == ["tag3"]
-    assert _seconds(res.changes[16].updated_on) == (0, 0)
+    assert list(res.changes[0].tags) == ["bundle:tag1"]
+    assert list(res.changes[3].tags) == ["bundle:tag1", "bundle:tag2"]
+    assert list(res.changes[10].tags) == ["bundle:tag3"]
+    assert _seconds(res.changes[12].updated_on) == (0, 0)
     gen.Close()
 
 
@@ -173,7 +165,7 @@ def test_updated_on_increases_and_matches_info(db):
     _add(db, "dev1", "var1", _string("a"), [])
     for i in range(50):
         db.setf_variable_value("dev1", "var1", _string(str(i)))
-    db.add_variable_tags("dev1", "var1", ["t"])
+    db.add_variable_tags("dev1", "var1", ["bundle:t"])
     db.setf_variable_doc("dev1", "var1", "doc")
 
     res = gen.Next()
@@ -187,14 +179,13 @@ def test_updated_on_increases_and_matches_info(db):
 
 def test_getf_variable(db):
     gen = db.getf_variable_changes("")
-    _add(db, "dev1", "var1", _string("a"), ["t1"], doc="doc1", reset_value=_string("r"))
-    db.add_variable_attribute("dev1", "var1", "k", "v")
+    _add(db, "dev1", "var1", _string("a"), ["bundle:t1"], doc="doc1", reset_value=_string("r"))
     db.setf_variable_value("dev1", "var1", _string("b"))
     v = db.getf_variable("dev1", "var1")
     assert v.value.data == "b" and v.value.datatype == "string"
     assert v.doc == "doc1"
     assert v.info.name == "var1" and v.info.device == "dev1" and v.info.datatype == "string"
-    assert list(v.info.tags) == ["t1"] and dict(v.info.attributes) == {"k": "v"}
+    assert list(v.info.tags) == ["bundle:t1"]
     # The value comes with the updated_on of the last change, which the change stream gives too
     res = gen.Next()
     assert _seconds(v.info.updated_on) == _seconds(res.changes[-1].updated_on)
@@ -206,10 +197,10 @@ def test_getf_variable(db):
 
 
 def test_filter_and_reset(db, change_type_names):
-    gen = db.getf_variable_changes('{"device": "procedure", "tags": {"$in": ["pyri", "blockly"]}}')
-    _add(db, "procedure", "p1", _string("a"), ["pyri"])
-    _add(db, "procedure", "p2", _string("a"), ["other"])
-    _add(db, "globals", "g1", _string("a"), ["pyri"])
+    gen = db.getf_variable_changes('{"device": "procedure", "tags": {"$in": ["procedure:pyri", "procedure:blockly"]}}')
+    _add(db, "procedure", "p1", _string("a"), ["procedure:pyri"])
+    _add(db, "procedure", "p2", _string("a"), ["bundle:other"])
+    _add(db, "globals", "g1", _string("a"), ["procedure:pyri"])
     db.setf_variable_value("procedure", "p1", _string("b"))
     db.delete_device("globals")  # A reset is returned whatever the filter
     res = gen.Next()
@@ -406,7 +397,7 @@ def test_changes_rr(tmp_path, monkeypatch):
         }
 
         gen = c.getf_variable_changes('{"device": "procedure"}')
-        _add(c, "procedure", "p1", _string("a"), ["pyri"], node=client_node, client=c)
+        _add(c, "procedure", "p1", _string("a"), ["procedure:pyri"], node=client_node, client=c)
         _add(c, "globals", "g1", _string("a"), [], node=client_node, client=c)
         c.setf_variable_value("procedure", "p1", _string("b"))
         res = gen.Next()

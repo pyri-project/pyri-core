@@ -67,7 +67,7 @@ class PyriProgramMainComponent(PyriVue):
                         "main",
                         "tech.pyri.program_master.PyriProgram",
                         RR.VarValue(program, "tech.pyri.program_master.PyriProgram"),
-                        ["program"],
+                        ["system:program"],
                         persistence=variable_persistence["const"],
                         doc="test state machine program",
                     ),

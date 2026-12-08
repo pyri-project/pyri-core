@@ -45,7 +45,7 @@ def test_add_variable3(db, node):
         "dev",
         "v1",
         "a",
-        tags=["t1"],
+        tags=["bundle:t1"],
         persistence="persistent",
         reset_value="r",
         default_protection="read_only",
@@ -55,11 +55,11 @@ def test_add_variable3(db, node):
     db.add_variable3(d, False)
     v = db.getf_variable("dev", "v1")
     assert v.value.data == "a"
-    assert v.doc == "the doc"
+    assert v.doc == "the doc" and v.info.doc == "the doc"
     assert db.getf_variable_reset_value("dev", "v1").data == "r"
     info = v.info
     assert info.persistence == 2 and info.default_protection == 1
-    assert list(info.tags) == ["t1"]
+    assert list(info.tags) == ["bundle:t1"]
     assert info.extended["note"].data == "hello"
     assert dict(v.extended) == {}
 

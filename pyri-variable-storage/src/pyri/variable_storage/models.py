@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, Column, Integer, String, LargeBinary, ForeignKey, Text
+from sqlalchemy import Boolean, Column, Index, Integer, String, LargeBinary, ForeignKey, Text
 from sqlalchemy.orm import declarative_base, relationship, backref
 from enum import IntEnum
 
@@ -63,13 +63,61 @@ class Variable(Base):
     extended = Column(LargeBinary())  # packed varvalue{string}
 
 
+class TagCategory(Base):
+    """A tag category: what its tags are for (pyri.plugins.variable_tags). doc and color are the plugin's (or, for a
+    user's category, the user's); user_doc and user_color are a user's edits of a plugin's category, which a plugin
+    update keeps"""
+
+    __tablename__ = "pyri_tag_categories"
+    category = Column(String(128), primary_key=True)
+    doc = Column(Text())
+    color = Column(String(16))
+    user_doc = Column(Text())
+    user_color = Column(String(16))
+    cardinality = Column(String(16), nullable=False, default="many")  # "one" or "many"
+    open_names = Column(Boolean(), nullable=False, default=False)
+    bundle_attribute = Column(Boolean(), nullable=False, default=False)
+    param_type = Column(String(16), nullable=False, default="none")  # for open names
+    source = Column(String(128), nullable=False)  # the plugin name, or "user"
+    created_on = Column(String(64))  # ISO 8601, UTC
+    extended = Column(LargeBinary())  # packed varvalue{string}
+
+
+class TagDefinition(Base):
+    """A defined tag name of a category that is not open. color, if set, overrides the category's"""
+
+    __tablename__ = "pyri_tag_definitions"
+    category = Column(String(128), primary_key=True)
+    name = Column(String(128), primary_key=True)
+    doc = Column(Text())
+    color = Column(String(16))
+    user_doc = Column(Text())
+    user_color = Column(String(16))
+    param_type = Column(String(16), nullable=False, default="none")
+    source = Column(String(128), nullable=False)
+    created_on = Column(String(64))
+    extended = Column(LargeBinary())
+
+
 class VariableTag(Base):
+    """A tag of a variable: category:name, or category:name=param (param normalized). Unique on (variable, category,
+    name)"""
+
     __tablename__ = "pyri_variables_tags"
-    __table_args__ = (UniqueConstraint("variable_id", "tag", name="_unique_tag"),)
+    __table_args__ = (
+        UniqueConstraint("variable_id", "category", "name", name="_unique_tag"),
+        Index("ix_pyri_variables_tags_category_name", "category", "name", "variable_id"),
+    )
     tag_id = Column(Integer(), primary_key=True)
     variable_id = Column(Integer(), ForeignKey("pyri_variables.id"))
     variable = relationship("Variable", backref=backref("tags", order_by=tag_id, cascade="all, delete-orphan"))
-    tag = Column(String(128))
+    category = Column(String(128), nullable=False)
+    name = Column(String(128), nullable=False)
+    param = Column(Text())
+    # Hidden metadata: when, and by whom (the client's node name, or the service) the tag was added
+    created_on = Column(String(64))
+    source = Column(String(256))
+    extended = Column(LargeBinary())
 
 
 class VariableUserPermission(Base):
@@ -94,15 +142,3 @@ class VariableGroupPermission(Base):
     )
     groupname = Column(String(128))
     permission = Column(Integer())
-
-
-class VariableAttribute(Base):
-    __tablename__ = "pyri_variables_attributes"
-    __table_args__ = (UniqueConstraint("variable_id", "name", name="_unique_attribute"),)
-    attribute_id = Column(Integer(), primary_key=True)
-    variable_id = Column(Integer(), ForeignKey("pyri_variables.id"))
-    variable = relationship(
-        "Variable", backref=backref("attributes", order_by=attribute_id, cascade="all, delete-orphan")
-    )
-    name = Column(String(128))
-    value = Column(String(1024))

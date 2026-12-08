@@ -55,8 +55,8 @@ function pyri_filter_find_refused(x)
     return undefined;
 }
 
-// Check a filter (JSON text) and keep it under id. Throws with an explanation if it is not valid
-function pyri_filter_compile(id, filter_json)
+// Check a filter (JSON text) and return the mingo query. Throws with an explanation if it is not valid
+function pyri_filter_make_query(filter_json)
 {
     var filter;
     try
@@ -93,7 +93,26 @@ function pyri_filter_compile(id, filter_json)
     {
         throw new Error("The filter is not a valid MongoDB query: " + e.message);
     }
-    pyri_filters.set(id, query);
+    return query;
+}
+
+// Check a filter (JSON text) and keep it under id
+function pyri_filter_compile(id, filter_json)
+{
+    pyri_filters.set(id, pyri_filter_make_query(filter_json));
+}
+
+// Test documents (a JSON array) against a filter used once (a query). Returns a JSON array of booleans
+function pyri_filter_query(filter_json, docs_json)
+{
+    var query = pyri_filter_make_query(filter_json);
+    var docs = JSON.parse(docs_json);
+    var res = [];
+    for (var i = 0; i < docs.length; i++)
+    {
+        res.push(query.test(docs[i]));
+    }
+    return JSON.stringify(res);
 }
 
 // Test changes (a JSON array) against the filter kept under id. Returns a JSON array of booleans

@@ -134,7 +134,7 @@ class DeviceManager(object):
     def getf_active_devices(self):
         with self._lock:
             var_storage = self._variable_storage.GetDefaultClient()
-            device_var_names = var_storage.filter_variables("device_manager", ".*", ["active_device"])
+            device_var_names = var_storage.filter_variables("device_manager", ".*", ["system:active_device"])
             active_devs_vars = []
             # TODO: Type check returned values from variable storage
             for v_name in device_var_names:
@@ -175,7 +175,7 @@ class DeviceManager(object):
                 nickname,
                 "tech.pyri.device_manager.PyriDeviceInfo",
                 RR.VarValue(device_info, "tech.pyri.device_manager.PyriDeviceInfo"),
-                ["active_device"],
+                ["system:active_device"],
                 persistence=variable_persistence["const"],
             ),
             replace,

@@ -28,7 +28,7 @@ var_storage.add_variable3(
         "jog_robot",
         "string",
         RR.VarValue(script_src, "string"),
-        ["pyri"],
+        ["procedure:pyri"],
         persistence=variable_persistence["const"],
     ),
     True,

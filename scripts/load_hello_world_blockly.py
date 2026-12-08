@@ -52,7 +52,7 @@ var_storage.add_variable3(
         "hello_world_blockly",
         "string",
         RR.VarValue(script_src, "string"),
-        ["blockly"],
+        ["procedure:blockly"],
         persistence=variable_persistence["const"],
     ),
     False,

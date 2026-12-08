@@ -151,7 +151,7 @@ class PyriProgramMaster:
                 "program_master_current_step",
                 "string",
                 RR.VarValue(step_str, "string"),
-                ["program_current_step"],
+                ["system:program_state"],
                 persistence=variable_persistence["temporary"],
                 doc="program state machine current step uuid",
             ),

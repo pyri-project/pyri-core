@@ -19,7 +19,7 @@ var_storage.add_variable3(
         "hello_world",
         "string",
         RR.VarValue(script_src, "string"),
-        ["pyri"],
+        ["procedure:pyri"],
         persistence=variable_persistence["const"],
     ),
     False,
