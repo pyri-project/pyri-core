@@ -136,8 +136,8 @@ bundle and says what kind of bundle it is: `image_sequence:seq1` means "bundle `
   - Hidden metadata: created_on, and source (the user, the service or the plugin that added the tag).
   - extended.
   - It is unique on (variable_id, category, name). The service enforces the `one` cardinality.
-  - Indexed on (category, name, variable_id), for the bundle and category lookups (see the open question on
-    queries).
+  - Indexed on (category, name, variable_id). Queries use the in-memory cache, but the index keeps SQL lookups
+    (start-up, deletes, the freeze test's schema) cheap, and costs nothing.
 
 ### Attributes are removed
 
@@ -167,14 +167,45 @@ replace that (section 3). Tag params and `extended` cover any other need.
 
 ### Queries
 
-- `filter_variables(device, name_regex, tags)` matches tags by their string form. A tag without a param matches
-  any param: `bundle:seq1` matches `bundle:seq1=3`.
-- New `query_variables(string filter)` uses the same mingo filters as the change notifications. It works on a
-  document for each variable, holding the device, the name, the datatype and the tags, both as strings and as
-  `{category, name, param}`, where a number param is a number and a numbers param is a list, so filters such as
-  `{"param.0": 2}` work.
-- In change notifications, `VariableChange.tags` are strings in the new form. The filter document also gets the
-  structured tags.
+The service keeps every variable's metadata in memory: device, name, datatype, persistence, doc, created_on,
+updated_on, per_configuration, and the tags. Values stay in the database. The cache loads at start-up and is
+updated in the same code path that sends change notifications, so it can't drift from the database. All queries
+run over the cache with mingo, the same filter language as the change notifications, so a query and a
+notification filter that look the same select the same variables.
+
+The document for each variable:
+
+```json
+{
+  "device": "globals", "name": "seq1_capture_01_image", "datatype": "...", "persistence": "normal",
+  "doc": "...", "created_on": "...", "updated_on": "...", "per_configuration": false,
+  "tags": ["kind:image", "bundle:seq1=1", "image_sequence:seq1", "bundle:seq1_capture_01", "display:quiet"],
+  "tag": [{"category": "kind", "name": "image", "param": null}, {"category": "bundle", "name": "seq1", "param": [1]}]
+}
+```
+
+A number param is a number and a numbers param is a list, so filters such as
+`{"tag": {"$elemMatch": {"category": "bundle", "name": "seq1", "param.0": {"$gte": 2}}}}` work.
+
+Service functions:
+
+- `query_variables(string filter)`: the matching variables, as a list of `VariableName` structs (device, name),
+  sorted by device and name.
+- `query_variables_info(string filter)`: the matching `VariableInfo`s, without values. For lists and trees, which
+  need the tags and datatypes anyway, in one call.
+- `query_variables_count(string filter)`: how many match, for badges and checks.
+- `query_tag_values(string filter, string category)`: the distinct tag names of one category among the matching
+  variables, with how many variables have each. `query_tag_values('{}', 'bundle')` lists all bundles;
+  `query_tag_values('{}', 'image_sequence')` lists all image sequences. The bundle functions in section 3 are
+  built on this.
+- `filter_variables(device, name_regex, tags)` stays, as a shorthand implemented on the cache. A tag without a param
+  matches any param: `bundle:seq1` matches `bundle:seq1=3`.
+
+Filters are refused if they use `$where` or `$function` (no code in filters), or if they are too large. A filter that
+doesn't parse raises an error that says where.
+
+In change notifications, `VariableChange.tags` are strings in the new form, and the filter document is the same
+document as above, so notification filters and queries are interchangeable.
 
 ## 3. Bundles, `display:quiet` and `display:quiet_bundle`
 
@@ -205,8 +236,8 @@ key, element by element.
     and Procedures, the VS Code trees, the selection lists in dialogs) gets a "Show quiet" option, off by default,
     that shows all variables and all bundles.
 - Functions:
-  - `getf_bundle_names(device)`.
-  - `getf_bundle_variables(device, bundle)`: the members, with their keys.
+  - `getf_bundle_names(device)`: `query_tag_values` on the `bundle` category.
+  - `getf_bundle_variables(device, bundle)`: the members, with their keys, sorted by key. A query over the cache.
   - `add_to_bundle(device, bundle, name, key)` and `remove_from_bundle(device, bundle, name)`: shorthands for
     adding or removing the `bundle:` tag.
   - `delete_bundle(device, bundle, bool delete_variables)`: removes the bundle tag from all members in one
@@ -376,6 +407,9 @@ the existing `global_variable_*` names:
   (`global_bundle_names("image_sequence")`). `global_bundle_variables(bundle)` returns the members, sorted by key.
   `global_bundle_add(bundle, name, key)` and `global_bundle_remove(bundle, name)`.
 - Configurations: `config_current()`, and `global_variable_get_for_config(name, config)` for the advanced case.
+- Queries: `global_variable_query(filter)` returns names, and `global_variable_query_count(filter)`. The filter is a
+  dict in Python, so procedures don't build JSON strings. A Blockly block covers the common case, "globals with
+  tag ...", without writing a filter.
 - `global_variable_add` takes tags.
 - List functions don't hide `display:quiet` variables: that tag only affects displays.
 
@@ -390,8 +424,9 @@ the existing `global_variable_*` names:
 - `VariableChange`: `subpath`, `configuration` and `extended` added.
 - `VariableChangeList` and `VariableValueAndInfo`: `extended` added.
 - New `VariableChangeType`: `configuration`.
-- New functions for tags, bundles, configurations, per-configuration values, `add_variable3`, `add_variables` and
-  `query_variables`, as above. The field-access functions follow in 0.5.x.
+- New struct: `VariableName` (device, name).
+- New functions for tags, bundles, configurations, per-configuration values, `add_variable3`, `add_variables`, and
+  the queries (`query_variables`, `query_variables_info`, `query_variables_count`, `query_tag_values`), as above. The field-access functions follow in 0.5.x.
 - Removed: the attribute functions, `add_variable` and `add_variable2`.
 - Removed: functions the robdef declares but storage.py never implemented: `reset_variables`,
   `reset_variables_to_defaults`, and the permission functions (whose names also differed, singular in the robdef
@@ -443,6 +478,7 @@ After 0.5 (0.5.x):
 - Configuration change while a program runs: refused.
 - `add_variable2`: replaced by `VariableDefinition`, `add_variable3` and `add_variables`.
 - Bundle attribute consistency: the service refuses, rather than fixing.
+- Queries: an in-memory metadata cache queried with mingo, with the query functions in section 2.
 
 ## Open questions
 
@@ -450,10 +486,5 @@ After 0.5 (0.5.x):
   and `system` for PyRI's own tags.
 - Vision captures: names of the pair bundles and of the variables in them (`seq1_capture_01`,
   `seq1_capture_01_image`, `seq1_capture_01_state`)?
-- Queries: mingo can express every tag and bundle query, but it matches documents in memory, not in SQL. Either the
-  service keeps every variable's metadata (name, datatype, tags, not values) cached in memory and runs mingo over
-  that, or it fetches rows with SQL first. The cache is simple and fast for the sizes PyRI sees (thousands of
-  variables), and the service already sees every change, so keeping it current is easy. The SQL index is then
-  optional, but costs nothing.
 - Snapshots (0.5.x): when are they taken (by hand, when a program runs, on a schedule)? Do they include images?
   Should the git repository live next to the database file or somewhere configured? `git` CLI or dulwich?
