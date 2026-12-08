@@ -27,7 +27,8 @@ enum VariableChangeType
     value = 1,
     info = 2,
     deleted = 3,
-    reset = 4
+    reset = 4,
+    configuration = 5
 end
 
 exception VariableNotFound
@@ -35,6 +36,8 @@ exception VariableNotFound
 exception VariableTagNotDefined
 # A variable's value needs a capability (a storage feature, such as compression) that this version doesn't support
 exception VariableCapabilityNotSupported
+# A per-configuration variable has no value for the configuration. The message names the configurations that have one
+exception VariableConfigurationValueNotFound
 
 struct VariableInfo
     field string name
@@ -46,6 +49,10 @@ struct VariableInfo
     field DateTimeUTC updated_on
     field string{list} tags
     field string doc
+    # A per-configuration variable has a value for each configuration. configuration is the configuration whose value
+    # getf_variable_value returns (the current one), or "" for a plain variable
+    field bool per_configuration
+    field string configuration
     field VariableUserPermission{list} user_permissions
     field VariableGroupPermission{list} group_permissions
     field varvalue{string} extended
@@ -92,6 +99,15 @@ struct TagDefinition
     field varvalue{string} extended
 end
 
+# A configuration, such as real or sim. Exactly one is current
+struct Configuration
+    field string name
+    field string doc
+    field DateTimeUTC created_on
+    field bool is_current
+    field varvalue{string} extended
+end
+
 struct VariableName
     field string device
     field string name
@@ -131,7 +147,10 @@ end
 # A change to a variable. updated_on is the variable's updated_on after the change, as getf_variable_info returns
 # it (for deleted, the last one it had; for reset, zero). time is when the change happened. A reset change means
 # that every variable of device ("" for every device) may have changed: reload them. subpath is "" for a change to
-# the whole value, or the field that changed (such as "pose.position.x")
+# the whole value, or the field that changed (such as "pose.position.x"). configuration is the configuration whose value
+# changed, for a per-configuration variable, or "". A configuration change (device and name "") means that the
+# configurations, or the current one (configuration), changed: it is followed by a value change for each
+# per-configuration variable
 struct VariableChange
     field uint64 change_number
     field VariableChangeType change_type
@@ -142,6 +161,7 @@ struct VariableChange
     field DateTimeUTC updated_on
     field DateTimeUTC time
     field string subpath
+    field string configuration
     field varvalue{string} extended
 end
 
@@ -221,14 +241,33 @@ object VariableStorage
     function void delete_tag_category(string category)
     function void delete_tag_definition(string category, string name)
 
+    # Configurations. A new database has one, default. The current configuration is service-wide, and stored in the
+    # database. The per-configuration variables' values (getf_variable_value, setf_variable_value, ...) are the
+    # current configuration's; with no value there, reading raises VariableConfigurationValueNotFound. Changing the
+    # current configuration is refused while a program runs (a variable tagged system:program_running exists)
+    function Configuration{list} getf_configurations()
+    function void add_configuration(string name, string doc)
+    # Deletes the configuration's values too. The current configuration can't be deleted
+    function void delete_configuration(string name)
+    function string getf_current_configuration()
+    function void setf_current_configuration(string name)
+    # Make a variable per-configuration: its value becomes the current configuration's. Back to plain: it keeps the
+    # current configuration's value, and the other values are deleted
+    function void setf_variable_per_configuration(string device, string name, bool per_configuration)
+    # A per-configuration variable's values in any configuration
+    function string{list} getf_variable_configurations(string device, string name)
+    function varvalue getf_variable_value_for_configuration(string device, string name, string configuration)
+    function void setf_variable_value_for_configuration(string device, string name, string configuration, varvalue value)
+    function void delete_variable_value_for_configuration(string device, string name, string configuration)
+
     function string getf_variable_doc(string device, string name)
     function void setf_variable_doc(string device, string name, string doc)
 
     # Changes to variables, as they happen. Each Next() returns the changes since the previous one that match
     # filter, waiting up to 10 seconds for one, and otherwise returns an empty list. filter is a MongoDB query (JSON)
     # on the change, as mingo evaluates it, with change_type by name, such as
-    # {"device": "procedure", "tags": {"$in": ["procedure:pyri", "procedure:blockly"]}}. "" matches every change. Reset changes are
-    # always returned. Start the generator before reading the variables, and read them with getf_variable, so
+    # {"device": "procedure", "tags": {"$in": ["procedure:pyri", "procedure:blockly"]}}. "" matches every change. Reset and configuration
+    # changes are always returned. Start the generator before reading the variables, and read them with getf_variable, so
     # that no change is missed and each value comes with its updated_on
     function VariableChangeList{generator} getf_variable_changes(string filter)
 end

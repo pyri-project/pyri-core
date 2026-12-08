@@ -42,6 +42,11 @@ class PyriCommonVariableTagsPluginFactory(PyriVariableTagsPluginFactory):
             TagDefinitionInfo("system", "active_device", "A device the device manager uses"),
             TagDefinitionInfo("system", "program", "The program the program master runs"),
             TagDefinitionInfo("system", "program_state", "The program master's state, such as the current step"),
+            TagDefinitionInfo(
+                "system",
+                "program_running",
+                "Exists while the program master runs a program: the configuration can't change then",
+            ),
             TagDefinitionInfo("kind", "system_state", "The state of the devices, captured with other data"),
         ]
 

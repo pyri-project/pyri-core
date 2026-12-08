@@ -11,17 +11,27 @@ from .. import util
 from ..util import to_js2
 
 from ..pyri_vue import PyriVue, VueComponent, vue_register_component, vue_data, vue_method
+from ..variable_changes import VariableChangeWatcher
+from .. import configuration_ui
 
 import asyncio
 
 
 @VueComponent
 class PyriDevicesComponent(PyriVue):
-    vue_template = importlib.resources.files(__package__).joinpath("devices_component.html").read_text(encoding="utf-8")
+    # Devices (robots, tools, cameras) belong to the current configuration: the selector switches between them
+    vue_template = (
+        importlib.resources.files(__package__)
+        .joinpath("devices_component.html")
+        .read_text(encoding="utf-8")
+        .replace("<!-- CONFIGURATION_DROPDOWN -->", configuration_ui.CONFIGURATION_DROPDOWN_HTML)
+    )
 
     vue_components = {"BootstrapTable": js.window.BootstrapTable}
 
     active_device_names = vue_data(lambda: [])
+    configurations = vue_data(lambda: [])
+    configuration = vue_data(lambda: "")
     detected_devices = vue_data(lambda: [])
     selected_device_info = vue_data(lambda: [])
     device_list_columns = vue_data(
@@ -145,6 +155,24 @@ class PyriDevicesComponent(PyriVue):
 
     def __init__(self):
         super().__init__()
+        self._variable_changes = None
+
+    async def refresh_configurations(self):
+        configs, current = await configuration_ui.load_configurations(self.core)
+        self.configurations = to_js2(configs)
+        self.configuration = current
+
+    @vue_method
+    async def configuration_select(self, name):
+        await configuration_ui.select_configuration(self.core, name)
+
+    @vue_method
+    async def configuration_add(self, *args):
+        await configuration_ui.add_configuration(self.core)
+
+    @vue_method
+    async def configuration_delete(self, *args):
+        await configuration_ui.delete_configuration(self.core)
 
     @vue_method
     async def refresh_device_add(self, *args):
@@ -292,6 +320,17 @@ class PyriDevicesComponent(PyriVue):
         super().core_ready()
 
         self.core.create_task(self.run())
+        # Configuration changes pass any filter
+        self._variable_changes = VariableChangeWatcher(
+            self.core, '{"device": "device_manager"}', self.refresh_configurations
+        )
+        self._variable_changes.start()
+
+    def before_destroy(self):
+        super().before_destroy()
+        if self._variable_changes is not None:
+            self._variable_changes.stop()
+            self._variable_changes = None
 
     async def run(self):
         await asyncio.sleep(0.1)

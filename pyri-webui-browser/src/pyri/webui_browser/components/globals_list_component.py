@@ -21,12 +21,16 @@ from ..variable_tags_ui import (
     load_tag_styles,
 )
 from ..variable_rows import BundleEntry, build_entries
+from .. import configuration_ui
 
 
 @VueComponent
 class PyriGlobalsListComponent(PyriVue):
     vue_template = (
-        importlib.resources.files(__package__).joinpath("globals_list_component.html").read_text(encoding="utf-8")
+        importlib.resources.files(__package__)
+        .joinpath("globals_list_component.html")
+        .read_text(encoding="utf-8")
+        .replace("<!-- CONFIGURATION_DROPDOWN -->", configuration_ui.CONFIGURATION_DROPDOWN_HTML)
     )
 
     vue_components = {"BootstrapTable": js.window.BootstrapTable}
@@ -40,6 +44,7 @@ class PyriGlobalsListComponent(PyriVue):
             {"field": "bundle", "title": "Bundle"},
             {"field": "docstring", "title": "Docstring"},
             {"field": "data_type", "title": "Data Type"},
+            {"field": "configuration", "title": "Configuration"},
             {"field": "tags", "title": "Tags", "escape": False},
             {"field": "modified", "title": "Modified"},
             {
@@ -54,6 +59,7 @@ class PyriGlobalsListComponent(PyriVue):
                                             <a class="globals_table_open" title="Open Variable"><i class="fas fa-2x fa-folder-open"></i></a>&nbsp;
                                             <a class="globals_table_copy" title="Copy Variable"><i class="fas fa-2x fa-copy"></i></a>&nbsp;
                                             <a class="globals_table_tags" title="Edit Tags"><i class="fas fa-2x fa-tags"></i></a>&nbsp;
+                                            <a class="globals_table_per_configuration" title="Per-Configuration Value"><i class="fas fa-2x fa-sliders-h"></i></a>&nbsp;
                                             <a class="globals_table_info" title="Variable Info"><i class="fas fa-2x fa-info-circle"></i></a>&nbsp;
                                             <a class="globals_table_remove" title="Delete Variable"><i class="fas fa-2x fa-trash"></i></a>
                                             """
@@ -79,6 +85,10 @@ class PyriGlobalsListComponent(PyriVue):
                     "click .globals_table_tags": js.Function.new(
                         "vue_this",
                         "return (function (e, value, row, d) { vue_this.variable_tags(row.variable_name); })",
+                    )(vue),
+                    "click .globals_table_per_configuration": js.Function.new(
+                        "vue_this",
+                        "return (function (e, value, row, d) { vue_this.variable_per_configuration(row.variable_name); })",
                     )(vue),
                     "click .globals_table_info": js.Function.new(
                         "vue_this",
@@ -113,6 +123,8 @@ class PyriGlobalsListComponent(PyriVue):
     )
 
     show_quiet = vue_data(lambda: False)
+    configurations = vue_data(lambda: [])
+    configuration = vue_data(lambda: "")
 
     def __init__(self):
         super().__init__()
@@ -147,20 +159,20 @@ class PyriGlobalsListComponent(PyriVue):
             var_storage = self.core.device_manager.get_device_subscription("variable_storage").GetDefaultClient()
             var_consts = RRN.GetConstants("tech.pyri.variable_storage", var_storage)
             variable_persistence = var_consts["VariablePersistence"]
-            procedure = await var_storage.async_getf_variable_value("globals", name, None)
-            tags = await var_storage.async_getf_variable_tags("globals", name, None)
-            doc = await var_storage.async_getf_variable_doc("globals", name, None)
+            value = await var_storage.async_getf_variable_value("globals", name, None)
+            info = await var_storage.async_getf_variable_info("globals", name, None)
             await var_storage.async_add_variable3(
                 new_variable_definition(
                     RRN,
                     var_storage,
                     "globals",
                     copy_name,
-                    "string",
-                    procedure,
-                    tags,
+                    info.datatype,
+                    value,
+                    list(info.tags),
                     persistence=variable_persistence["normal"],
-                    doc=doc,
+                    doc=info.doc,
+                    per_configuration=info.per_configuration,
                 ),
                 False,
                 None,
@@ -225,6 +237,9 @@ class PyriGlobalsListComponent(PyriVue):
             self._styles = await load_tag_styles(self.core, db)
             self._infos = list(await db.async_query_variables_info('{"device": "globals"}', None))
             self.show_rows()
+            configs, current = await configuration_ui.load_configurations(self.core)
+            self.configurations = to_js2(configs)
+            self.configuration = current
         except:
             traceback.print_exc()
 
@@ -248,12 +263,32 @@ class PyriGlobalsListComponent(PyriVue):
                     "bundle": f"↳ {e.member_of}" + (f" [{e.key}]" if e.key else "") if e.member_of else "",
                     "docstring": info.doc,
                     "data_type": info.datatype,
+                    "configuration": configuration_ui.configuration_label(info),
                     "tags": styles.tags_html(info.tags),
                     "modified": "",
                     "row_color": "",
                 }
             )
         self.variables = to_js2(rows)
+
+    @vue_method
+    async def variable_per_configuration(self, name):
+        try:
+            await configuration_ui.toggle_per_configuration(self.core, "globals", name)
+        except Exception:
+            traceback.print_exc()
+
+    @vue_method
+    async def configuration_select(self, name):
+        await configuration_ui.select_configuration(self.core, name)
+
+    @vue_method
+    async def configuration_add(self, *args):
+        await configuration_ui.add_configuration(self.core)
+
+    @vue_method
+    async def configuration_delete(self, *args):
+        await configuration_ui.delete_configuration(self.core)
 
     @vue_method
     def toggle_show_quiet(self, *args):

@@ -6,6 +6,7 @@
         <b-button variant="danger" @click="variable_delete_selected"><i class="fa fa-trash"></i> Delete Selected</b-button>
         <b-button variant="success" @click="new_variable"><i class="fa fa-plus-circle"></i> New Variable</b-button>
         <b-button :pressed="show_quiet" variant="outline-secondary" class="pyri-show-quiet" title="Show the quiet variables and bundles too" @click="toggle_show_quiet"><i class="fa fa-eye"></i> Show quiet</b-button>
+        <!-- CONFIGURATION_DROPDOWN -->
     </div>
     <bootstrap-table id="globals_list_table" ref="globals_list" :columns="variables_columns" :data="variables" :options="variables_options"></bootstrap-table>
     </div>

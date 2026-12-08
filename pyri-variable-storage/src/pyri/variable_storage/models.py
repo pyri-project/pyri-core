@@ -60,6 +60,38 @@ class Variable(Base):
     # Comma-separated names of the capabilities (pyri_database_capabilities) a reader must support to read the value.
     # Empty for a plain packed value
     required_capabilities = Column(Text(), nullable=False, default="")
+    # A per-configuration variable keeps its values in pyri_variable_values, one per configuration; value and
+    # reset_value are then unused (None)
+    per_configuration = Column(Boolean(), nullable=False, default=False)
+    extended = Column(LargeBinary())  # packed varvalue{string}
+
+
+class Configuration(Base):
+    """A configuration (such as real and sim): the per-configuration variables have a value for each. Exactly one is
+    current"""
+
+    __tablename__ = "pyri_configurations"
+    name = Column(String(128), primary_key=True)
+    doc = Column(Text())
+    created_on = Column(String(64))  # ISO 8601, UTC
+    is_current = Column(Boolean(), nullable=False, default=False)
+    extended = Column(LargeBinary())  # packed varvalue{string}
+
+
+class VariableValue(Base):
+    """The value of a per-configuration variable in one configuration"""
+
+    __tablename__ = "pyri_variable_values"
+    __table_args__ = (UniqueConstraint("variable_id", "configuration", name="_unique_variable_value"),)
+    value_id = Column(Integer(), primary_key=True)
+    variable_id = Column(Integer(), ForeignKey("pyri_variables.id"), nullable=False)
+    variable = relationship(
+        "Variable", backref=backref("configuration_values", order_by=value_id, cascade="all, delete-orphan")
+    )
+    configuration = Column(String(128), ForeignKey("pyri_configurations.name"), nullable=False, index=True)
+    value = Column(LargeBinary())
+    reset_value = Column(LargeBinary())
+    updated_on = Column(LargeBinary())  # com.robotraconteur.datetime.TimeSpec2
     extended = Column(LargeBinary())  # packed varvalue{string}
 
 

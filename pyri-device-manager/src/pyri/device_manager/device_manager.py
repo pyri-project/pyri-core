@@ -2,7 +2,9 @@ from typing import List, Any, Dict
 import RobotRaconteur as RR
 from RobotRaconteurCompanion.Util import DateTimeUtil as rr_datetime_util
 from RobotRaconteurCompanion.Util import IdentifierUtil as rr_ident_util
+import json
 import threading
+import time
 from pyri.device_manager_client import _DeviceManagerConnectFilter
 from pyri.util.variable_storage import new_variable_definition
 
@@ -99,6 +101,10 @@ class DeviceManager(object):
                 "tech.pyri.variable_storage.VariableStorage", filter.get_filter()
             )
 
+        self._closed = False
+        self._watch_thread = threading.Thread(target=self._watch_configuration_thread, daemon=True)
+        self._watch_thread.start()
+
     def _service_detected(self, sub, sub_id, service_info2):
         dev_info = _service_info_to_pyri_device_info(
             service_info2, self._pyri_device_info_type, self._ident_util, self._node
@@ -132,15 +138,65 @@ class DeviceManager(object):
             return ret_local + ret_other
 
     def getf_active_devices(self):
+        """The active devices of the current configuration. An active device is a per-configuration variable of the
+        device manager: a device without a value in the current configuration (such as a real robot in the sim
+        configuration) is not active. A plain variable (from before configurations) is active in every one"""
         with self._lock:
             var_storage = self._variable_storage.GetDefaultClient()
             device_var_names = var_storage.filter_variables("device_manager", ".*", ["system:active_device"])
+            current = var_storage.getf_current_configuration()
             active_devs_vars = []
-            # TODO: Type check returned values from variable storage
             for v_name in device_var_names:
-                active_devs_vars.append(var_storage.getf_variable_value("device_manager", v_name).data)
+                try:
+                    v = var_storage.getf_variable_value_for_configuration("device_manager", v_name, current)
+                except RR.RobotRaconteurException as e:
+                    if "VariableConfigurationValueNotFound" in (e.errorname or "") or "VariableNotFound" in (
+                        e.errorname or ""
+                    ):
+                        continue
+                    raise
+                active_devs_vars.append(v.data)
 
             return active_devs_vars
+
+    def _watch_configuration_thread(self):
+        # When the current configuration changes, the active devices change: fire the events, so that the clients
+        # (DeviceManagerClient) refresh
+        while not self._closed:
+            gen = None
+            try:
+                var_storage = self._variable_storage.GetDefaultClient()
+                configuration_change = self._node.GetConstants("tech.pyri.variable_storage", var_storage)[
+                    "VariableChangeType"
+                ]["configuration"]
+                gen = var_storage.getf_variable_changes(json.dumps({"device": "device_manager"}))
+                before = {d.nickname: d for d in self.getf_active_devices()}
+                while not self._closed:
+                    res = gen.Next()
+                    if not res.complete or any(c.change_type == configuration_change for c in res.changes):
+                        after = {d.nickname: d for d in self.getf_active_devices()}
+                        self._fire_device_changes(before, after)
+                        before = after
+            except Exception:
+                if self._closed:
+                    return
+                time.sleep(1)
+            finally:
+                if gen is not None:
+                    try:
+                        gen.Close()
+                    except Exception:
+                        pass
+
+    def _fire_device_changes(self, before, after):
+        for nickname in before:
+            if nickname not in after:
+                self.device_removed.fire(nickname)
+        for nickname, d in after.items():
+            if nickname not in before:
+                self.device_added.fire(d.device, nickname)
+            else:
+                self.device_updated.fire(nickname)
 
     def getf_detected_device_info(self, device_ident):
 
@@ -167,6 +223,23 @@ class DeviceManager(object):
         device_info = self.getf_detected_device_info(device_ident)
         device_info.nickname = nickname
         device_info.associated_devices = associated_devices or []
+        value = RR.VarValue(device_info, "tech.pyri.device_manager.PyriDeviceInfo")
+        # A device (robot, tool, camera) belongs to the current configuration, so a cell can have real and sim
+        # devices with the same nicknames. PyRI's own services are needed in every configuration
+        per_configuration = not str(device_info.root_object_type).startswith("tech.pyri.")
+        if nickname in var_storage.getf_variable_names("device_manager"):
+            info = var_storage.getf_variable_info("device_manager", nickname)
+            if info.per_configuration and info.configuration not in var_storage.getf_variable_configurations(
+                "device_manager", nickname
+            ):
+                # The nickname is used in another configuration: add the device to this one
+                var_storage.setf_variable_value("device_manager", nickname, value)
+                return
+            if not replace:
+                raise RR.InvalidOperationException(f"Device {nickname} already exists")
+            if info.per_configuration:
+                var_storage.setf_variable_value("device_manager", nickname, value)
+                return
         var_storage.add_variable3(
             new_variable_definition(
                 self._node,
@@ -174,35 +247,40 @@ class DeviceManager(object):
                 "device_manager",
                 nickname,
                 "tech.pyri.device_manager.PyriDeviceInfo",
-                RR.VarValue(device_info, "tech.pyri.device_manager.PyriDeviceInfo"),
+                value,
                 ["system:active_device"],
                 persistence=variable_persistence["const"],
+                per_configuration=per_configuration,
             ),
             replace,
         )
 
     def add_device(self, device_ident, nickname, associated_devices):
         # TODO: check device name format
-        # TODO: check if device already added?
         with self._lock:
             self._add_device_variable(device_ident, nickname, associated_devices, False)
             self._node.PostToThreadPool(lambda: self.device_added.fire(device_ident, nickname))
 
     def replace_device(self, device_ident, nickname, associated_devices):
         with self._lock:
-            device_info = self.getf_detected_device_info(device_ident)
-            device_info.nickname = nickname
-            device_info.associated_devices = associated_devices or []
-            var_storage = self._variable_storage.GetDefaultClient()
-            var_storage.setf_variable_value(device_ident, nickname, device_info)
-            self._node.PostToThreadPool(lambda: self.device_updated.fire(device_ident, nickname))
+            self._add_device_variable(device_ident, nickname, associated_devices, True)
+            self._node.PostToThreadPool(lambda: self.device_updated.fire(nickname))
 
     def remove_device(self, nickname):
+        """Remove the device from the current configuration (from every configuration for a plain variable)"""
         with self._lock:
             var_storage = self._variable_storage.GetDefaultClient()
-            var_storage.delete_variable("device_manager", nickname)
+            info = var_storage.getf_variable_info("device_manager", nickname)
+            configs = var_storage.getf_variable_configurations("device_manager", nickname)
+            if info.per_configuration and info.configuration not in configs:
+                raise self._device_not_found(f"Device {nickname} is not in the configuration {info.configuration}")
+            if info.per_configuration and any(c != info.configuration for c in configs):
+                var_storage.delete_variable_value_for_configuration("device_manager", nickname, info.configuration)
+            else:
+                var_storage.delete_variable("device_manager", nickname)
             self._node.PostToThreadPool(lambda: self.device_removed.fire(nickname))
 
     def close(self):
+        self._closed = True
         with self._lock:
             self._discovery.Close()

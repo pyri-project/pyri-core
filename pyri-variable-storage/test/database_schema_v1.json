@@ -1,5 +1,40 @@
 {
   "tables": {
+    "pyri_configurations": {
+      "columns": [
+        {
+          "name": "name",
+          "type": "VARCHAR(128)",
+          "nullable": false
+        },
+        {
+          "name": "doc",
+          "type": "TEXT",
+          "nullable": true
+        },
+        {
+          "name": "created_on",
+          "type": "VARCHAR(64)",
+          "nullable": true
+        },
+        {
+          "name": "is_current",
+          "type": "BOOLEAN",
+          "nullable": false
+        },
+        {
+          "name": "extended",
+          "type": "BLOB",
+          "nullable": true
+        }
+      ],
+      "primary_key": [
+        "name"
+      ],
+      "unique": [],
+      "indexes": [],
+      "foreign_keys": []
+    },
     "pyri_database_capabilities": {
       "columns": [
         {
@@ -191,6 +226,88 @@
       "indexes": [],
       "foreign_keys": []
     },
+    "pyri_variable_values": {
+      "columns": [
+        {
+          "name": "value_id",
+          "type": "INTEGER",
+          "nullable": false
+        },
+        {
+          "name": "variable_id",
+          "type": "INTEGER",
+          "nullable": false
+        },
+        {
+          "name": "configuration",
+          "type": "VARCHAR(128)",
+          "nullable": false
+        },
+        {
+          "name": "value",
+          "type": "BLOB",
+          "nullable": true
+        },
+        {
+          "name": "reset_value",
+          "type": "BLOB",
+          "nullable": true
+        },
+        {
+          "name": "updated_on",
+          "type": "BLOB",
+          "nullable": true
+        },
+        {
+          "name": "extended",
+          "type": "BLOB",
+          "nullable": true
+        }
+      ],
+      "primary_key": [
+        "value_id"
+      ],
+      "unique": [
+        {
+          "name": "_unique_variable_value",
+          "columns": [
+            "variable_id",
+            "configuration"
+          ]
+        }
+      ],
+      "indexes": [
+        {
+          "name": "ix_pyri_variable_values_configuration",
+          "columns": [
+            "configuration"
+          ],
+          "unique": false
+        }
+      ],
+      "foreign_keys": [
+        {
+          "columns": [
+            "configuration"
+          ],
+          "table": "pyri_configurations",
+          "referred_columns": [
+            "name"
+          ],
+          "ondelete": null
+        },
+        {
+          "columns": [
+            "variable_id"
+          ],
+          "table": "pyri_variables",
+          "referred_columns": [
+            "id"
+          ],
+          "ondelete": null
+        }
+      ]
+    },
     "pyri_variables": {
       "columns": [
         {
@@ -251,6 +368,11 @@
         {
           "name": "required_capabilities",
           "type": "TEXT",
+          "nullable": false
+        },
+        {
+          "name": "per_configuration",
+          "type": "BOOLEAN",
           "nullable": false
         },
         {

@@ -121,6 +121,31 @@ members have it. The WebUI's and VS Code's "Show quiet" shows everything. A came
 a bundle of the image and the state (`image_capture:<name>`, the state quiet), and an image sequence is a bundle of
 the captures (`image_sequence:<name>`), each capture's own pair bundle marked `display:quiet_bundle`.
 
+## Configurations
+
+A variable can hold one value for each configuration, such as `real` and `sim`: it is still one variable, with one
+name, datatype, set of tags and doc. A new database has one configuration, `default`. The current configuration is
+service-wide and stored in the database; `getf_variable_value`, `setf_variable_value`, `getf_variable` and the reset
+value functions use the current configuration's value of a per-configuration variable, and reading raises
+`VariableConfigurationValueNotFound` when it has none there. `VariableInfo.per_configuration` and
+`VariableInfo.configuration` say which value a client sees.
+
+`VariableDefinition.per_configuration` adds a per-configuration variable (its value is the current
+configuration's), and `setf_variable_per_configuration` converts a variable either way (back to plain, it keeps the
+current configuration's value). `getf_variable_configurations`, `getf_variable_value_for_configuration`,
+`setf_variable_value_for_configuration` and `delete_variable_value_for_configuration` work on other configurations;
+a plain variable has the same value in every configuration.
+
+`setf_current_configuration` sends a `configuration` change, then a `value` change for each per-configuration
+variable (`VariableChange.configuration` says whose value changed). Adding and deleting configurations also send a
+`configuration` change. Configuration changes pass every change filter. The change is refused while a program runs:
+the program master keeps the variable `program/program_master_running` (tag `system:program_running`) while it runs
+one.
+
+The device manager stores the active devices as per-configuration variables, so a cell can have real and sim devices
+with the same nicknames; PyRI's own services (root object type `tech.pyri.*`) stay plain, active in every
+configuration.
+
 ## Queries
 
 The service keeps every variable's metadata (everything but the values) in memory, updated in the same code path

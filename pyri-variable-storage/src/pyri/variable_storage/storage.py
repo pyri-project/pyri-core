@@ -158,6 +158,10 @@ _PERSISTENCE_NAMES = {0: "temporary", 1: "normal", 2: "persistent", 3: "const"}
 
 # The source recorded for tags that clients add
 _CLIENT_SOURCE = "client"
+DEFAULT_CONFIGURATION = "default"
+# While a variable with this tag exists (the program master's, while a program runs), the current configuration
+# can't change
+_PROGRAM_RUNNING_TAG = vt.Tag("system", "program_running")
 
 
 def _iso_now():
@@ -214,6 +218,7 @@ class VariableStorageDB(object):
         models.Base.metadata.create_all(self._engine)
         # The version of each capability used in the database
         self._capabilities = {c.name: c.version for c in self._session.query(models.DatabaseCapability)}
+        self._current_configuration = self._init_configurations()
 
         self._tags = TagRegistry()
         self._sync_tag_plugins()
@@ -226,6 +231,27 @@ class VariableStorageDB(object):
         self._cache = {}
         for var in self._session.query(models.Variable):
             self._cache_put(var)
+
+    def _init_configurations(self):
+        # A new database has one configuration, default, which is current. Exactly one is current
+        try:
+            configs = self._session.query(models.Configuration).order_by(models.Configuration.name).all()
+            if not configs:
+                c = models.Configuration(name=DEFAULT_CONFIGURATION, doc="The default configuration")
+                c.created_on = _iso_now()
+                c.is_current = True
+                self._session.add(c)
+                configs = [c]
+            current = [c for c in configs if c.is_current]
+            if len(current) != 1:
+                for c in configs:
+                    c.is_current = c is configs[0]
+                current = [configs[0]]
+            self._session.commit()
+            return current[0].name
+        except:
+            self._session.rollback()
+            raise
 
     def _sync_tag_plugins(self):
         try:
@@ -258,6 +284,10 @@ class VariableStorageDB(object):
         self._variable_capability_not_supported = self._node.GetExceptionType(
             "tech.pyri.variable_storage.VariableCapabilityNotSupported"
         )
+        self._variable_configuration_value_not_found = self._node.GetExceptionType(
+            "tech.pyri.variable_storage.VariableConfigurationValueNotFound"
+        )
+        self._configuration = self._node.GetStructureType("tech.pyri.variable_storage.Configuration")
         self._variable_info = self._node.GetStructureType("tech.pyri.variable_storage.VariableInfo")
         self._variable_value_and_info = self._node.GetStructureType("tech.pyri.variable_storage.VariableValueAndInfo")
         self._variable_change = self._node.GetStructureType("tech.pyri.variable_storage.VariableChange")
@@ -282,7 +312,7 @@ class VariableStorageDB(object):
         m.doc = var.doc if var.doc is not None else ""
         m.created_on = _rr_varvalue_from_bytes(var.created_on, self._node).data
         m.updated_on = _rr_varvalue_from_bytes(var.updated_on, self._node).data
-        m.per_configuration = False
+        m.per_configuration = bool(var.per_configuration)
         m.tags = [vt.Tag(t.category, t.name, t.param) for t in var.tags]
         m.required_capabilities = var.required_capabilities or ""
         m.extended = var.extended
@@ -348,17 +378,37 @@ class VariableStorageDB(object):
         self._record_changes([(change_type, var, updated_on)])
 
     def _record_changes(self, changes):
-        # CALL LOCKED, after the commit! changes: (change_type, var, updated_on). Updates the metadata cache, and
-        # adds the changes to the journal together. For "deleted", var is the deleted variable's _VarMeta
+        # CALL LOCKED, after the commit! changes: (change_type, var, updated_on[, configuration]). Updates the
+        # metadata cache, and adds the changes to the journal together. For "deleted", var is the deleted variable's
+        # _VarMeta. For "configuration", var is None. configuration defaults to the current one for a
+        # per-configuration variable's change
         now = self._datetime_util.UtcNow()
         entries = []
-        for change_type, var, updated_on in changes:
+        for change in changes:
+            change_type, var, updated_on = change[:3]
+            configuration = change[3] if len(change) > 3 else None
+            if change_type == "configuration":
+                entries.append(("configuration", "", "", "", [], None, now, "", None, configuration or ""))
+                continue
             if change_type == "deleted":
                 m = self._cache.pop((var.device, var.name), var)
             else:
                 m = self._cache_put(var)
+            if configuration is None:
+                configuration = self._current_configuration if m.per_configuration else ""
             entries.append(
-                (change_type, m.device, m.name, m.datatype, m.tag_strings(), updated_on, now, "", m.query_doc)
+                (
+                    change_type,
+                    m.device,
+                    m.name,
+                    m.datatype,
+                    m.tag_strings(),
+                    updated_on,
+                    now,
+                    "",
+                    m.query_doc,
+                    configuration,
+                )
             )
         self._journal.add_many(entries)
 
@@ -384,6 +434,8 @@ class VariableStorageDB(object):
         res.updated_on = m.updated_on
         res.tags = m.tag_strings()
         res.doc = m.doc
+        res.per_configuration = m.per_configuration
+        res.configuration = self._current_configuration if m.per_configuration else ""
         res.user_permissions = []
         res.group_permissions = []
         res.extended = _unpack_extended(m.extended, self._node)
@@ -404,10 +456,55 @@ class VariableStorageDB(object):
                     "doesn't support"
                 )
 
-    def _value_of(self, var: models.Variable):
-        # CALL LOCKED!
+    def _value_of(self, var: models.Variable, reset=False):
+        # CALL LOCKED! The value (or reset value) of a variable: for a per-configuration variable, the current
+        # configuration's
         self._check_capabilities(var)
-        return _rr_varvalue_from_bytes(var.value, self._node)
+        if var.per_configuration:
+            row = self._value_row(var, self._current_configuration)
+            if row is None:
+                raise self._value_not_found(var, self._current_configuration)
+            return _rr_varvalue_from_bytes(row.reset_value if reset else row.value, self._node)
+        return _rr_varvalue_from_bytes(var.reset_value if reset else var.value, self._node)
+
+    def _value_row(self, var: models.Variable, configuration: str):
+        # CALL LOCKED! A per-configuration variable's value row for configuration, or None
+        for row in var.configuration_values:
+            if row.configuration == configuration:
+                return row
+        return None
+
+    def _value_not_found(self, var: models.Variable, configuration: str):
+        # CALL LOCKED!
+        has = sorted(r.configuration for r in var.configuration_values)
+        return self._variable_configuration_value_not_found(
+            f"Variable {var.device},{var.name} has no value for the configuration {configuration}"
+            + (f" (it has values for: {', '.join(has)})" if has else " (it has no values)")
+        )
+
+    def _set_value(self, var: models.Variable, value, configuration=None, reset=False):
+        # CALL LOCKED! Set the value (or reset value) of a variable, and its updated_on; for a per-configuration
+        # variable, configuration's (default the current one), adding the row if needed (its reset value is then the
+        # value). Returns updated_on
+        self._check_capabilities(var)
+        b = _rr_varvalue_to_bytes(value, self._node)
+        updated_on = self._touch(var)
+        if var.per_configuration:
+            configuration = configuration or self._current_configuration
+            row = self._value_row(var, configuration)
+            if row is None:
+                row = models.VariableValue(configuration=configuration, value=b, reset_value=b)
+                var.configuration_values.append(row)
+            elif reset:
+                row.reset_value = b
+            else:
+                row.value = b
+            row.updated_on = var.updated_on
+        elif reset:
+            var.reset_value = b
+        else:
+            var.value = b
+        return updated_on
 
     def getf_variable_info(self, device: str, name: str) -> "tech.pyri.variable_storage.VariableInfo":  # noqa: F821 (a Robot Raconteur structure type)
         with self._lock:
@@ -488,8 +585,6 @@ class VariableStorageDB(object):
             raise RR.InvalidArgumentException(f"Variable {d.name}: invalid persistence {d.persistence}")
         if not 0 <= int(d.default_protection) <= 2:
             raise RR.InvalidArgumentException(f"Variable {d.name}: invalid default_protection {d.default_protection}")
-        if d.per_configuration:
-            raise RR.NotImplementedException("Per-configuration variables are not implemented yet")
 
     def _new_variable(self, d, tags, ts_now) -> models.Variable:
         # CALL LOCKED!
@@ -497,11 +592,26 @@ class VariableStorageDB(object):
         var.name = d.name
         var.device = d.device
         var.datatype = d.datatype
-        var.value = _rr_varvalue_to_bytes(d.value, self._node)
+        value = _rr_varvalue_to_bytes(d.value, self._node)
+        reset_value = d.reset_value if d.reset_value is not None else d.value
+        reset_value = _rr_varvalue_to_bytes(reset_value, self._node)
+        if d.per_configuration:
+            # The value is the current configuration's
+            var.per_configuration = True
+            var.configuration_values.append(
+                models.VariableValue(
+                    configuration=self._current_configuration,
+                    value=value,
+                    reset_value=reset_value,
+                    updated_on=_rr_varvalue_to_bytes(ts_now, self._node),
+                )
+            )
+        else:
+            var.per_configuration = False
+            var.value = value
+            var.reset_value = reset_value
         self._apply_tags(var, [], tags, f"Variable {d.device},{d.name}")
         var.persistence = int(d.persistence)
-        reset_value = d.reset_value if d.reset_value is not None else d.value
-        var.reset_value = _rr_varvalue_to_bytes(reset_value, self._node)
         var.default_protection = int(d.default_protection)
         var.doc = d.doc or ""
         var.required_capabilities = ""
@@ -536,9 +646,7 @@ class VariableStorageDB(object):
         with self._lock:
             var = self._query_variable(device, name)
             try:
-                self._check_capabilities(var)
-                var.value = _rr_varvalue_to_bytes(value, self._node)
-                updated_on = self._touch(var)
+                updated_on = self._set_value(var, value)
                 self._session.commit()
                 self._record_change("value", var, updated_on)
             except:
@@ -548,16 +656,13 @@ class VariableStorageDB(object):
     def getf_variable_reset_value(self, device: str, name: str) -> Any:
         with self._lock:
             var = self._query_variable(device, name)
-            self._check_capabilities(var)
-            return _rr_varvalue_from_bytes(var.reset_value, self._node)
+            return self._value_of(var, reset=True)
 
     def setf_variable_reset_value(self, device: str, name: str, value: Any) -> None:
         with self._lock:
             var = self._query_variable(device, name)
             try:
-                self._check_capabilities(var)
-                var.reset_value = _rr_varvalue_to_bytes(value, self._node)
-                updated_on = self._touch(var)
+                updated_on = self._set_value(var, value, reset=True)
                 self._session.commit()
                 self._record_change("value", var, updated_on)
             except:
@@ -796,6 +901,189 @@ class VariableStorageDB(object):
                     changes.append(("info", var, self._touch(var)))
                 self._session.commit()
                 self._record_changes(changes)
+            except:
+                self._session.rollback()
+                raise
+
+    # Configurations
+
+    def _find_configuration(self, name: str):
+        # CALL LOCKED!
+        return self._session.query(models.Configuration).filter(models.Configuration.name == name).one_or_none()
+
+    def _query_configuration(self, name: str):
+        # CALL LOCKED!
+        c = self._find_configuration(name)
+        if c is None:
+            raise RR.InvalidArgumentException(f"Configuration {name!r} not found")
+        return c
+
+    def _per_configuration_variable(self, device: str, name: str):
+        # CALL LOCKED!
+        var = self._query_variable(device, name)
+        if not var.per_configuration:
+            raise RR.InvalidOperationException(f"Variable {device},{name} is not per-configuration")
+        return var
+
+    def getf_configurations(self):
+        with self._lock:
+            res = []
+            for c in self._session.query(models.Configuration).order_by(models.Configuration.name):
+                r = self._configuration()
+                r.name = c.name
+                r.doc = c.doc or ""
+                r.created_on = self._rr_datetime_from_iso(c.created_on)
+                r.is_current = bool(c.is_current)
+                r.extended = _unpack_extended(c.extended, self._node)
+                res.append(r)
+            return res
+
+    def add_configuration(self, name: str, doc: str):
+        if not vt.is_identifier(name):
+            raise RR.InvalidArgumentException(
+                f"Invalid configuration name {name!r}: use a letter, then letters, digits and _"
+            )
+        with self._lock:
+            if self._find_configuration(name) is not None:
+                raise RR.InvalidOperationException(f"Configuration {name!r} already exists")
+            try:
+                c = models.Configuration(name=name, doc=doc or "", created_on=_iso_now(), is_current=False)
+                self._session.add(c)
+                self._session.commit()
+                self._record_changes([("configuration", None, None, self._current_configuration)])
+            except:
+                self._session.rollback()
+                raise
+
+    def delete_configuration(self, name: str):
+        with self._lock:
+            c = self._query_configuration(name)
+            if c.is_current:
+                raise RR.InvalidOperationException(
+                    f"Configuration {name!r} is the current one: change the configuration first"
+                )
+            try:
+                rows = self._session.query(models.VariableValue).filter(models.VariableValue.configuration == name)
+                changes = [("configuration", None, None, self._current_configuration)]
+                for row in rows:
+                    var = row.variable
+                    var.configuration_values.remove(row)
+                    changes.append(("value", var, self._touch(var), name))
+                self._session.flush()
+                self._session.delete(c)
+                self._session.commit()
+                self._record_changes(changes)
+            except:
+                self._session.rollback()
+                raise
+
+    def getf_current_configuration(self) -> str:
+        with self._lock:
+            return self._current_configuration
+
+    def setf_current_configuration(self, name: str):
+        """Change the current configuration: a configuration change, then a value change for each per-configuration
+        variable. Refused while a program runs"""
+        with self._lock:
+            c = self._query_configuration(name)
+            if name == self._current_configuration:
+                return
+            if any(_PROGRAM_RUNNING_TAG in [vt.Tag(t.category, t.name) for t in m.tags] for m in self._cache.values()):
+                raise RR.InvalidOperationException("A program is running: stop it before changing the configuration")
+            try:
+                for other in self._session.query(models.Configuration):
+                    other.is_current = other is c
+                per_configuration = (
+                    self._session.query(models.Variable).filter(models.Variable.per_configuration == True).all()  # noqa: E712
+                )
+                touched = [(var, self._touch(var)) for var in per_configuration]
+                self._session.commit()
+            except:
+                self._session.rollback()
+                raise
+            self._current_configuration = name
+            changes = [("configuration", None, None, name)]
+            changes += [("value", var, updated_on, name) for var, updated_on in touched]
+            self._record_changes(changes)
+
+    def setf_variable_per_configuration(self, device: str, name: str, per_configuration: bool):
+        with self._lock:
+            var = self._query_variable(device, name)
+            if bool(var.per_configuration) == bool(per_configuration):
+                return
+            try:
+                self._check_capabilities(var)
+                current = self._current_configuration
+                if per_configuration:
+                    var.configuration_values.append(
+                        models.VariableValue(
+                            configuration=current,
+                            value=var.value,
+                            reset_value=var.reset_value,
+                            updated_on=var.updated_on,
+                        )
+                    )
+                    var.value = None
+                    var.reset_value = None
+                    var.per_configuration = True
+                else:
+                    row = self._value_row(var, current)
+                    if row is None:
+                        raise self._value_not_found(var, current)
+                    var.value = row.value
+                    var.reset_value = row.reset_value
+                    var.configuration_values.clear()
+                    var.per_configuration = False
+                updated_on = self._touch(var)
+                self._session.commit()
+                self._record_changes([("info", var, updated_on), ("value", var, updated_on)])
+            except:
+                self._session.rollback()
+                raise
+
+    def getf_variable_configurations(self, device: str, name: str) -> List[str]:
+        """The configurations a per-configuration variable has a value for ([] for a plain variable)"""
+        with self._lock:
+            var = self._query_variable(device, name)
+            return sorted(r.configuration for r in var.configuration_values)
+
+    def getf_variable_value_for_configuration(self, device: str, name: str, configuration: str):
+        """A per-configuration variable's value in configuration. A plain variable has the same value in every
+        configuration"""
+        with self._lock:
+            self._query_configuration(configuration)
+            var = self._query_variable(device, name)
+            self._check_capabilities(var)
+            if not var.per_configuration:
+                return _rr_varvalue_from_bytes(var.value, self._node)
+            row = self._value_row(var, configuration)
+            if row is None:
+                raise self._value_not_found(var, configuration)
+            return _rr_varvalue_from_bytes(row.value, self._node)
+
+    def setf_variable_value_for_configuration(self, device: str, name: str, configuration: str, value):
+        with self._lock:
+            self._query_configuration(configuration)
+            var = self._per_configuration_variable(device, name)
+            try:
+                updated_on = self._set_value(var, value, configuration)
+                self._session.commit()
+                self._record_changes([("value", var, updated_on, configuration)])
+            except:
+                self._session.rollback()
+                raise
+
+    def delete_variable_value_for_configuration(self, device: str, name: str, configuration: str):
+        with self._lock:
+            var = self._per_configuration_variable(device, name)
+            row = self._value_row(var, configuration)
+            if row is None:
+                return
+            try:
+                var.configuration_values.remove(row)
+                updated_on = self._touch(var)
+                self._session.commit()
+                self._record_changes([("value", var, updated_on, configuration)])
             except:
                 self._session.rollback()
                 raise

@@ -147,11 +147,6 @@ def test_change_subpath_is_empty_for_whole_values(db, node):
     gen.Close()
 
 
-def test_per_configuration_not_yet(db, node):
-    with pytest.raises(RR.NotImplementedException):
-        db.add_variable3(_def(node, "dev", "v1", "a", per_configuration=True), False)
-
-
 # Capabilities
 
 
