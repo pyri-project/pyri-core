@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, Column, Index, Integer, String, LargeBinary, ForeignKey, Text
+from sqlalchemy import BigInteger, Boolean, Column, Index, Integer, String, LargeBinary, ForeignKey, Text
 from sqlalchemy.orm import declarative_base, relationship, backref
 from enum import IntEnum
 
@@ -42,7 +42,19 @@ class DatabaseCapability(Base):
     database_required = Column(Boolean(), nullable=False, default=False)
 
 
-class Variable(Base):
+class _SourceInfoColumns:
+    """Where a value came from: a com.robotraconteur.sensordata.SensorDataSourceInfo (see
+    storage._SourceInfoCodec). Every column is NULL for a value with no source, and each is NULL when its field is
+    empty. extended is not stored"""
+
+    source_name = Column(Text())  # source.name
+    source_uuid = Column(LargeBinary())  # source.uuid, the 16 bytes
+    source_world_pose = Column(LargeBinary())  # Pose: 7 little-endian doubles (orientation w, x, y, z; position)
+    source_config_nonce = Column(Text())
+    source_params = Column(LargeBinary())  # varvalue{string}, a packed Robot Raconteur message element
+
+
+class Variable(_SourceInfoColumns, Base):
     __tablename__ = "pyri_variables"
     __table_args__ = (UniqueConstraint("name", "device", name="_unique_var"),)
     id = Column(Integer(), primary_key=True)
@@ -57,13 +69,14 @@ class Variable(Base):
     persistence = Column(Integer(), default=VariablePersistence.TEMPORARY)
     default_protection = Column(Integer(), default=VariableProtectionLevel.READ_WRITE)
     doc = Column(Text())
-    created_on = Column(LargeBinary())  # com.robotraconteur.datetime.TimeSpec2
-    updated_on = Column(LargeBinary())  # com.robotraconteur.datetime.TimeSpec2
+    # Nanoseconds since the Unix epoch, UTC (returned as com.robotraconteur.datetime.DateTimeUTC)
+    created_on = Column(BigInteger(), nullable=False)
+    updated_on = Column(BigInteger(), nullable=False)
     # Comma-separated names of the capabilities (pyri_database_capabilities) a reader must support to read the value.
     # Empty for a plain packed value
     required_capabilities = Column(Text(), nullable=False, default="")
-    # A per-configuration variable keeps its values in pyri_variable_values, one per configuration; value and
-    # reset_value are then unused (None)
+    # A per-configuration variable keeps its values in pyri_variable_values, one per configuration; value,
+    # reset_value and the source_* columns are then unused (None)
     per_configuration = Column(Boolean(), nullable=False, default=False)
 
 
@@ -78,7 +91,7 @@ class Configuration(Base):
     is_current = Column(Boolean(), nullable=False, default=False)
 
 
-class VariableValue(Base):
+class VariableValue(_SourceInfoColumns, Base):
     """The value of a per-configuration variable in one configuration"""
 
     __tablename__ = "pyri_variable_values"
@@ -91,7 +104,7 @@ class VariableValue(Base):
     configuration = Column(String(128), ForeignKey("pyri_configurations.name"), nullable=False, index=True)
     value = Column(LargeBinary())
     reset_value = Column(LargeBinary())
-    updated_on = Column(LargeBinary())  # com.robotraconteur.datetime.TimeSpec2
+    updated_on = Column(BigInteger(), nullable=False)  # Nanoseconds since the Unix epoch, UTC
 
 
 class TagCategory(Base):

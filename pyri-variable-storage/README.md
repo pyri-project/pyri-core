@@ -56,6 +56,18 @@ refuses to open a database:
 * that is not a PyRI variable database (another magic, another `application_id`, or other tables), or has another
   format version.
 
+### Storage
+
+* A value (and a reset value) is a `varvalue` packed as a Robot Raconteur message element, message format version 2
+  (`MessageElementToBytes`), unless the variable's `required_capabilities` names another encoding. A later version
+  can add an encoding as a capability, with a nullable column on the value rows saying which encoding each uses.
+* `created_on` and `updated_on` are integers: nanoseconds since the Unix epoch, UTC. The service returns them as
+  `DateTimeUTC` with the default clock.
+* A value's source (`VariableInfo.source_info`, see Adding variables) is in the `source_*` columns of the value's
+  row: `source_name` (text), `source_uuid` (the 16 bytes), `source_world_pose` (7 little-endian doubles: orientation
+  w, x, y, z, then position x, y, z), `source_config_nonce` (text) and `source_params` (a packed `varvalue{string}`).
+  A field that is empty or zero is NULL, so a value with no source costs nothing.
+
 ### Capabilities
 
 Later versions may store values in new ways (compressed, kept outside the row, encrypted) without a new format
@@ -76,15 +88,24 @@ copy is written again with `tools/update_database_schema.py`.
 `add_variable3(VariableDefinition definition, bool overwrite)` adds one variable, and
 `add_variables(VariableDefinition{list} definitions, bool overwrite)` adds several in one transaction: all or none,
 with their changes sent together. A `VariableDefinition` has the uid, device, name, datatype, value, reset value,
-tags, persistence, default protection, doc, `per_configuration` and `extended`. Clients build one with
-`pyri.util.variable_storage.new_variable_definition` (pyri-common).
+tags, persistence, default protection, doc, `per_configuration`, `source_info` and `extended`. Clients build one
+with `pyri.util.variable_storage.new_variable_definition` (pyri-common).
 
 Each variable has a `uid`, a globally unique identifier: 16 lowercase Crockford base32 characters (80 random bits,
 such as `3k7q0z9mxv2a8hfd`), assigned when it is added. Changing its value, tags or doc, or overwriting it with
 `overwrite`, keeps it; deleting the variable and adding it again gives a new one. `VariableInfo.uid` and
 `VariableChange.uid` return it. `getf_variable_info_by_uid(uid)` finds the variable (from the in-memory index,
-without a query), and queries can use `{"uid": "..."}`. The uid identifies the variable, not the database row: copying a variable into
-another database as the same variable (a snapshot or restore) should keep it, and a duplicate gets a new one.
+without a query), and queries can use `{"uid": "..."}`. The uid identifies the variable, not the database row:
+copying a variable into another database as the same variable (a snapshot or restore) should keep it, and a
+duplicate gets a new one.
+
+A value can say where it came from: `VariableDefinition.source_info`, a
+`com.robotraconteur.sensordata.SensorDataSourceInfo` such as the `source_info` of a camera image's `data_header`.
+`VariableInfo.source_info` returns it (for a per-configuration variable, the current configuration's value's), all
+empty when the value has none, and queries can use `source.name` and `source.uuid`. The source describes the
+value: `setf_variable_value_with_source` and `setf_variable_value_for_configuration_with_source` set both, while
+`setf_variable_value` and `setf_variable_value_for_configuration` leave the value with no source. Setting the reset
+value leaves it.
 
 `VariableDefinition.uid` is `""` for a new random uid, or the uid to give the variable: one kept from a snapshot, or
 derived from an external data source, so that loading the same item again finds the same variable. The service
@@ -173,6 +194,7 @@ a document for each variable:
   "datatype": "com.robotraconteur.image.CompressedImage",
   "persistence": "normal", "doc": "...", "created_on": {"seconds": 0, "nanoseconds": 0},
   "updated_on": {"seconds": 0, "nanoseconds": 0}, "per_configuration": false,
+  "source": {"name": "camera1", "uuid": "6f1c2a7e-3b4d-4c5e-8f90-a1b2c3d4e5f6"},
   "tags": ["kind:image", "bundle:seq1=1", "image_sequence:seq1"],
   "tag": [{"category": "kind", "name": "image", "param": null}, {"category": "bundle", "name": "seq1", "param": [1]}]
 }

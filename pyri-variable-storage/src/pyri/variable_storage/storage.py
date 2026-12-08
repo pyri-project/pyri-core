@@ -12,6 +12,8 @@ import secrets
 import threading
 import uuid
 
+import numpy as np
+
 from pyri.plugins import variable_tags as tag_plugins
 from pyri.util import variable_tags as vt
 from .tags import TagNotDefinedError, TagRegistry
@@ -51,7 +53,8 @@ PYRI_DATABASE_APPLICATION_ID = 0x50795249  # "PyRI"
 
 # The capabilities (storage features) this version supports: name -> highest version. A database that requires a
 # capability not listed here, or a newer version of it, is refused; so is reading a variable whose
-# required_capabilities name one. Nothing uses capabilities yet: every value is a plain packed varvalue
+# required_capabilities name one. Nothing uses capabilities yet: every value is a varvalue packed as a Robot Raconteur
+# message element, message format version 2 (_rr_varvalue_to_bytes)
 SUPPORTED_CAPABILITIES = {}
 
 
@@ -170,6 +173,93 @@ def check_variable_uid(uid: str) -> str:
     return u
 
 
+_NS_PER_SECOND = 1000000000
+
+
+def _datetime_ns(dt) -> int:
+    """A com.robotraconteur.datetime.DateTimeUTC as nanoseconds since the Unix epoch, as the database stores times"""
+    return int(dt[0]["seconds"]) * _NS_PER_SECOND + int(dt[0]["nanoseconds"])
+
+
+class _SourceInfoCodec:
+    """A com.robotraconteur.sensordata.SensorDataSourceInfo, to and from the source_* columns
+    (models._SourceInfoColumns). A field that is empty (or zero) is stored as NULL; extended is not stored"""
+
+    COLUMNS = ("source_name", "source_uuid", "source_world_pose", "source_config_nonce", "source_params")
+    _POSE_BYTES = 56
+
+    def __init__(self, node):
+        self._node = node
+        self._source_info_type = node.GetStructureType("com.robotraconteur.sensordata.SensorDataSourceInfo")
+        self._identifier_type = node.GetStructureType("com.robotraconteur.identifier.Identifier")
+        self._uuid_dt = node.GetPodDType("com.robotraconteur.uuid.UUID")
+        self._pose_dt = node.GetNamedArrayDType("com.robotraconteur.geometry.Pose")
+        assert self._pose_dt.itemsize == self._POSE_BYTES
+
+    def to_columns(self, si) -> dict:
+        cols = dict.fromkeys(self.COLUMNS)
+        if si is None:
+            return cols
+        ident = si.source
+        if ident is not None:
+            cols["source_name"] = ident.name or None
+            if ident.uuid is not None:
+                b = np.asarray(ident.uuid["uuid_bytes"], dtype=np.uint8).tobytes()
+                if any(b):
+                    cols["source_uuid"] = b
+        if si.source_world_pose is not None:
+            # Little-endian, as Robot Raconteur and every platform PyRI runs on (x86, ARM, WebAssembly)
+            b = np.ascontiguousarray(si.source_world_pose, dtype=self._pose_dt).tobytes()
+            if len(b) != self._POSE_BYTES:
+                raise RR.InvalidArgumentException("source_info.source_world_pose must be one Pose")
+            if any(b):
+                cols["source_world_pose"] = b
+        cols["source_config_nonce"] = si.source_config_nonce or None
+        if si.source_params:
+            cols["source_params"] = _rr_varvalue_to_bytes(
+                RR.VarValue(dict(si.source_params), "varvalue{string}"), self._node
+            )
+        return cols
+
+    @classmethod
+    def columns_of(cls, row) -> dict:
+        """The source_* columns of a pyri_variables or pyri_variable_values row (None: no row)"""
+        if row is None:
+            return dict.fromkeys(cls.COLUMNS)
+        return {c: getattr(row, c) for c in cls.COLUMNS}
+
+    @classmethod
+    def set_columns(cls, row, cols: dict):
+        for c in cls.COLUMNS:
+            setattr(row, c, cols[c])
+
+    def from_columns(self, cols: dict):
+        si = self._source_info_type()
+        ident = self._identifier_type()
+        ident.name = cols["source_name"] or ""
+        ident.uuid = np.zeros((1,), dtype=self._uuid_dt)
+        if cols["source_uuid"]:
+            ident.uuid[0]["uuid_bytes"] = np.frombuffer(cols["source_uuid"], dtype=np.uint8)
+        si.source = ident
+        if cols["source_world_pose"]:
+            si.source_world_pose = np.frombuffer(cols["source_world_pose"], dtype=self._pose_dt).copy()
+        else:
+            si.source_world_pose = np.zeros((1,), dtype=self._pose_dt)
+        si.source_config_nonce = cols["source_config_nonce"] or ""
+        si.source_params = (
+            _rr_varvalue_from_bytes(cols["source_params"], self._node).data if cols["source_params"] else {}
+        )
+        si.extended = {}
+        return si
+
+    @staticmethod
+    def query_doc(cols: dict) -> dict:
+        return {
+            "name": cols["source_name"] or "",
+            "uuid": str(uuid.UUID(bytes=cols["source_uuid"])) if cols["source_uuid"] else "",
+        }
+
+
 def _iso_now():
     return datetime.datetime.now(datetime.timezone.utc).isoformat()
 
@@ -193,6 +283,7 @@ class _VarMeta:
         "created_on",
         "updated_on",
         "per_configuration",
+        "source",
         "tags",
         "required_capabilities",
         "query_doc",
@@ -216,6 +307,7 @@ class VariableStorageDB(object):
         # Made on first use: the service's robdefs (com.robotraconteur.datetime) are registered after the database
         # is opened
         self.__datetime_util = None
+        self.__source_info_codec = None
 
         self._engine = create_engine(connect_string)
         self._database_info = check_database(self._engine)
@@ -298,6 +390,20 @@ class VariableStorageDB(object):
         return self.__datetime_util
 
     @property
+    def _source_info_codec(self):
+        if self.__source_info_codec is None:
+            self.__source_info_codec = _SourceInfoCodec(self._node)
+        return self.__source_info_codec
+
+    def _ns_datetime(self, ns: int):
+        # A time stored in the database (nanoseconds since the Unix epoch) as a DateTimeUTC, with the clock_info the
+        # service's own times have (the default clock)
+        dt = self._datetime_util.UtcNow()
+        dt[0]["seconds"] = ns // _NS_PER_SECOND
+        dt[0]["nanoseconds"] = ns % _NS_PER_SECOND
+        return dt
+
+    @property
     def database_info(self):
         """The database's pyri_database_info rows (magic, format_version, angular_units, linear_units, ...)"""
         return dict(self._database_info)
@@ -337,9 +443,13 @@ class VariableStorageDB(object):
         m.persistence = var.persistence
         m.default_protection = var.default_protection
         m.doc = var.doc if var.doc is not None else ""
-        m.created_on = _rr_varvalue_from_bytes(var.created_on, self._node).data
-        m.updated_on = _rr_varvalue_from_bytes(var.updated_on, self._node).data
+        m.created_on = self._ns_datetime(var.created_on)
+        m.updated_on = self._ns_datetime(var.updated_on)
         m.per_configuration = bool(var.per_configuration)
+        # The source of the value clients see: for a per-configuration variable, the current configuration's
+        m.source = _SourceInfoCodec.columns_of(
+            self._value_row(var, self._current_configuration) if m.per_configuration else var
+        )
         m.tags = [vt.Tag(t.category, t.name, t.param) for t in var.tags]
         m.required_capabilities = var.required_capabilities or ""
         m.query_doc = self._query_doc(m)
@@ -370,6 +480,7 @@ class VariableStorageDB(object):
             "created_on": _datetime_doc(m.created_on),
             "updated_on": _datetime_doc(m.updated_on),
             "per_configuration": m.per_configuration,
+            "source": _SourceInfoCodec.query_doc(m.source),
             "tags": m.tag_strings(),
             "tag": [
                 {
@@ -391,24 +502,17 @@ class VariableStorageDB(object):
     # Times and changes
 
     def _now_after(self, prev_updated_on):
-        # CALL LOCKED! The time now, but later than prev_updated_on (stored bytes, or None), so that a variable's
-        # updated_on increases with every change even within one tick of the clock
+        # CALL LOCKED! The time now (a DateTimeUTC), but later than prev_updated_on (as stored: nanoseconds, or None),
+        # so that a variable's updated_on increases with every change even within one tick of the clock
         now = self._datetime_util.UtcNow()
-        if prev_updated_on is None:
-            return now
-        prev = _rr_varvalue_from_bytes(prev_updated_on, self._node).data
-        prev_s, prev_ns = int(prev[0]["seconds"]), int(prev[0]["nanoseconds"])
-        if (int(now[0]["seconds"]), int(now[0]["nanoseconds"])) <= (prev_s, prev_ns):
-            now = prev.copy()
-            ns = prev_ns + 1
-            now[0]["seconds"] = prev_s + ns // 1000000000
-            now[0]["nanoseconds"] = ns % 1000000000
+        if prev_updated_on is not None and _datetime_ns(now) <= prev_updated_on:
+            now = self._ns_datetime(prev_updated_on + 1)
         return now
 
     def _touch(self, var: models.Variable):
         # CALL LOCKED! Set updated_on for a change to var, and return it
         now = self._now_after(var.updated_on)
-        var.updated_on = _rr_varvalue_to_bytes(RR.VarValue(now, "com.robotraconteur.datetime.DateTimeUTC"), self._node)
+        var.updated_on = _datetime_ns(now)
         return now
 
     def _record_change(self, change_type: str, var: models.Variable, updated_on):
@@ -475,6 +579,7 @@ class VariableStorageDB(object):
         res.doc = m.doc
         res.per_configuration = m.per_configuration
         res.configuration = self._current_configuration if m.per_configuration else ""
+        res.source_info = self._source_info_codec.from_columns(m.source)
         res.user_permissions = []
         res.group_permissions = []
         res.extended = {}
@@ -521,28 +626,33 @@ class VariableStorageDB(object):
             + (f" (it has values for: {', '.join(has)})" if has else " (it has no values)")
         )
 
-    def _set_value(self, var: models.Variable, value, configuration=None, reset=False):
+    def _set_value(self, var: models.Variable, value, configuration=None, reset=False, source_info=None):
         # CALL LOCKED! Set the value (or reset value) of a variable, and its updated_on; for a per-configuration
         # variable, configuration's (default the current one), adding the row if needed (its reset value is then the
-        # value). Returns updated_on
+        # value). Setting the value sets its source to source_info (None: no source); setting the reset value
+        # leaves the source. Returns updated_on
         self._check_capabilities(var)
         b = _rr_varvalue_to_bytes(value, self._node)
+        source = self._source_info_codec.to_columns(source_info)
         updated_on = self._touch(var)
         if var.per_configuration:
             configuration = configuration or self._current_configuration
             row = self._value_row(var, configuration)
             if row is None:
                 row = models.VariableValue(configuration=configuration, value=b, reset_value=b)
+                _SourceInfoCodec.set_columns(row, source)
                 var.configuration_values.append(row)
             elif reset:
                 row.reset_value = b
             else:
                 row.value = b
+                _SourceInfoCodec.set_columns(row, source)
             row.updated_on = var.updated_on
         elif reset:
             var.reset_value = b
         else:
             var.value = b
+            _SourceInfoCodec.set_columns(var, source)
         return updated_on
 
     def getf_variable_info(self, device: str, name: str) -> "tech.pyri.variable_storage.VariableInfo":  # noqa: F821 (a Robot Raconteur structure type)
@@ -670,28 +780,30 @@ class VariableStorageDB(object):
         value = _rr_varvalue_to_bytes(d.value, self._node)
         reset_value = d.reset_value if d.reset_value is not None else d.value
         reset_value = _rr_varvalue_to_bytes(reset_value, self._node)
+        source = self._source_info_codec.to_columns(getattr(d, "source_info", None))
         if d.per_configuration:
             # The value is the current configuration's
             var.per_configuration = True
-            var.configuration_values.append(
-                models.VariableValue(
-                    configuration=self._current_configuration,
-                    value=value,
-                    reset_value=reset_value,
-                    updated_on=_rr_varvalue_to_bytes(ts_now, self._node),
-                )
+            row = models.VariableValue(
+                configuration=self._current_configuration,
+                value=value,
+                reset_value=reset_value,
+                updated_on=_datetime_ns(ts_now.data),
             )
+            _SourceInfoCodec.set_columns(row, source)
+            var.configuration_values.append(row)
         else:
             var.per_configuration = False
             var.value = value
             var.reset_value = reset_value
+            _SourceInfoCodec.set_columns(var, source)
         self._apply_tags(var, [], tags, f"Variable {d.device},{d.name}")
         var.persistence = int(d.persistence)
         var.default_protection = int(d.default_protection)
         var.doc = d.doc or ""
         var.required_capabilities = ""
-        var.created_on = _rr_varvalue_to_bytes(ts_now, self._node)
-        var.updated_on = _rr_varvalue_to_bytes(ts_now, self._node)
+        var.created_on = _datetime_ns(ts_now.data)
+        var.updated_on = _datetime_ns(ts_now.data)
         return var
 
     def _unused_uid(self):
@@ -725,10 +837,16 @@ class VariableStorageDB(object):
             return self._value_of(var)
 
     def setf_variable_value(self, device: str, name: str, value: Any) -> None:
+        """Set the value. The value then has no source (VariableInfo.source_info): use setf_variable_value_with_source
+        to give one"""
+        self.setf_variable_value_with_source(device, name, value, None)
+
+    def setf_variable_value_with_source(self, device: str, name: str, value: Any, source_info) -> None:
+        """Set the value, and where it came from (a com.robotraconteur.sensordata.SensorDataSourceInfo, or None)"""
         with self._lock:
             var = self._query_variable(device, name)
             try:
-                updated_on = self._set_value(var, value)
+                updated_on = self._set_value(var, value, source_info=source_info)
                 self._session.commit()
                 self._record_change("value", var, updated_on)
             except:
@@ -1097,16 +1215,17 @@ class VariableStorageDB(object):
                 self._check_capabilities(var)
                 current = self._current_configuration
                 if per_configuration:
-                    var.configuration_values.append(
-                        models.VariableValue(
-                            configuration=current,
-                            value=var.value,
-                            reset_value=var.reset_value,
-                            updated_on=var.updated_on,
-                        )
+                    row = models.VariableValue(
+                        configuration=current,
+                        value=var.value,
+                        reset_value=var.reset_value,
+                        updated_on=var.updated_on,
                     )
+                    _SourceInfoCodec.set_columns(row, _SourceInfoCodec.columns_of(var))
+                    var.configuration_values.append(row)
                     var.value = None
                     var.reset_value = None
+                    _SourceInfoCodec.set_columns(var, _SourceInfoCodec.columns_of(None))
                     var.per_configuration = True
                 else:
                     row = self._value_row(var, current)
@@ -1114,6 +1233,7 @@ class VariableStorageDB(object):
                         raise self._value_not_found(var, current)
                     var.value = row.value
                     var.reset_value = row.reset_value
+                    _SourceInfoCodec.set_columns(var, _SourceInfoCodec.columns_of(row))
                     var.configuration_values.clear()
                     var.per_configuration = False
                 updated_on = self._touch(var)
@@ -1144,11 +1264,16 @@ class VariableStorageDB(object):
             return _rr_varvalue_from_bytes(row.value, self._node)
 
     def setf_variable_value_for_configuration(self, device: str, name: str, configuration: str, value):
+        self.setf_variable_value_for_configuration_with_source(device, name, configuration, value, None)
+
+    def setf_variable_value_for_configuration_with_source(
+        self, device: str, name: str, configuration: str, value, source_info
+    ):
         with self._lock:
             self._query_configuration(configuration)
             var = self._per_configuration_variable(device, name)
             try:
-                updated_on = self._set_value(var, value, configuration)
+                updated_on = self._set_value(var, value, configuration, source_info=source_info)
                 self._session.commit()
                 self._record_changes([("value", var, updated_on, configuration)])
             except:

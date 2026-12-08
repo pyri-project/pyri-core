@@ -235,6 +235,31 @@
         },
         {
           "name": "updated_on",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "source_name",
+          "type": "TEXT",
+          "nullable": true
+        },
+        {
+          "name": "source_uuid",
+          "type": "BLOB",
+          "nullable": true
+        },
+        {
+          "name": "source_world_pose",
+          "type": "BLOB",
+          "nullable": true
+        },
+        {
+          "name": "source_config_nonce",
+          "type": "TEXT",
+          "nullable": true
+        },
+        {
+          "name": "source_params",
           "type": "BLOB",
           "nullable": true
         }
@@ -337,13 +362,13 @@
         },
         {
           "name": "created_on",
-          "type": "BLOB",
-          "nullable": true
+          "type": "BIGINT",
+          "nullable": false
         },
         {
           "name": "updated_on",
-          "type": "BLOB",
-          "nullable": true
+          "type": "BIGINT",
+          "nullable": false
         },
         {
           "name": "required_capabilities",
@@ -354,6 +379,31 @@
           "name": "per_configuration",
           "type": "BOOLEAN",
           "nullable": false
+        },
+        {
+          "name": "source_name",
+          "type": "TEXT",
+          "nullable": true
+        },
+        {
+          "name": "source_uuid",
+          "type": "BLOB",
+          "nullable": true
+        },
+        {
+          "name": "source_world_pose",
+          "type": "BLOB",
+          "nullable": true
+        },
+        {
+          "name": "source_config_nonce",
+          "type": "TEXT",
+          "nullable": true
+        },
+        {
+          "name": "source_params",
+          "type": "BLOB",
+          "nullable": true
         }
       ],
       "primary_key": [

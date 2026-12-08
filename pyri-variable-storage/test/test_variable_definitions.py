@@ -1,6 +1,9 @@
 """add_variable3 and add_variables (VariableDefinition), extended fields, capabilities, and VariableChange.subpath"""
 
 import sqlite3
+import uuid
+
+import numpy as np
 
 import pytest
 import RobotRaconteur as RR
@@ -328,3 +331,112 @@ def test_definition_uid(db, node):
     db.delete_variable("dev", "v1")
     db.add_variable3(_def(node, "dev", "v1_renamed", "a", uid=uid), False)
     assert db.getf_variable_info_by_uid(uid).name == "v1_renamed"
+
+
+def _source_info(node, name="camera1", uid="6f1c2a7e-3b4d-4c5e-8f90-a1b2c3d4e5f6", nonce="", params=None, pose=None):
+    from RobotRaconteurCompanion.Util.IdentifierUtil import IdentifierUtil
+
+    si = node.NewStructure("com.robotraconteur.sensordata.SensorDataSourceInfo")
+    si.source = IdentifierUtil(node).CreateIdentifier(name, uid)
+    pose_dt = node.GetNamedArrayDType("com.robotraconteur.geometry.Pose")
+    si.source_world_pose = np.zeros((1,), dtype=pose_dt)
+    if pose is not None:
+        si.source_world_pose[0]["orientation"]["w"] = pose[0]
+        si.source_world_pose[0]["position"]["x"] = pose[1]
+    si.source_config_nonce = nonce
+    si.source_params = params or {}
+    si.extended = {}
+    return si
+
+
+def _source(info):
+    si = info.source_info
+    return (
+        si.source.name,
+        str(uuid.UUID(bytes=si.source.uuid[0]["uuid_bytes"].tobytes())),
+        float(si.source_world_pose[0]["orientation"]["w"]),
+        float(si.source_world_pose[0]["position"]["x"]),
+        si.source_config_nonce,
+        {k: v.data for k, v in si.source_params.items()},
+    )
+
+
+_NO_SOURCE = ("", "00000000-0000-0000-0000-000000000000", 0.0, 0.0, "", {})
+
+
+def test_source_info(db, node):
+    uid = "6f1c2a7e-3b4d-4c5e-8f90-a1b2c3d4e5f6"
+    si = _source_info(node, nonce="n1", params={"exposure": RR.VarValue(0.5, "double")}, pose=(1.0, 2.5))
+    db.add_variable3(_def(node, "dev", "img", "a", source_info=si), False)
+    db.add_variable3(_def(node, "dev", "plain", "a"), False)
+    assert _source(db.getf_variable_info("dev", "img")) == ("camera1", uid, 1.0, 2.5, "n1", {"exposure": 0.5})
+    assert _source(db.getf_variable_info("dev", "plain")) == _NO_SOURCE
+
+    # Queries see the source's name and uuid
+    found = db.query_variables('{"source.uuid": "%s"}' % uid)
+    assert [v.name for v in found] == ["img"]
+    assert [v.name for v in db.query_variables('{"source.name": "camera1"}')] == ["img"]
+
+    # Setting the value without a source clears it; setting the reset value leaves it
+    db.setf_variable_value_with_source("dev", "plain", RR.VarValue("b", "string"), _source_info(node, "camera2"))
+    assert _source(db.getf_variable_info("dev", "plain"))[0] == "camera2"
+    db.setf_variable_reset_value("dev", "plain", RR.VarValue("r", "string"))
+    assert _source(db.getf_variable_info("dev", "plain"))[0] == "camera2"
+    db.setf_variable_value("dev", "plain", RR.VarValue("c", "string"))
+    assert _source(db.getf_variable_info("dev", "plain")) == _NO_SOURCE
+
+    # An empty source_info is stored as no source
+    db.setf_variable_value_with_source("dev", "plain", RR.VarValue("d", "string"), _source_info(node, "", None))
+    with db._lock:
+        row = db._find_variable("dev", "plain")
+        assert all(getattr(row, c) is None for c in storage._SourceInfoCodec.COLUMNS)
+
+
+def test_source_info_per_configuration(db, node):
+    db.add_configuration("sim", "")
+    db.add_variable3(
+        _def(node, "dev", "img", "a", per_configuration=True, source_info=_source_info(node, "real")), False
+    )
+    db.setf_variable_value_for_configuration_with_source(
+        "dev", "img", "sim", RR.VarValue("s", "string"), _source_info(node, "simcam")
+    )
+    assert _source(db.getf_variable_info("dev", "img"))[0] == "real"
+    db.setf_current_configuration("sim")
+    assert _source(db.getf_variable_info("dev", "img"))[0] == "simcam"
+    assert [v.name for v in db.query_variables('{"source.name": "simcam"}')] == ["img"]
+
+    # Back to plain: the current configuration's value keeps its source; and per-configuration again
+    db.setf_variable_per_configuration("dev", "img", False)
+    assert _source(db.getf_variable_info("dev", "img"))[0] == "simcam"
+    db.setf_variable_per_configuration("dev", "img", True)
+    assert _source(db.getf_variable_info("dev", "img"))[0] == "simcam"
+    with db._lock:
+        row = db._find_variable("dev", "img")
+        assert row.source_name is None and row.configuration_values[0].source_name == "simcam"
+
+
+def test_times_stored_as_nanoseconds(node, tmp_path):
+    url = f"sqlite:///{tmp_path / 'vars.db'}"
+    db = VariableStorageDB(url, node=node)
+    db.RRServiceObjectInit(None, "")
+    db.add_variable3(_def(node, "dev", "v1", "a"), False)
+    for i in range(5):  # updated_on increases with every change, even within one tick of the clock
+        db.setf_variable_value("dev", "v1", RR.VarValue(str(i), "string"))
+    info = db.getf_variable_info("dev", "v1")
+    db.close()
+
+    c = sqlite3.connect(str(tmp_path / "vars.db"))
+    created, updated = c.execute("SELECT created_on, updated_on FROM pyri_variables").fetchone()
+    c.close()
+    assert isinstance(created, int) and isinstance(updated, int) and updated > created
+    assert created == int(info.created_on[0]["seconds"]) * 1000000000 + int(info.created_on[0]["nanoseconds"])
+
+    db = VariableStorageDB(url, node=node)
+    db.RRServiceObjectInit(None, "")
+    try:
+        info2 = db.getf_variable_info("dev", "v1")
+        for a, b in ((info.created_on, info2.created_on), (info.updated_on, info2.updated_on)):
+            assert (a[0]["seconds"], a[0]["nanoseconds"]) == (b[0]["seconds"], b[0]["nanoseconds"])
+            assert a[0]["clock_info"]["clock_type"] == b[0]["clock_info"]["clock_type"]
+    finally:
+        db.close()
