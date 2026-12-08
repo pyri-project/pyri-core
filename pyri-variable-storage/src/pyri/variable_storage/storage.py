@@ -6,8 +6,12 @@ from . import models
 from typing import List, Any, Dict
 import RobotRaconteur as RR
 from RobotRaconteurCompanion.Util import DateTimeUtil as rr_datetime_util
-import logging
+import datetime
+import importlib.metadata
 import threading
+import uuid
+
+import sqlalchemy
 
 from .changes import VariableChangeJournal, VariableChangeFilters, VariableChangesGenerator, VariableFilterError
 from RobotRaconteur.RobotRaconteurPython import MessageElementToBytes, MessageElementFromBytes
@@ -24,53 +28,80 @@ def _rr_varvalue_from_bytes(b, node):
     return UnpackMessageElement(m, "varvalue", node=node)
 
 
-# SQLite header fields that identify a PyRI variable database (PRAGMA application_id) and the version of its
-# contents (PRAGMA user_version). Version 1: joint angles in radians (PyRI 0.4). Databases from before versioning
-# (PyRI 0.3 and earlier, which stored joint angles in degrees) are refused.
+# A PyRI variable database has a pyri_database_info table (models.DatabaseInfo) with these rows, written when the
+# database is created:
+#   magic           PYRI_DATABASE_MAGIC: identifies a PyRI variable database
+#   format_version  PYRI_DATABASE_FORMAT_VERSION. 1: joint angles and orientations in radians (PyRI 0.4)
+#   angle_units     "radians"
+#   database_id     a UUID, to tell databases (and copies) apart
+#   created_by      the pyri-variable-storage version that created it
+#   created_on      when it was created (ISO 8601, UTC)
+# SQLite databases are also marked with the SQLite header field application_id (PYRI_DATABASE_APPLICATION_ID).
+# Databases from before the table (PyRI 0.3 and earlier, which stored joint angles in degrees) are refused.
+PYRI_DATABASE_MAGIC = "pyri-variable-storage-database"
+PYRI_DATABASE_FORMAT_VERSION = 1
 PYRI_DATABASE_APPLICATION_ID = 0x50795249  # "PyRI"
-PYRI_DATABASE_VERSION = 1
-
-_log = logging.getLogger(__name__)
 
 
 class VariableStorageDatabaseError(Exception):
     """The database is not a PyRI variable database this version can use"""
 
 
-def check_database_version(engine):
-    """Check that the database is a PyRI variable database of the version this code uses, and stamp a new (empty)
-    database. Raises VariableStorageDatabaseError. Only SQLite databases have the header fields: other databases
-    are not checked."""
-    if engine.dialect.name != "sqlite":
-        _log.warning(
-            "The variable storage can only check the version of SQLite databases: the %s database is not checked",
-            engine.dialect.name,
-        )
-        return
+def _new_database_info():
+    try:
+        created_by = f"pyri-variable-storage {importlib.metadata.version('pyri-variable-storage')}"
+    except importlib.metadata.PackageNotFoundError:
+        created_by = "pyri-variable-storage"
+    return {
+        "magic": PYRI_DATABASE_MAGIC,
+        "format_version": str(PYRI_DATABASE_FORMAT_VERSION),
+        "angle_units": "radians",
+        "database_id": str(uuid.uuid4()),
+        "created_by": created_by,
+        "created_on": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+    }
+
+
+def check_database(engine):
+    """Check that the database is a PyRI variable database of the format this code uses, and set up a new (empty)
+    database. Returns the database info (key -> value). Raises VariableStorageDatabaseError."""
+    info_table = models.DatabaseInfo.__table__
+    sqlite = engine.dialect.name == "sqlite"
     with engine.begin() as conn:
-        application_id = conn.exec_driver_sql("PRAGMA application_id").scalar()
-        version = conn.exec_driver_sql("PRAGMA user_version").scalar()
-        tables = {r[0] for r in conn.exec_driver_sql("SELECT name FROM sqlite_master WHERE type = 'table'")}
-        if application_id == 0 and version == 0 and len(tables) == 0:
+        tables = set(sqlalchemy.inspect(conn).get_table_names())
+        application_id = conn.exec_driver_sql("PRAGMA application_id").scalar() if sqlite else None
+
+        if len(tables) == 0 and not application_id:
             # A new database
-            conn.exec_driver_sql(f"PRAGMA application_id = {PYRI_DATABASE_APPLICATION_ID}")
-            conn.exec_driver_sql(f"PRAGMA user_version = {PYRI_DATABASE_VERSION}")
-            return
-        if application_id != PYRI_DATABASE_APPLICATION_ID:
-            if application_id == 0 and models.Variable.__tablename__ in tables:
+            info = _new_database_info()
+            info_table.create(conn)
+            conn.execute(info_table.insert(), [{"key": k, "value": v} for k, v in info.items()])
+            if sqlite:
+                conn.exec_driver_sql(f"PRAGMA application_id = {PYRI_DATABASE_APPLICATION_ID}")
+            return info
+
+        if info_table.name not in tables:
+            if models.Variable.__tablename__ in tables:
                 raise VariableStorageDatabaseError(
                     "The database was created by PyRI 0.3 or earlier, which stored joint angles in degrees. PyRI "
                     "now uses radians, so the database can't be used: start a new database file"
                 )
+            raise VariableStorageDatabaseError("The database is not a PyRI variable database")
+
+        info = {r.key: r.value for r in conn.execute(info_table.select())}
+        if info.get("magic") != PYRI_DATABASE_MAGIC or (sqlite and application_id != PYRI_DATABASE_APPLICATION_ID):
+            raise VariableStorageDatabaseError("The database is not a PyRI variable database")
+        try:
+            version = int(info.get("format_version"))
+        except (TypeError, ValueError):
+            version = None
+        if version != PYRI_DATABASE_FORMAT_VERSION:
+            newer = " newer" if version is not None and version > PYRI_DATABASE_FORMAT_VERSION else "n unknown"
             raise VariableStorageDatabaseError(
-                f"The database is not a PyRI variable database (application_id {application_id:#010x})"
+                f"The database was created by a{newer} version of PyRI (database format version "
+                f"{info.get('format_version')}; this version uses format version {PYRI_DATABASE_FORMAT_VERSION})"
             )
-        if version != PYRI_DATABASE_VERSION:
-            newer = " newer" if version > PYRI_DATABASE_VERSION else "n unknown"
-            raise VariableStorageDatabaseError(
-                f"The database was created by a{newer} version of PyRI (database version {version}; this version "
-                f"uses database version {PYRI_DATABASE_VERSION})"
-            )
+        return info
 
 
 class VariableStorageDB(object):
@@ -85,13 +116,18 @@ class VariableStorageDB(object):
         self.device_info = device_info
 
         self._engine = create_engine(connect_string)
-        check_database_version(self._engine)
+        self._database_info = check_database(self._engine)
         self._Session = sessionmaker(bind=self._engine)
         self._session: Session = self._Session()
         models.Base.metadata.create_all(self._engine)
 
         self._journal = VariableChangeJournal()
         self._filters = VariableChangeFilters()
+
+    @property
+    def database_info(self):
+        """The database's pyri_database_info rows (magic, format_version, angle_units, database_id, ...)"""
+        return dict(self._database_info)
 
     def RRServiceObjectInit(self, ctx, service_path):
         self._datetime_util = rr_datetime_util.DateTimeUtil(self._node)

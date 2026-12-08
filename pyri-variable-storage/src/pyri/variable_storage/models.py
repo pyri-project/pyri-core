@@ -21,6 +21,14 @@ class VariableProtectionLevel(IntEnum):
     READ_WRITE = 2
 
 
+class DatabaseInfo(Base):
+    """What the database is: key/value rows written when the database is created (see storage.check_database)"""
+
+    __tablename__ = "pyri_database_info"
+    key = Column(String(128), primary_key=True)
+    value = Column(Text())
+
+
 class Variable(Base):
     __tablename__ = "pyri_variables"
     __table_args__ = (UniqueConstraint("name", "device", name="_unique_var"),)

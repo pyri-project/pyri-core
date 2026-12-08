@@ -36,15 +36,24 @@ This service adds the `--db-file=` and `--db-url=` options to `pyri-core`.
 
 ## Database version
 
-A SQLite database is marked as a PyRI variable database with SQLite's `application_id` header field
-(`0x50795249`, "PyRI") and the version of its contents with `user_version` (currently 1). The service stamps a new
-database when it creates it, and refuses to open a database:
+The service creates a `pyri_database_info` table in a new database, with key/value rows:
 
-* from PyRI 0.3 or earlier, which has neither field: those versions stored joint angles in degrees, and PyRI now
-  uses radians. Start a new database file.
-* from another application, or with another database version.
+| Key | Value |
+| --- | --- |
+| `magic` | `pyri-variable-storage-database`: identifies a PyRI variable database |
+| `format_version` | `1`: joint angles and orientations in radians (PyRI 0.4) |
+| `angle_units` | `radians` |
+| `database_id` | A UUID, to tell databases (and copies) apart |
+| `created_by` | The pyri-variable-storage version that created the database |
+| `created_on` | When it was created (ISO 8601, UTC) |
 
-Databases other than SQLite (`--db-url`) don't have these fields and are not checked.
+SQLite databases are also marked with SQLite's `application_id` header field (`0x50795249`, "PyRI"). The service
+refuses to open a database:
+
+* from PyRI 0.3 or earlier, which has no `pyri_database_info` table: those versions stored joint angles in degrees,
+  and PyRI now uses radians. Start a new database file.
+* that is not a PyRI variable database (another magic, another `application_id`, or other tables), or has another
+  format version.
 
 ## Change notifications
 
