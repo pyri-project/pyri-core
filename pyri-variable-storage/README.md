@@ -93,9 +93,9 @@ Each variable has a `uid`, a globally unique identifier: 16 lowercase Crockford 
 such as `3k7q0z9mxv2a8hfd`), assigned when it is added. Changing its value, tags or doc, or overwriting it with
 `overwrite`, keeps it; deleting the variable and adding it again gives a new one. `VariableInfo.uid` and
 `VariableChange.uid` return it. `getf_variable_info_by_uid(uid)` finds the variable (from the in-memory index,
-without a query), and queries can use `{"uid": "..."}`. The uid identifies the variable, not the database row:
-copying a variable into another database as the same variable (a snapshot or restore) should keep it, and a
-duplicate gets a new one.
+without a query; uppercase is accepted), and queries can use `{"uid": "..."}` (lowercase: queries compare exactly).
+The uid identifies the variable, not the database row: copying a variable into another database as the same variable
+(a snapshot or restore) should keep it, and a duplicate gets a new one.
 
 A value says where it came from: `VariableInfo.source_info` (for a per-configuration variable, the current
 configuration's value's) has the source (an `Identifier`) of the `source_info` in the value's own

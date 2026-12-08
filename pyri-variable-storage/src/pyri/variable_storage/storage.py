@@ -726,10 +726,10 @@ class VariableStorageDB(object):
             return self._make_variable_info(self._meta(device, name))
 
     def getf_variable_info_by_uid(self, uid: str) -> "tech.pyri.variable_storage.VariableInfo":  # noqa: F821 (a Robot Raconteur structure type)
-        """The info (with device and name) of the variable with uid"""
+        """The info (with device and name) of the variable with uid (uppercase accepted, as in VariableDefinition)"""
         with self._lock:
             self._cache
-            m = self.__by_uid.get(uid)
+            m = self.__by_uid.get((uid or "").lower())
             if m is None:
                 raise self._variable_not_found(f"No variable has the uid {uid!r}")
             return self._make_variable_info(m)

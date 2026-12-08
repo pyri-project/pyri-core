@@ -260,6 +260,12 @@ def test_variable_uid(db, node):
     info = db.getf_variable_info_by_uid(uid2)
     assert (info.device, info.name, info.uid) == ("dev", "v2", uid2)
     assert db.getf_variable_info_by_uid(uid1).name == "v1"
+    # As VariableDefinition.uid, uppercase is accepted
+    assert db.getf_variable_info_by_uid(uid2.upper()).name == "v2"
+    # Not a uid at all: not found (VariableNotFound), not an invalid argument
+    for bad in ("", "x", "i" * storage.UID_LENGTH):
+        with pytest.raises(Exception, match="No variable has the uid"):
+            db.getf_variable_info_by_uid(bad)
 
     # A deleted and re-added variable is a new variable
     db.delete_variable("dev", "v2")
