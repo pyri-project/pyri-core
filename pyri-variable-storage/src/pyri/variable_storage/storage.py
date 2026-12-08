@@ -8,6 +8,7 @@ import RobotRaconteur as RR
 from RobotRaconteurCompanion.Util import DateTimeUtil as rr_datetime_util
 import threading
 
+from .changes import VariableChangeJournal, VariableChangeFilters, VariableChangesGenerator, VariableFilterError
 from RobotRaconteur.RobotRaconteurPython import MessageElementToBytes, MessageElementFromBytes
 from RobotRaconteur.RobotRaconteurPythonUtil import PackMessageElement, UnpackMessageElement
 
@@ -38,12 +39,52 @@ class VariableStorageDB(object):
         self._session: Session = self._Session()
         models.Base.metadata.create_all(self._engine)
 
+        self._journal = VariableChangeJournal()
+        self._filters = VariableChangeFilters()
+
     def RRServiceObjectInit(self, ctx, service_path):
         self._datetime_util = rr_datetime_util.DateTimeUtil(self._node)
         self._rr_user_permission = self._node.GetStructureType("tech.pyri.variable_storage.VariableUserPermission")
         self._rr_group_permission = self._node.GetStructureType("tech.pyri.variable_storage.VariableGroupPermission")
         self._variable_not_found = self._node.GetExceptionType("tech.pyri.variable_storage.VariableNotFound")
         self._variable_info = self._node.GetStructureType("tech.pyri.variable_storage.VariableInfo")
+        self._variable_value_and_info = self._node.GetStructureType("tech.pyri.variable_storage.VariableValueAndInfo")
+        self._variable_change = self._node.GetStructureType("tech.pyri.variable_storage.VariableChange")
+        self._variable_change_list = self._node.GetStructureType("tech.pyri.variable_storage.VariableChangeList")
+        self._variable_change_type = self._node.GetConstants("tech.pyri.variable_storage")["VariableChangeType"]
+
+    def _now_after(self, prev_updated_on):
+        # CALL LOCKED! The time now, but later than prev_updated_on (stored bytes, or None), so that a variable's
+        # updated_on increases with every change even within one tick of the clock
+        now = self._datetime_util.UtcNow()
+        if prev_updated_on is None:
+            return now
+        prev = _rr_varvalue_from_bytes(prev_updated_on, self._node).data
+        prev_s, prev_ns = int(prev[0]["seconds"]), int(prev[0]["nanoseconds"])
+        if (int(now[0]["seconds"]), int(now[0]["nanoseconds"])) <= (prev_s, prev_ns):
+            now = prev.copy()
+            ns = prev_ns + 1
+            now[0]["seconds"] = prev_s + ns // 1000000000
+            now[0]["nanoseconds"] = ns % 1000000000
+        return now
+
+    def _touch(self, var: models.Variable):
+        # CALL LOCKED! Set updated_on for a change to var, and return it
+        now = self._now_after(var.updated_on)
+        var.updated_on = _rr_varvalue_to_bytes(RR.VarValue(now, "com.robotraconteur.datetime.DateTimeUTC"), self._node)
+        return now
+
+    def _record_change(self, change_type: str, var: models.Variable, updated_on):
+        # CALL LOCKED, after the commit!
+        self._journal.add(
+            change_type,
+            var.device,
+            var.name,
+            var.datatype,
+            [t.tag for t in var.tags],
+            updated_on,
+            self._datetime_util.UtcNow(),
+        )
 
     # TODO: Don't read all columns when not needed
     def getf_device_names(self) -> List[str]:
@@ -62,24 +103,35 @@ class VariableStorageDB(object):
             variable_names = [row.variable_name for row in query.all()]
             return variable_names
 
-    def getf_variable_info(self, device: str, name: str) -> "tech.pyri.variable_storage.VariableInfo":  # noqa: F821 (a Robot Raconteur structure type)
-
+    def _make_variable_info(self, var: models.Variable):
+        # CALL LOCKED!
         res = self._variable_info()
+        res.name = var.name
+        res.device = var.device
+        res.datatype = var.datatype
+        res.persistence = var.persistence
+        res.default_protection = var.default_protection
+        res.created_on = _rr_varvalue_from_bytes(var.created_on, self._node).data
+        res.updated_on = _rr_varvalue_from_bytes(var.updated_on, self._node).data
+        res.tags = [t.tag for t in var.tags]
+        res.attributes = {a.name: a.value for a in var.attributes}
+        # TODO: permissions
+        return res
+
+    def getf_variable_info(self, device: str, name: str) -> "tech.pyri.variable_storage.VariableInfo":  # noqa: F821 (a Robot Raconteur structure type)
         with self._lock:
             var = self._query_variable(device, name)
+            return self._make_variable_info(var)
 
-            res.name = var.name
-            res.device = var.device
-            res.datatype = var.datatype
-            res.persistence = var.persistence
-            res.default_protection = var.default_protection
-            res.created_on = _rr_varvalue_from_bytes(var.created_on, self._node).data
-            res.updated_on = _rr_varvalue_from_bytes(var.updated_on, self._node).data
-            res.tags = [t.tag for t in var.tags]
-            res.attributes = {a.name: a.value for a in var.attributes}
-            # TODO: permissions
-
-        return res
+    def getf_variable(self, device: str, name: str) -> "tech.pyri.variable_storage.VariableValueAndInfo":  # noqa: F821 (a Robot Raconteur structure type)
+        # The value and info are read under one lock, so info.updated_on is the value's
+        with self._lock:
+            var = self._query_variable(device, name)
+            res = self._variable_value_and_info()
+            res.info = self._make_variable_info(var)
+            res.value = _rr_varvalue_from_bytes(var.value, self._node)
+            res.doc = var.doc if var.doc is not None else ""
+            return res
 
     def add_variable(self, device: str, name: str, datatype: str, value: Any, tags: List[str]) -> None:
 
@@ -104,6 +156,7 @@ class VariableStorageDB(object):
                 var.created_on = _rr_varvalue_to_bytes(ts_now, self._node)
                 self._session.add(var)
                 self._session.commit()
+                self._record_change("added", var, ts_now.data)
             except exc.IntegrityError as e:
                 self._session.rollback()
                 error_info = e.orig.args
@@ -136,14 +189,22 @@ class VariableStorageDB(object):
         assert persistence >= 0 and persistence <= 3
         assert default_protection >= 0 and default_protection <= 2
 
-        ts_now = RR.VarValue(self._datetime_util.UtcNow(), "com.robotraconteur.datetime.DateTimeUTC")
-
         with self._lock:
             try:
+                prev_var = None
                 if overwrite:
-                    self._session.query(models.Variable).filter(
-                        models.Variable.name == name, models.Variable.device == device
-                    ).delete()
+                    prev_var = (
+                        self._session.query(models.Variable)
+                        .filter(models.Variable.name == name, models.Variable.device == device)
+                        .one_or_none()
+                    )
+                # Overwriting a variable is a change to it, so its updated_on still increases
+                ts_now = RR.VarValue(
+                    self._now_after(prev_var.updated_on if prev_var is not None else None),
+                    "com.robotraconteur.datetime.DateTimeUTC",
+                )
+                if prev_var is not None:
+                    self._session.delete(prev_var)
                     self._session.commit()
 
                 var = models.Variable()
@@ -185,6 +246,11 @@ class VariableStorageDB(object):
                 var.updated_on = _rr_varvalue_to_bytes(ts_now, self._node)
                 self._session.add(var)
                 self._session.commit()
+                if prev_var is not None:
+                    self._record_change("value", var, ts_now.data)
+                    self._record_change("info", var, ts_now.data)
+                else:
+                    self._record_change("added", var, ts_now.data)
             except exc.IntegrityError as e:
                 self._session.rollback()
                 error_info = e.orig.args
@@ -215,12 +281,12 @@ class VariableStorageDB(object):
 
     def setf_variable_value(self, device: str, name: str, value: Any) -> None:
         with self._lock:
-            ts_now = RR.VarValue(self._datetime_util.UtcNow(), "com.robotraconteur.datetime.DateTimeUTC")
             var = self._query_variable(device, name)
             try:
                 var.value = _rr_varvalue_to_bytes(value, self._node)
-                var.updated_on = _rr_varvalue_to_bytes(ts_now, self._node)
+                updated_on = self._touch(var)
                 self._session.commit()
+                self._record_change("value", var, updated_on)
             except:
                 self._session.rollback()
                 raise
@@ -233,12 +299,12 @@ class VariableStorageDB(object):
 
     def setf_variable_reset_value(self, device: str, name: str, value: Any) -> None:
         with self._lock:
-            ts_now = RR.VarValue(self._datetime_util.UtcNow(), "com.robotraconteur.datetime.DateTimeUTC")
             var = self._query_variable(device, name)
             try:
                 var.reset_value = _rr_varvalue_to_bytes(value, self._node)
-                var.updated_on = _rr_varvalue_to_bytes(ts_now, self._node)
+                updated_on = self._touch(var)
                 self._session.commit()
+                self._record_change("value", var, updated_on)
             except:
                 self._session.rollback()
                 raise
@@ -247,8 +313,12 @@ class VariableStorageDB(object):
         with self._lock:
             var = self._query_variable(device, name)
             try:
+                updated_on = _rr_varvalue_from_bytes(var.updated_on, self._node).data
+                tags = [t.tag for t in var.tags]
+                datatype = var.datatype
                 self._session.delete(var)
                 self._session.commit()
+                self._journal.add("deleted", device, name, datatype, tags, updated_on, self._datetime_util.UtcNow())
             except:
                 self._session.rollback()
                 raise
@@ -256,8 +326,10 @@ class VariableStorageDB(object):
     def delete_device(self, device: str) -> None:
         with self._lock:
             try:
-                self._session.query(models.Variable).filter(models.Variable.device == device).delete()
+                count = self._session.query(models.Variable).filter(models.Variable.device == device).delete()
                 self._session.commit()
+                if count > 0:
+                    self._journal.add("reset", device, "", "", [], None, self._datetime_util.UtcNow())
             except:
                 self._session.rollback()
                 raise
@@ -308,6 +380,7 @@ class VariableStorageDB(object):
             var = self._query_variable(device, name)
 
             try:
+                changed = False
                 for tag in tags:
                     tag_found = False
                     for var_tag in var.tags:
@@ -319,7 +392,12 @@ class VariableStorageDB(object):
                         new_var_tag = models.VariableTag()
                         new_var_tag.tag = tag
                         var.tags.append(new_var_tag)
+                        changed = True
+                if changed:
+                    updated_on = self._touch(var)
                 self._session.commit()
+                if changed:
+                    self._record_change("info", var, updated_on)
             except:
                 self._session.rollback()
                 raise
@@ -338,20 +416,24 @@ class VariableStorageDB(object):
         assert len(tags) > 0
         with self._lock:
             try:
-                var_id = (
-                    self._session.query(models.Variable.id)
+                var = (
+                    self._session.query(models.Variable)
                     .filter(models.Variable.device == device, models.Variable.name == name)
-                    .scalar()
+                    .one_or_none()
                 )
+                var_id = var.id if var is not None else None
 
                 query: Query = (
                     self._session.query(models.VariableTag)
                     .filter(models.VariableTag.tag.in_(tags))
                     .filter(models.VariableTag.variable_id == var_id)
                 )
-                query.delete()
-
+                count = query.delete()
+                if count > 0:
+                    updated_on = self._touch(var)
                 self._session.commit()
+                if count > 0:
+                    self._record_change("info", var, updated_on)
             except:
                 self._session.rollback()
                 raise
@@ -360,16 +442,20 @@ class VariableStorageDB(object):
 
         with self._lock:
             try:
-                var_id = (
-                    self._session.query(models.Variable.id)
+                var = (
+                    self._session.query(models.Variable)
                     .filter(models.Variable.device == device, models.Variable.name == name)
-                    .scalar()
+                    .one_or_none()
                 )
+                var_id = var.id if var is not None else None
 
                 query: Query = self._session.query(models.VariableTag).filter(models.VariableTag.variable_id == var_id)
-                query.delete()
-
+                count = query.delete()
+                if count > 0:
+                    updated_on = self._touch(var)
                 self._session.commit()
+                if count > 0:
+                    self._record_change("info", var, updated_on)
             except:
                 self._session.rollback()
                 raise
@@ -394,7 +480,9 @@ class VariableStorageDB(object):
                 model_attr.name = attribute_name
                 model_attr.value = attribute_value
                 var.attributes.append(model_attr)
+                updated_on = self._touch(var)
                 self._session.commit()
+                self._record_change("info", var, updated_on)
             except:
                 self._session.rollback()
                 raise
@@ -404,20 +492,24 @@ class VariableStorageDB(object):
         assert len(attribute_name) > 0
         with self._lock:
             try:
-                var_id = (
-                    self._session.query(models.Variable.id)
+                var = (
+                    self._session.query(models.Variable)
                     .filter(models.Variable.device == device, models.Variable.name == name)
-                    .scalar()
+                    .one_or_none()
                 )
+                var_id = var.id if var is not None else None
 
                 query: Query = (
                     self._session.query(models.VariableAttribute)
                     .filter(models.VariableAttribute.name == attribute_name)
                     .filter(models.VariableAttribute.variable_id == var_id)
                 )
-                query.delete()
-
+                count = query.delete()
+                if count > 0:
+                    updated_on = self._touch(var)
                 self._session.commit()
+                if count > 0:
+                    self._record_change("info", var, updated_on)
             except:
                 self._session.rollback()
                 raise
@@ -426,18 +518,22 @@ class VariableStorageDB(object):
 
         with self._lock:
             try:
-                var_id = (
-                    self._session.query(models.Variable.id)
+                var = (
+                    self._session.query(models.Variable)
                     .filter(models.Variable.device == device, models.Variable.name == name)
-                    .scalar()
+                    .one_or_none()
                 )
+                var_id = var.id if var is not None else None
 
                 query: Query = self._session.query(models.VariableAttribute).filter(
                     models.VariableAttribute.variable_id == var_id
                 )
-                query.delete()
-
+                count = query.delete()
+                if count > 0:
+                    updated_on = self._touch(var)
                 self._session.commit()
+                if count > 0:
+                    self._record_change("info", var, updated_on)
             except:
                 self._session.rollback()
                 raise
@@ -464,12 +560,31 @@ class VariableStorageDB(object):
             var = self._query_variable(device, name)
             try:
                 var.doc = doc
+                updated_on = self._touch(var)
                 self._session.commit()
+                self._record_change("info", var, updated_on)
             except:
                 self._session.rollback()
                 raise
 
+    def getf_variable_changes(self, filter: str):
+        try:
+            filter_id = self._filters.compile(filter)
+        except VariableFilterError as e:
+            raise RR.InvalidArgumentException(str(e))
+        return VariableChangesGenerator(
+            self._node,
+            self._journal,
+            self._filters,
+            filter_id,
+            self._variable_change_list,
+            self._variable_change,
+            self._variable_change_type,
+        )
+
     def close(self):
+        self._journal.close()
+        self._filters.close()
         with self._lock:
             if self._session is not None:
                 self._session.close()

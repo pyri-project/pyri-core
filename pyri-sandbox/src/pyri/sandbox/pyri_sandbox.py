@@ -231,12 +231,12 @@ class PyriSandboxOutputGenerator:
             return ret
 
     def Close(self):
-        with self.parent._output_lock:
+        with self.parent._output_evt:
             self._closed = True
             self.parent._output_evt.notify_all()
 
     def Abort(self):
-        with self.parent._output_lock:
+        with self.parent._output_evt:
             self._closed = True
             self.parent._output_evt.notify_all()
 
