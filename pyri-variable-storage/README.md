@@ -107,6 +107,15 @@ value: `setf_variable_value_with_source` and `setf_variable_value_for_configurat
 `setf_variable_value` and `setf_variable_value_for_configuration` leave the value with no source. Setting the reset
 value leaves it.
 
+`VariableChange.updated_by` is the Robot Raconteur node (an `Identifier`: NodeName and NodeID) that made each change,
+so that a client can tell its own changes from others', and change filters can use `updated_by.name` and
+`updated_by.uuid`. A change the service makes itself, or a call in the service's process, is its own node's. The
+service finds the calling node with `ServerEndpoint.GetCurrentRemoteNodeID` and `GetCurrentRemoteNodeName`, which are
+newer than Robot Raconteur 1.3.2: with 1.3.2, a client's changes have an empty (unknown) `updated_by`. The node is
+reported by the client, not verified, so it says which node made a change, not which user. A tag's hidden `source`
+is the node's name (or NodeID) too. `VariableInfo.created_by` and `updated_by` (the nodes that added the variable and
+last changed it) are reserved: this version doesn't store them, and returns them empty.
+
 `VariableDefinition.uid` is `""` for a new random uid, or the uid to give the variable: one kept from a snapshot, or
 derived from an external data source, so that loading the same item again finds the same variable. The service
 refuses a uid another variable has, or one that differs from the uid of the variable being overwritten (a variable's
@@ -223,7 +232,8 @@ or `reset`), and the variable's `updated_on` after the change, the same as `getf
 not carry the value.
 
 `filter` is a MongoDB query, in JSON, on the change: the variable's query document (see Queries), with the change's
-`change_number`, `change_type` (by name), `updated_on`, `time` and `subpath`. An empty string matches every
+`change_number`, `change_type` (by name), `updated_on`, `time`, `subpath` and `updated_by` (the node that made the
+change). An empty string matches every
 change. For example, the changes to Python and Blockly procedures:
 
 ```json

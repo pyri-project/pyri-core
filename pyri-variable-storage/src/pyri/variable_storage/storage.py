@@ -145,6 +145,7 @@ def _check_database_capabilities(conn, tables):
 _PERSISTENCE_NAMES = {0: "temporary", 1: "normal", 2: "persistent", 3: "const"}
 
 # The source recorded for tags that clients add
+# A tag's source when the node that added it isn't known (see VariableStorageDB._tag_source)
 _CLIENT_SOURCE = "client"
 DEFAULT_CONFIGURATION = "default"
 # While a variable with this tag exists (the program master's, while a program runs), the current configuration
@@ -233,14 +234,18 @@ class _SourceInfoCodec:
         for c in cls.COLUMNS:
             setattr(row, c, cols[c])
 
+    def identifier(self, name, uuid_bytes):
+        """A com.robotraconteur.identifier.Identifier from a name and the uuid's 16 bytes (either may be None)"""
+        ident = self._identifier_type()
+        ident.name = name or ""
+        ident.uuid = np.zeros((1,), dtype=self._uuid_dt)
+        if uuid_bytes:
+            ident.uuid[0]["uuid_bytes"] = np.frombuffer(uuid_bytes, dtype=np.uint8)
+        return ident
+
     def from_columns(self, cols: dict):
         si = self._source_info_type()
-        ident = self._identifier_type()
-        ident.name = cols["source_name"] or ""
-        ident.uuid = np.zeros((1,), dtype=self._uuid_dt)
-        if cols["source_uuid"]:
-            ident.uuid[0]["uuid_bytes"] = np.frombuffer(cols["source_uuid"], dtype=np.uint8)
-        si.source = ident
+        si.source = self.identifier(cols["source_name"], cols["source_uuid"])
         if cols["source_world_pose"]:
             si.source_world_pose = np.frombuffer(cols["source_world_pose"], dtype=self._pose_dt).copy()
         else:
@@ -258,6 +263,11 @@ class _SourceInfoCodec:
             "name": cols["source_name"] or "",
             "uuid": str(uuid.UUID(bytes=cols["source_uuid"])) if cols["source_uuid"] else "",
         }
+
+
+def _node_doc(name, uuid_bytes) -> dict:
+    """A node (name, NodeID bytes) in a query document"""
+    return {"name": name or "", "uuid": str(uuid.UUID(bytes=uuid_bytes)) if uuid_bytes else ""}
 
 
 def _iso_now():
@@ -501,6 +511,28 @@ class VariableStorageDB(object):
 
     # Times and changes
 
+    def _writer(self):
+        # CALL in the request's thread! The node making the current change, as (NodeName or None, NodeID bytes): the
+        # calling client's node, or the service's own node outside a request (a change the service makes itself, or
+        # a call in this process). (None, None) when Robot Raconteur can't say: ServerEndpoint.GetCurrentRemoteNodeID
+        # and GetCurrentRemoteNodeName are newer than Robot Raconteur 1.3.2
+        try:
+            RR.ServerEndpoint.GetCurrentEndpoint()
+        except RR.InvalidOperationException:
+            return self._node.NodeName or None, uuid.UUID(self._node.NodeID.ToString("D")).bytes
+        get_nodeid = getattr(RR.ServerEndpoint, "GetCurrentRemoteNodeID", None)
+        get_nodename = getattr(RR.ServerEndpoint, "GetCurrentRemoteNodeName", None)
+        if get_nodeid is None or get_nodename is None:
+            return None, None
+        return get_nodename() or None, uuid.UUID(get_nodeid().ToString("D")).bytes
+
+    def _tag_source(self):
+        # CALL in the request's thread! The source of a tag a client adds: the node's name, or its NodeID
+        name, uuid_bytes = self._writer()
+        if name:
+            return name
+        return str(uuid.UUID(bytes=uuid_bytes)) if uuid_bytes else _CLIENT_SOURCE
+
     def _now_after(self, prev_updated_on):
         # CALL LOCKED! The time now (a DateTimeUTC), but later than prev_updated_on (as stored: nanoseconds, or None),
         # so that a variable's updated_on increases with every change even within one tick of the clock
@@ -525,12 +557,13 @@ class VariableStorageDB(object):
         # _VarMeta. For "configuration", var is None. configuration defaults to the current one for a
         # per-configuration variable's change
         now = self._datetime_util.UtcNow()
+        writer = self._writer_for_journal()
         entries = []
         for change in changes:
             change_type, var, updated_on = change[:3]
             configuration = change[3] if len(change) > 3 else None
             if change_type == "configuration":
-                entries.append(("configuration", "", "", "", [], None, now, "", None, configuration or ""))
+                entries.append(("configuration", "", "", "", [], None, now, "", None, configuration or "", writer))
                 continue
             if change_type == "deleted":
                 m = self._cache_remove(var.device, var.name) or var
@@ -550,9 +583,15 @@ class VariableStorageDB(object):
                     "",
                     m.query_doc,
                     configuration,
+                    writer,
                 )
             )
         self._journal.add_many(entries)
+
+    def _writer_for_journal(self):
+        # CALL LOCKED, in the request's thread! The writer of a change, for the journal: (query document, Identifier)
+        name, uuid_bytes = self._writer()
+        return _node_doc(name, uuid_bytes), self._source_info_codec.identifier(name, uuid_bytes)
 
     # Reading
 
@@ -580,6 +619,9 @@ class VariableStorageDB(object):
         res.per_configuration = m.per_configuration
         res.configuration = self._current_configuration if m.per_configuration else ""
         res.source_info = self._source_info_codec.from_columns(m.source)
+        # Not stored yet: empty (unknown). VariableChange.updated_by says who made each change
+        res.created_by = self._source_info_codec.identifier(None, None)
+        res.updated_by = self._source_info_codec.identifier(None, None)
         res.user_permissions = []
         res.group_permissions = []
         res.extended = {}
@@ -892,7 +934,23 @@ class VariableStorageDB(object):
                 if count > 0:
                     for k in [k for k in self._cache if k[0] == device]:
                         self._cache_remove(*k)
-                    self._journal.add("reset", device, "", "", [], None, self._datetime_util.UtcNow())
+                    self._journal.add_many(
+                        [
+                            (
+                                "reset",
+                                device,
+                                "",
+                                "",
+                                [],
+                                None,
+                                self._datetime_util.UtcNow(),
+                                "",
+                                None,
+                                "",
+                                self._writer_for_journal(),
+                            )
+                        ]
+                    )
             except:
                 self._session.rollback()
                 raise
@@ -938,7 +996,7 @@ class VariableStorageDB(object):
                     )
             var.tags.append(
                 models.VariableTag(
-                    category=t.category, name=t.name, param=t.param, created_on=now, source=_CLIENT_SOURCE
+                    category=t.category, name=t.name, param=t.param, created_on=now, source=self._tag_source()
                 )
             )
             changed = True

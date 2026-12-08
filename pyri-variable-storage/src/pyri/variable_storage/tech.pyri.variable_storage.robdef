@@ -4,11 +4,13 @@ stdver 0.10
 
 import com.robotraconteur.datetime
 import com.robotraconteur.device
+import com.robotraconteur.identifier
 import com.robotraconteur.sensordata
 
 using com.robotraconteur.datetime.DateTimeUTC
 using com.robotraconteur.device.Device
 using com.robotraconteur.device.DeviceInfo
+using com.robotraconteur.identifier.Identifier
 using com.robotraconteur.sensordata.SensorDataSourceInfo
 
 enum VariablePersistence
@@ -61,6 +63,12 @@ struct VariableInfo
     # Where the value (the current configuration's, for a per-configuration variable) came from, such as the camera
     # that captured an image: the source_info of the data's SensorDataHeader. All empty (zero) when it has none
     field SensorDataSourceInfo source_info
+    # The Robot Raconteur node (NodeName, NodeID) that added the variable, and that last changed it (its value, for
+    # any configuration, or its info). The service's own node for a change it made itself. Empty (zero) when unknown:
+    # with Robot Raconteur 1.3.2 or earlier, the service can't tell which client calls. Reserved: this version doesn't
+    # store them yet, and returns them empty (VariableChange.updated_by says who made each change)
+    field Identifier created_by
+    field Identifier updated_by
     field VariableUserPermission{list} user_permissions
     field VariableGroupPermission{list} group_permissions
     field varvalue{string} extended
@@ -168,6 +176,8 @@ struct VariableChange
     field uint64 change_number
     field VariableChangeType change_type
     field string uid
+    # The node that made the change (as VariableInfo.updated_by), so that a client can tell its own changes
+    field Identifier updated_by
     field string device
     field string name
     field string datatype
