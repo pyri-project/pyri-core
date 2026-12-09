@@ -7,6 +7,46 @@
 
 var blockly_workspace = null
 
+// A field for the name of a global variable, procedure, device, tag, bundle or configuration (see pick_field in
+// pyri.plugins.blockly). Clicking it calls window.pyriSelectName(source, options JSON, current value), which the WebUI
+// sets on this frame to show its name picker and returns a Promise of the name (null if canceled). Without it, the
+// field is edited as text, like field_input
+class PyriNameField extends Blockly.FieldTextInput
+{
+    configure_(config)
+    {
+        super.configure_(config);
+        this.pyriSource = config.source || "global";
+        this.pyriOptions = {tags: config.tags || null, device_types: config.device_types || null};
+    }
+
+    static fromJson(options)
+    {
+        return new this(Blockly.utils.parsing.replaceMessageReferences(options.text), undefined, options);
+    }
+
+    showEditor_(e, quietInput)
+    {
+        const select = window.pyriSelectName;
+        if (typeof select !== "function")
+        {
+            return super.showEditor_(e, quietInput);
+        }
+        if (this.pyriPicking) return;
+        this.pyriPicking = true;
+        Promise.resolve(select(this.pyriSource, JSON.stringify(this.pyriOptions), this.getValue()))
+            .then((name) => {
+                if (name !== null && name !== undefined && String(name) !== this.getValue())
+                {
+                    this.setValue(String(name));
+                }
+            })
+            .catch((err) => console.error("Name picker failed", err))
+            .finally(() => { this.pyriPicking = false; });
+    }
+}
+Blockly.fieldRegistry.register("field_pyri_name", PyriNameField);
+
 async function retrieveToolboxJSON()
 {
     var response = await fetch("blockly_blocks/toolbox.json", {cache: "no-store"});

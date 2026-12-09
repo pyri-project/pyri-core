@@ -4,6 +4,7 @@ import js
 import traceback
 
 from ..util import to_js2
+from .. import dialogs, name_items, name_sources
 
 from ..pyri_vue import PyriVue, VueComponent, vue_register_component, vue_data, vue_method, vue_prop
 from RobotRaconteur.Client import *
@@ -224,6 +225,41 @@ class PyriEditorComponent(PyriVue):
 
         except:
             traceback.print_exc()
+
+    @vue_method
+    async def insert_global(self, evt=None):
+        try:
+            name = await name_sources.pick(self.core, "global", title="Global variable to use")
+            if name is None:
+                return
+            db = self.core.device_manager.get_device_subscription("variable_storage").GetDefaultClient()
+            info = None
+            try:
+                info = await db.async_getf_variable_info("globals", name, None)
+            except Exception:
+                pass  # A new name: only the snippets that don't need the variable
+            kinds = [(k, text) for k, text in name_items.GLOBAL_SNIPPET_KINDS if k != "add" or name_items.can_add(info)]
+            values = await dialogs.form(
+                f"Insert code for global variable '{name}'",
+                [{"name": "kind", "label": "Insert", "type": "select", "options": kinds, "value": "get"}],
+            )
+            if values is None:
+                return
+            value = None
+            if values["kind"] == "add":
+                value = (await db.async_getf_variable_value("globals", name, None)).data
+            self._get_iframe().insertText(name_items.global_snippet(values["kind"], name, info, value))
+        except Exception:
+            dialogs.alert(f"Insert global failed:\n\n{traceback.format_exc()}")
+
+    @vue_method
+    async def insert_device(self, evt=None):
+        try:
+            name = await name_sources.pick(self.core, "device", title="Device name to insert", allow_new=False)
+            if name is not None:
+                self._get_iframe().insertText(name_items.quote(name))
+        except Exception:
+            dialogs.alert(f"Insert device failed:\n\n{traceback.format_exc()}")
 
     @vue_method
     def insert_function_hidden(self, *args):

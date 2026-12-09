@@ -137,3 +137,31 @@ def test_angle_conversion_blocks():
     pysrc = BlocklyCompiler().compile("my_procedure", src)
     # Blockly wraps the inner call in parentheses
     assert "print(geometry_radians_to_degrees((geometry_degrees_to_radians(90))))" in pysrc, pysrc
+
+
+def test_name_picker_field_compiles_as_text():
+    """Fields made with pick_field (field_pyri_name, the WebUI's name picker) compile to quoted names"""
+    from pyri.plugins.blockly import pick_field
+
+    field = pick_field("NAME", "global_name", "global", tags=["kind:joint_pose"])
+    assert field["type"] == "field_pyri_name"
+    assert field["alt"] == {"type": "field_input", "name": "NAME", "text": "global_name"}
+
+    blocks = get_all_blockly_blocks()
+    assert blocks["global_variable_get"].blockly_json["args0"][0]["type"] == "field_pyri_name"
+    assert blocks["global_variable_set"].sandbox_function_arguments[0].arg_interpretation == "quote"
+
+    src = _procedure(
+        {
+            "type": "global_variable_set",
+            "id": "set",
+            "fields": {"NAME": "pose2"},
+            "inputs": {"VALUE": {"block": {"type": "global_variable_get", "id": "get", "fields": {"NAME": "pose1"}}}},
+        }
+    )
+    compiler = BlocklyCompiler()
+    try:
+        out = compiler.compile("my_procedure", src)
+        assert out == 'def my_procedure():\n  global_variable_set("pose2", (global_variable_get("pose1")))\n'
+    finally:
+        compiler.close()

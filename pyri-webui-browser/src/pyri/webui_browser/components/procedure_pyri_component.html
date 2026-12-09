@@ -19,6 +19,8 @@
         <b-button @click="editor_gotoline" @mousedown.prevent=""><i class="fas fa-search"></i> Line</b-button>
         <b-button @click="editor_undo" @mousedown.prevent=""><i class="fas fa-undo"></i></b-button> <b-button @click="editor_redo" @mousedown.prevent=""><i class="fas fa-redo"></i></b-button>
         <b-button @click="insert_function" @mousedown.prevent="">Insert Function</b-button>
+        <b-button class="insert_global" title="Insert code that uses a global variable" @click="insert_global" @mousedown.prevent=""><i class="fas fa-globe"></i> Globals</b-button>
+        <b-button class="insert_device" title="Insert a device name" @click="insert_device" @mousedown.prevent=""><i class="fas fa-plug"></i> Devices</b-button>
 
 
     </div>
