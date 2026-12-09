@@ -4,6 +4,7 @@ User modules are stored in variable storage (device "user_module", tag "user_mod
 Python, loaded fresh for every run through a meta path finder for the ``pyri_user_modules`` package.
 """
 
+import builtins
 import importlib
 import json
 import importlib.abc
@@ -15,7 +16,7 @@ import traceback
 from typing import Callable, Dict, List
 
 from pyri.plugins.blockly import PyriBlocklyBlock, add_blockly_block, add_blockly_category
-from pyri.sandbox_context import call_procedure
+from pyri.sandbox_context import PyriSandboxContext, call_procedure
 from pyri import user_module as um
 
 USER_MODULE_DEVICE = "user_module"
@@ -31,6 +32,17 @@ _load_lock = threading.Lock()
 
 def is_valid_module_name(name):
     return _module_name_re.fullmatch(name) is not None and not name.endswith("_")
+
+
+def _module_print(*args, sep=" ", end="\n", file=None, flush=False):
+    """print() in user modules: goes to the procedure output during a run (like print in procedures)"""
+    print_func = PyriSandboxContext.print_func
+    if file is not None or print_func is None:
+        return builtins.print(*args, sep=sep, end=end, file=file, flush=flush)
+    text = sep.join(str(a) for a in args)
+    if end != "\n":
+        text += end
+    print_func(text)
 
 
 class UserModuleFinder(importlib.abc.MetaPathFinder, importlib.abc.Loader):
@@ -56,6 +68,7 @@ class UserModuleFinder(importlib.abc.MetaPathFinder, importlib.abc.Loader):
             return
         name = module.__name__[len(um.USER_MODULES_PACKAGE) + 1 :]
         code = compile(self._sources[name], f"<user_module {name}>", "exec")
+        module.__dict__["print"] = _module_print
         exec(code, module.__dict__)
 
 
