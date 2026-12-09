@@ -164,9 +164,19 @@ def new_variable_uid() -> str:
     return "".join(_UID_ALPHABET[(n >> (5 * i)) & 31] for i in range(UID_LENGTH))
 
 
+# Crockford decoding reads these letters as the digits they look like
+_UID_ALIASES = str.maketrans("ilo", "110")
+
+
+def _normalize_uid(uid: str) -> str:
+    """uid in its stored form: lowercase, with Crockford's aliases (i and l for 1, o for 0) replaced"""
+    return (uid or "").lower().translate(_UID_ALIASES)
+
+
 def check_variable_uid(uid: str) -> str:
-    """uid, checked: UID_LENGTH Crockford base32 characters. Uppercase is accepted and returned lowercase"""
-    u = uid.lower()
+    """uid, checked: UID_LENGTH Crockford base32 characters. Uppercase and Crockford's aliases (i and l for 1, o for
+    0) are accepted, and returned in the stored form (_normalize_uid)"""
+    u = _normalize_uid(uid)
     if len(u) != UID_LENGTH or any(c not in _UID_ALPHABET for c in u):
         raise RR.InvalidArgumentException(
             f"Invalid variable uid {uid!r}: it must be {UID_LENGTH} Crockford base32 characters ({_UID_ALPHABET})"
@@ -733,10 +743,11 @@ class VariableStorageDB(object):
             return self._make_variable_info(self._meta(device, name))
 
     def getf_variable_info_by_uid(self, uid: str) -> "tech.pyri.variable_storage.VariableInfo":  # noqa: F821 (a Robot Raconteur structure type)
-        """The info (with device and name) of the variable with uid (uppercase accepted, as in VariableDefinition)"""
+        """The info (with device and name) of the variable with uid (uppercase and Crockford's aliases accepted, as in
+        VariableDefinition)"""
         with self._lock:
             self._cache
-            m = self.__by_uid.get((uid or "").lower())
+            m = self.__by_uid.get(_normalize_uid(uid))
             if m is None:
                 raise self._variable_not_found(f"No variable has the uid {uid!r}")
             return self._make_variable_info(m)

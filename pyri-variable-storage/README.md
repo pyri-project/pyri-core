@@ -96,7 +96,8 @@ Each variable has a `uid`, a globally unique identifier: 16 lowercase Crockford 
 such as `3k7q0z9mxv2a8hfd`), assigned when it is added. Changing its value, tags or doc, or overwriting it with
 `overwrite`, keeps it; deleting the variable and adding it again gives a new one. `VariableInfo.uid` and
 `VariableChange.uid` return it. `getf_variable_info_by_uid(uid)` finds the variable (from the in-memory index,
-without a query; uppercase is accepted), and queries can use `{"uid": "..."}` (lowercase: queries compare exactly).
+without a query; written as for `VariableDefinition.uid`), and queries can use `{"uid": "..."}` (the stored form:
+queries compare exactly).
 The uid identifies the variable, not the database row: copying a variable into another database as the same variable
 (a snapshot or restore) should keep it, and a duplicate gets a new one.
 
@@ -126,7 +127,8 @@ change, not which user. Queries can use `created_by.name`, `created_by.uuid`, `u
 `VariableDefinition.uid` is `""` for a new random uid, or the uid to give the variable: one kept from a snapshot, or
 derived from an external data source, so that loading the same item again finds the same variable. The service
 refuses a uid another variable has, or one that differs from the uid of the variable being overwritten (a variable's
-uid never changes). Uppercase is accepted and stored lowercase.
+uid never changes). Uppercase is accepted, and so are Crockford's aliases (`i` and `l` for `1`, `o` for `0`): the
+uid is stored lowercase with the aliases replaced.
 
 The `extended` fields of the robdef structs are for later versions: this version returns them empty and ignores
 what clients send. They are not stored.

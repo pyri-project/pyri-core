@@ -209,8 +209,8 @@ object VariableStorage
     function string{list} getf_variable_names(string device)
     function VariableInfo getf_variable_info(string device, string name)
     function VariableValueAndInfo getf_variable(string device, string name)
-    # The info (with device and name) of the variable with a uid (uppercase accepted). Raises VariableNotFound if
-    # there is none
+    # The info (with device and name) of the variable with a uid (uppercase and Crockford's aliases i, l and o
+    # accepted). Raises VariableNotFound if there is none
     function VariableInfo getf_variable_info_by_uid(string uid)
 
     # Add a variable. With overwrite, an existing variable of the same device and name is replaced

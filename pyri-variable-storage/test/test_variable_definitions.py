@@ -323,7 +323,7 @@ def test_definition_uid(db, node):
         db.add_variable3(_def(node, "dev", "v2", "a", uid=uid), False)
 
     # Invalid uids are refused
-    for bad in ("0123456789abcde", "0123456789abcdefg", "0123456789abcdei", "0123456789abcde-"):
+    for bad in ("0123456789abcde", "0123456789abcdefg", "0123456789abcdeu", "0123456789abcde-"):
         with pytest.raises(RR.InvalidArgumentException, match="Invalid variable uid"):
             db.add_variable3(_def(node, "dev", "v2", "a", uid=bad), False)
 
@@ -332,6 +332,12 @@ def test_definition_uid(db, node):
     with pytest.raises(RR.InvalidArgumentException, match="more than one variable"):
         db.add_variables([_def(node, "dev", "v2", "a", uid=other), _def(node, "dev", "v3", "a", uid=other)], False)
     assert db.getf_variable_names("dev") == ["v1"]
+
+    # Crockford decoding: i and l read as 1, o as 0 (in a definition, and to find a variable)
+    assert storage.check_variable_uid("O1234567890ABCIL") == "01234567890abc11"
+    db.add_variable3(_def(node, "dev", "v4", "a", uid="o123456789abcdel"), False)
+    assert db.getf_variable_info("dev", "v4").uid == "0123456789abcde1"
+    assert db.getf_variable_info_by_uid("O123456789ABCDEI").name == "v4"
 
     # A deleted variable's uid can be given again: loading the same external item again
     db.delete_variable("dev", "v1")
