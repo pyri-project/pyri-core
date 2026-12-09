@@ -308,3 +308,48 @@ def test_change_filters_use_the_query_document(populated):
     assert [c.name for c in res.changes] == ["seq1_capture_01_state"]
     assert "bundle:seq1=2" in list(res.changes[0].tags)
     gen.Close()
+
+
+def _ns(dt):
+    return int(dt[0]["seconds"]) * 1000000000 + int(dt[0]["nanoseconds"])
+
+
+def test_tag_and_configuration_times_stored_as_nanoseconds(node, tmp_path):
+    # Every time in the database is nanoseconds since the Unix epoch, as the variables' are
+    import sqlite3
+    import time
+
+    url = f"sqlite:///{tmp_path / 'vars.db'}"
+    t0 = time.time_ns()
+    db = VariableStorageDB(url, node=node)
+    db.RRServiceObjectInit(None, "")
+    db.add_configuration("c2", "")
+    db.add_tag_category(_category(node, "test_run"))
+    db.add_tag_definition(_definition(node, "test_run", "r1"))
+    db.add_variable3(new_variable_definition(node, None, "globals", "a", "string", RR.VarValue("x", "string")), False)
+    db.add_variable_tags("globals", "a", ["test_run:r1"])
+    db.close()
+    t1 = time.time_ns()
+
+    c = sqlite3.connect(str(tmp_path / "vars.db"))
+    stored = {
+        table: [r[0] for r in c.execute(f"SELECT created_on FROM {table}")]
+        for table in ("pyri_configurations", "pyri_tag_categories", "pyri_tag_definitions", "pyri_variables_tags")
+    }
+    category_ns = c.execute("SELECT created_on FROM pyri_tag_categories WHERE category = 'test_run'").fetchone()[0]
+    definition_ns = c.execute("SELECT created_on FROM pyri_tag_definitions WHERE name = 'r1'").fetchone()[0]
+    c2_ns = c.execute("SELECT created_on FROM pyri_configurations WHERE name = 'c2'").fetchone()[0]
+    c.close()
+    for table, times in stored.items():
+        assert times, table
+        assert all(isinstance(t, int) and t0 - 1000000000 <= t <= t1 + 1000000000 for t in times), (table, times)
+
+    # Returned as DateTimeUTC, exactly as stored
+    db = VariableStorageDB(url, node=node)
+    db.RRServiceObjectInit(None, "")
+    try:
+        assert _ns(next(x for x in db.getf_configurations() if x.name == "c2").created_on) == c2_ns
+        assert _ns(next(x for x in db.getf_tag_categories() if x.category == "test_run").created_on) == category_ns
+        assert _ns(next(x for x in db.getf_tag_definitions("test_run") if x.name == "r1").created_on) == definition_ns
+    finally:
+        db.close()

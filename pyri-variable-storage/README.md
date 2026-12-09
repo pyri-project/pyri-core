@@ -61,8 +61,10 @@ refuses to open a database:
 * A value (and a reset value) is a `varvalue` packed as a Robot Raconteur message element, message format version 2
   (`MessageElementToBytes`), unless the variable's `required_capabilities` names another encoding. A later version
   can add an encoding as a capability, with a nullable column on the value rows saying which encoding each uses.
-* `created_on` and `updated_on` are integers: nanoseconds since the Unix epoch, UTC. The service returns them as
-  `DateTimeUTC` with the default clock.
+* Every time (`created_on` and `updated_on` of variables and values, and `created_on` of configurations, tag
+  categories, tag definitions and variable tags) is an integer: nanoseconds since the Unix epoch, UTC. The service
+  returns them as `DateTimeUTC` with the default clock. The one exception is the `created_on` row of
+  `pyri_database_info`, a text table read before anything else: ISO 8601.
 * A value's source (`VariableInfo.source_info`, see Adding variables) is in the `source_name` (text) and
   `source_uuid` (the 16 bytes) columns of the value's row, NULL when it has none.
 * `created_by_name`, `created_by_uuid` (on variables), `updated_by_name` and `updated_by_uuid` (on variables and

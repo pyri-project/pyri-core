@@ -96,7 +96,7 @@ class Configuration(Base):
     __tablename__ = "pyri_configurations"
     name = Column(String(128), primary_key=True)
     doc = Column(Text())
-    created_on = Column(String(64))  # ISO 8601, UTC
+    created_on = Column(BigInteger(), nullable=False)  # Nanoseconds since the Unix epoch, UTC
     is_current = Column(Boolean(), nullable=False, default=False)
 
 
@@ -132,7 +132,7 @@ class TagCategory(Base):
     bundle_attribute = Column(Boolean(), nullable=False, default=False)
     param_type = Column(String(16), nullable=False, default="none")  # for open names
     source = Column(String(128), nullable=False)  # the plugin name, or "user"
-    created_on = Column(String(64))  # ISO 8601, UTC
+    created_on = Column(BigInteger(), nullable=False)  # Nanoseconds since the Unix epoch, UTC
 
 
 class TagDefinition(Base):
@@ -147,7 +147,7 @@ class TagDefinition(Base):
     user_color = Column(String(16))
     param_type = Column(String(16), nullable=False, default="none")
     source = Column(String(128), nullable=False)
-    created_on = Column(String(64))
+    created_on = Column(BigInteger(), nullable=False)  # Nanoseconds since the Unix epoch, UTC
 
 
 class VariableTag(Base):
@@ -166,7 +166,7 @@ class VariableTag(Base):
     name = Column(String(128), nullable=False)
     param = Column(Text())
     # Hidden metadata: when, and by whom (the client's node name, or the service) the tag was added
-    created_on = Column(String(64))
+    created_on = Column(BigInteger(), nullable=False)  # Nanoseconds since the Unix epoch, UTC
     source = Column(String(256))
 
 

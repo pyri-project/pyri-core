@@ -185,6 +185,8 @@ def check_variable_uid(uid: str) -> str:
 
 
 _NS_PER_SECOND = 1000000000
+# NowUTC returns a naive datetime in UTC
+_EPOCH = datetime.datetime(1970, 1, 1)
 
 
 def _datetime_ns(dt) -> int:
@@ -304,10 +306,6 @@ def _node_doc(name, uuid_bytes) -> dict:
     return {"name": name or "", "uuid": str(uuid.UUID(bytes=uuid_bytes)) if uuid_bytes else ""}
 
 
-def _iso_now():
-    return datetime.datetime.now(datetime.timezone.utc).isoformat()
-
-
 def _datetime_doc(dt):
     return {"seconds": int(dt[0]["seconds"]), "nanoseconds": int(dt[0]["nanoseconds"])}
 
@@ -383,7 +381,7 @@ class VariableStorageDB(object):
             configs = self._session.query(models.Configuration).order_by(models.Configuration.name).all()
             if not configs:
                 c = models.Configuration(name=DEFAULT_CONFIGURATION, doc="The default configuration")
-                c.created_on = _iso_now()
+                c.created_on = self._now_ns()
                 c.is_current = True
                 self._session.add(c)
                 configs = [c]
@@ -404,7 +402,7 @@ class VariableStorageDB(object):
                 self._session,
                 tag_plugins.get_all_tag_categories(),
                 tag_plugins.get_all_tag_definitions(),
-                _iso_now(),
+                self._now_ns(),
             )
             self._session.commit()
         except:
@@ -440,6 +438,12 @@ class VariableStorageDB(object):
         if self.__source_info_codec is None:
             self.__source_info_codec = _SourceInfoCodec(self._node)
         return self.__source_info_codec
+
+    def _now_ns(self) -> int:
+        # The time now, in nanoseconds since the Unix epoch, from the node's clock (as UtcNow). Usable before the
+        # robdefs are registered
+        d = self._node.NowUTC() - _EPOCH
+        return (d.days * 86400 + d.seconds) * _NS_PER_SECOND + d.microseconds * 1000
 
     def _ns_datetime(self, ns: int):
         # A time stored in the database (nanoseconds since the Unix epoch) as a DateTimeUTC, with the clock_info the
@@ -1020,7 +1024,7 @@ class VariableStorageDB(object):
             if (t.category, t.name) in remove_keys:
                 var.tags.remove(t)
                 changed = True
-        now = _iso_now()
+        now = self._now_ns()
         for t in add:
             existing = next((x for x in var.tags if x.category == t.category and x.name == t.name), None)
             if existing is not None:
@@ -1232,7 +1236,7 @@ class VariableStorageDB(object):
                 r = self._configuration()
                 r.name = c.name
                 r.doc = c.doc or ""
-                r.created_on = self._rr_datetime_from_iso(c.created_on)
+                r.created_on = self._ns_datetime(c.created_on)
                 r.is_current = bool(c.is_current)
                 r.extended = {}
                 res.append(r)
@@ -1247,7 +1251,7 @@ class VariableStorageDB(object):
             if self._find_configuration(name) is not None:
                 raise RR.InvalidOperationException(f"Configuration {name!r} already exists")
             try:
-                c = models.Configuration(name=name, doc=doc or "", created_on=_iso_now(), is_current=False)
+                c = models.Configuration(name=name, doc=doc or "", created_on=self._now_ns(), is_current=False)
                 self._session.add(c)
                 self._session.commit()
                 self._record_changes([("configuration", None, None, self._current_configuration)])
@@ -1394,19 +1398,6 @@ class VariableStorageDB(object):
 
     # Tag categories and definitions
 
-    def _rr_datetime_from_iso(self, iso):
-        res = self._datetime_util.UtcNow().copy()
-        try:
-            t = datetime.datetime.fromisoformat(iso)
-        except (TypeError, ValueError):
-            res[0]["seconds"] = 0
-            res[0]["nanoseconds"] = 0
-            return res
-        ts = t.timestamp()
-        res[0]["seconds"] = int(ts // 1)
-        res[0]["nanoseconds"] = int(round((ts % 1) * 1e9)) % 1000000000
-        return res
-
     def getf_tag_categories(self):
         with self._lock:
             res = []
@@ -1420,7 +1411,7 @@ class VariableStorageDB(object):
                 r.bundle_attribute = c.bundle_attribute
                 r.param_type = c.param_type
                 r.source = c.source
-                r.created_on = self._rr_datetime_from_iso(c.created_on)
+                r.created_on = self._ns_datetime(c.created_on)
                 r.extended = {}
                 res.append(r)
             return res
@@ -1436,7 +1427,7 @@ class VariableStorageDB(object):
                 r.color = d.color
                 r.param_type = d.param_type
                 r.source = d.source
-                r.created_on = self._rr_datetime_from_iso(d.created_on)
+                r.created_on = self._ns_datetime(d.created_on)
                 r.extended = {}
                 res.append(r)
             return res
@@ -1469,7 +1460,7 @@ class VariableStorageDB(object):
                     category.open_names,
                     category.bundle_attribute,
                     category.param_type or "none",
-                    _iso_now(),
+                    self._now_ns(),
                 )
             )
 
@@ -1483,7 +1474,7 @@ class VariableStorageDB(object):
                     definition.doc,
                     definition.color,
                     definition.param_type or "none",
-                    _iso_now(),
+                    self._now_ns(),
                 )
             )
 

@@ -14,8 +14,8 @@
         },
         {
           "name": "created_on",
-          "type": "VARCHAR(64)",
-          "nullable": true
+          "type": "BIGINT",
+          "nullable": false
         },
         {
           "name": "is_current",
@@ -139,8 +139,8 @@
         },
         {
           "name": "created_on",
-          "type": "VARCHAR(64)",
-          "nullable": true
+          "type": "BIGINT",
+          "nullable": false
         }
       ],
       "primary_key": [
@@ -194,8 +194,8 @@
         },
         {
           "name": "created_on",
-          "type": "VARCHAR(64)",
-          "nullable": true
+          "type": "BIGINT",
+          "nullable": false
         }
       ],
       "primary_key": [
@@ -514,8 +514,8 @@
         },
         {
           "name": "created_on",
-          "type": "VARCHAR(64)",
-          "nullable": true
+          "type": "BIGINT",
+          "nullable": false
         },
         {
           "name": "source",
