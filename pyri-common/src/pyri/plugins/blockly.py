@@ -318,3 +318,32 @@ def get_all_blockly_categories() -> Dict[str, PyriBlocklyCategory]:
     return plugin_util.merge_plugin_dicts(
         "Blockly category", ((f.get_plugin_name(), f.get_categories()) for f in get_all_robdef_blockly_factories())
     )
+
+
+def build_blockly_toolbox(
+    blocks: Dict[str, PyriBlocklyBlock],
+    categories: Dict[str, "PyriBlocklyCategory"],
+    extra_categories: List[dict] = (),
+) -> dict:
+    """The Blockly toolbox: the standard Blockly categories, then one category per PyRI category with its blocks, then
+    extra_categories (toolbox JSON, such as the generated procedure call blocks)"""
+    import importlib.resources
+
+    blocks_by_category = dict()
+    for b in blocks.values():
+        blocks_by_category.setdefault(b.category, []).append(b)
+
+    toolbox_json = json.loads(
+        importlib.resources.files("pyri.blockly").joinpath("blockly_standard_toolbox.json").read_text()
+    )
+    for c in categories.values():
+        c_json = c.blockly_json
+        if isinstance(c_json, str):
+            c_json = json.loads(c_json)
+        c_json = dict(c_json)
+        c_name = c_json["name"]
+        if c_name in blocks_by_category:
+            c_json["contents"] = [{"kind": "block", "type": b.name} for b in blocks_by_category[c_name]]
+        toolbox_json["contents"].append(c_json)
+    toolbox_json["contents"].extend(extra_categories)
+    return toolbox_json

@@ -6,6 +6,20 @@ import random
 import uuid
 
 
+async def get_module_procedures(device_manager):
+    """The procedures of the user modules (named module.procedure), from the sandbox. [] if the sandbox can't be
+    reached."""
+    import json
+
+    try:
+        c = device_manager.get_device_subscription("sandbox").GetDefaultClient()
+        procedures = json.loads(await c.async_getf_procedures(None))
+        return [p for p in procedures if p.get("kind") == "module"]
+    except Exception:
+        traceback.print_exc()
+        return []
+
+
 async def run_procedure(device_manager, name, vue_py_obj):
     try:
         c = device_manager.get_device_subscription("sandbox").GetDefaultClient()

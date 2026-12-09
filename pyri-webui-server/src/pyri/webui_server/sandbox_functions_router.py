@@ -8,7 +8,9 @@ from sanic.exceptions import NotFound
 
 
 class PryiWebUISandboxFunctionsRouteHandler:
-    def __init__(self):
+    def __init__(self, sandbox_lists=None):
+        # SandboxListsClient: the functions from the sandbox, with the user modules' functions
+        self._sandbox_lists = sandbox_lists
 
         all_functions = get_all_plugin_sandbox_functions()
 
@@ -51,7 +53,28 @@ class PryiWebUISandboxFunctionsRouteHandler:
             return res.json(self.get_function_signatures())
 
         if path == "all_functions.json":
+            if self._sandbox_lists is not None:
+                text = await self._sandbox_lists.async_call("getf_sandbox_functions")
+                if text is not None:
+                    return res.raw(text, content_type="application/json")
             return res.json(self.get_all_functions())
+
+        if path == "procedures.json":
+            # The procedures execute_procedure runs, including user module procedures (module.name)
+            text = None
+            if self._sandbox_lists is not None:
+                text = await self._sandbox_lists.async_call("getf_procedures")
+            if text is None:
+                raise NotFound("The sandbox is not available")
+            return res.raw(text, content_type="application/json")
+
+        if path == "user_module_diagnostics.json":
+            text = None
+            if self._sandbox_lists is not None:
+                text = await self._sandbox_lists.async_call("getf_user_module_diagnostics")
+            if text is None:
+                raise NotFound("The sandbox is not available")
+            return res.raw(text, content_type="application/json")
 
         sandbox_function_match = re.match("^sandbox_function_([0-9a-zA-Z_]+)\\.json$", path)
         if sandbox_function_match is not None:

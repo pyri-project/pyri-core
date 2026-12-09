@@ -12,13 +12,21 @@ from pyri.plugins.sandbox_functions import get_all_plugin_sandbox_functions
 from pyri.plugins.blockly import get_all_blockly_blocks
 from pyri.sandbox_context import call_procedure  # noqa: F401  (re-exported for plugins)
 from pyri import user_module as um
+from pyri.plugins.blockly import get_all_blockly_categories, blockly_block_to_json, build_blockly_toolbox
+from pyri.plugins.sandbox_functions import sandbox_functions_info
 from .user_modules import (
     UserModuleRegistry,
     StoredProcedureProxy,
     query_names,
     PROCEDURE_DEVICE,
     PROCEDURE_TAGS,
+    USER_MODULE_DEVICE,
+    stored_procedure_info,
+    module_procedure_info,
+    procedure_call_block,
+    procedures_toolbox_category,
 )
+import json
 
 import copy
 import sys
@@ -83,6 +91,10 @@ class PyriSandbox:
         self._procedure_output_type = self._node.GetStructureType("tech.pyri.sandbox.ProcedureOutput")
         self._procedure_output_list_type = self._node.GetStructureType("tech.pyri.sandbox.ProcedureOutputList")
 
+        self._lists_lock = threading.Lock()
+        self._lists = None
+        self._lists_key_value = None
+
     def execute_procedure(self, procedure_name, params):
         try:
             if _valid_name_re.fullmatch(procedure_name) is None:
@@ -125,6 +137,71 @@ class PyriSandbox:
                 self._output_codes["error"],
             )
             raise
+
+    # The lists of blocks, functions and procedures that editors use. They include the user modules and the generated
+    # procedure call blocks, so they are built here and cached until a procedure or user module changes.
+
+    def _lists_key(self, var_storage):
+        infos = var_storage.query_variables_info(
+            json.dumps({"device": {"$in": [PROCEDURE_DEVICE, USER_MODULE_DEVICE]}})
+        )
+        key = []
+        for i in infos:
+            t = i.updated_on
+            key.append((i.device, i.name, i.uid, int(t[0]["seconds"]), int(t[0]["nanoseconds"]), tuple(sorted(i.tags))))
+        return tuple(sorted(key))
+
+    def _get_lists(self, registry=None):
+        """The editor lists. registry: the user modules of the running procedure, already loaded"""
+        var_storage = self._device_manager.get_device_client("variable_storage", 1)
+        key = self._lists_key(var_storage)
+        with self._lists_lock:
+            if self._lists is not None and self._lists_key_value == key:
+                return self._lists
+        if registry is not None:
+            lists = _SandboxLists(var_storage, registry)
+        else:
+            reg = UserModuleRegistry.from_variable_storage(var_storage)
+            if reg.enter(blocking=False):
+                try:
+                    reg.load_all(reserved_names=self._reserved_names(var_storage))
+                    lists = _SandboxLists(var_storage, reg)
+                finally:
+                    reg.__exit__(None, None, None)
+            else:
+                # A procedure is running with its own modules loaded: use the lists it made, or list without modules
+                with self._lists_lock:
+                    if self._lists is not None:
+                        return self._lists
+                lists = _SandboxLists(var_storage, UserModuleRegistry({}))
+                lists.diagnostics.append(
+                    "User modules are not listed while a procedure runs: refresh the lists after it finishes"
+                )
+                return lists
+        with self._lists_lock:
+            self._lists = lists
+            self._lists_key_value = key
+        return lists
+
+    def _reserved_names(self, var_storage):
+        return list(get_all_plugin_sandbox_functions().keys()) + query_names(
+            var_storage, PROCEDURE_DEVICE, PROCEDURE_TAGS
+        )
+
+    def getf_blockly_blocks(self):
+        return self._get_lists().blocks_json
+
+    def getf_blockly_toolbox(self):
+        return self._get_lists().toolbox_json
+
+    def getf_sandbox_functions(self):
+        return self._get_lists().functions_json
+
+    def getf_procedures(self):
+        return self._get_lists().procedures_json
+
+    def getf_user_module_diagnostics(self):
+        return json.dumps(self._get_lists().diagnostics)
 
     def stop_all(self):
         with self._lock:
@@ -234,6 +311,59 @@ class PyriSandboxStoppedError(BaseException):
     pass
 
 
+class _SandboxLists:
+    """Blocks, toolbox, sandbox functions and procedures, with the user modules of a loaded registry"""
+
+    def __init__(self, var_storage, registry):
+        plugin_functions = get_all_plugin_sandbox_functions()
+        self.diagnostics = list(registry.diagnostics)
+
+        procedures = []
+        for name in query_names(var_storage, PROCEDURE_DEVICE, PROCEDURE_TAGS):
+            try:
+                tags = var_storage.getf_variable_tags(PROCEDURE_DEVICE, name)
+                kind = "pyri" if "procedure:pyri" in tags else "blockly"
+                src = var_storage.getf_variable_value(PROCEDURE_DEVICE, name).data
+                info = stored_procedure_info(name, kind, src)
+            except Exception as e:
+                info = {"name": name, "kind": "unknown", "module": None, "parameters": [], "doc": "", "error": str(e)}
+            if "error" in info:
+                self.diagnostics.append(f'Procedure "{name}": {info["error"]}')
+            procedures.append(info)
+        for module_name in sorted(registry.procedures):
+            for p_name in sorted(registry.procedures[module_name]):
+                procedures.append(module_procedure_info(module_name, registry.procedures[module_name][p_name]))
+        self.procedures = procedures
+
+        self.call_blocks = {}
+        for info in procedures:
+            b = procedure_call_block(info)
+            self.call_blocks[b.name] = b
+
+        module_blocks = registry.blockly_blocks()
+        self.diagnostics.extend(d for d in registry.diagnostics if d not in self.diagnostics)
+        blocks = dict(get_all_blockly_blocks())
+        for n, b in module_blocks.items():
+            if n in blocks:
+                self.diagnostics.append(f'Blockly block "{n}" of a user module conflicts with a plugin block')
+                continue
+            blocks[n] = b
+        categories = dict(get_all_blockly_categories())
+        for n, c in registry.blockly_category_objects().items():
+            categories.setdefault(n, c)
+        toolbox = build_blockly_toolbox(blocks, categories, [procedures_toolbox_category(self.call_blocks)])
+
+        self.blocks = dict(blocks)
+        self.blocks.update(self.call_blocks)
+        functions = dict(registry.sandbox_functions)
+        functions.update(plugin_functions)
+
+        self.blocks_json = json.dumps([blockly_block_to_json(b) for b in self.blocks.values()])
+        self.toolbox_json = json.dumps(toolbox)
+        self.functions_json = json.dumps({"all_functions": sandbox_functions_info(functions)})
+        self.procedures_json = json.dumps(procedures)
+
+
 class _ProcedureRun:
     """The names one run's procedures can use, and the stored procedures it has compiled"""
 
@@ -262,9 +392,7 @@ class _ProcedureRun:
         self._globals = g
 
     def blockly_blocks(self):
-        blocks = dict(get_all_blockly_blocks())
-        blocks.update(self._registry.blockly_blocks())
-        return blocks
+        return self._sandbox._get_lists(self._registry).blocks
 
     def load_stored(self, name):
         """Compile a stored procedure in its own globals and return its function"""

@@ -1,52 +1,39 @@
 import sanic.response as res
 from sanic.exceptions import NotFound
 import re
-from pyri.plugins.blockly import get_all_blockly_blocks, get_all_blockly_categories, blockly_block_to_json
-import importlib.resources
+from pyri.plugins.blockly import (
+    get_all_blockly_blocks,
+    get_all_blockly_categories,
+    blockly_block_to_json,
+    build_blockly_toolbox,
+)
 import json
 
 
 class PryiWebUIBlocklyBlocksRouteHandler:
-    def __init__(self):
-
-        pass
+    def __init__(self, sandbox_lists=None):
+        # SandboxListsClient: the lists from the sandbox, with user modules and procedure call blocks
+        self._sandbox_lists = sandbox_lists
 
     def get_block_names(self):
         return list(get_all_blockly_blocks().keys())
 
     def get_toolbox_json(self):
-        blocks_by_category = dict()
-        all_blocks = get_all_blockly_blocks()
-
-        for b in all_blocks.values():
-            if b.category not in blocks_by_category:
-                blocks_by_category[b.category] = [b]
-            else:
-                blocks_by_category[b.category].append(b)
-
-        toolbox_json_text = importlib.resources.files(__package__).joinpath("blockly_standard_toolbox.json").read_text()
-        toolbox_json = json.loads(toolbox_json_text)
-
-        cat = get_all_blockly_categories()
-        for c in cat.values():
-            c_json = c.blockly_json
-            if isinstance(c_json, str):
-                c_json = json.loads(c_json)
-            c_name = c_json["name"]
-            if c_name in blocks_by_category:
-                contents = []
-                for b in blocks_by_category[c_name]:
-                    contents.append({"kind": "block", "type": b.name})
-                c_json["contents"] = contents
-            toolbox_json["contents"].append(c_json)
-        return json.dumps(toolbox_json)
+        """The plugin blocks only (used when the sandbox can't be reached)"""
+        return json.dumps(build_blockly_toolbox(get_all_blockly_blocks(), get_all_blockly_categories()))
 
     def get_blocks_json(self):
+        """The plugin blocks only (used when the sandbox can't be reached)"""
         all_blocks = get_all_blockly_blocks()
         all_blocks_json = []
         for b in all_blocks.values():
             all_blocks_json.append(blockly_block_to_json(b))
         return json.dumps(all_blocks_json)
+
+    async def _from_sandbox(self, function_name):
+        if self._sandbox_lists is None:
+            return None
+        return await self._sandbox_lists.async_call(function_name)
 
     async def handler(self, request, path=None):
         if path is None:
@@ -56,11 +43,12 @@ class PryiWebUIBlocklyBlocksRouteHandler:
             raise NotFound(path)
 
         if path == "toolbox.json":
-            # TODO: add additional blocks and categories
-            return res.raw(self.get_toolbox_json(), content_type="application/json")
+            text = await self._from_sandbox("getf_blockly_toolbox") or self.get_toolbox_json()
+            return res.raw(text, content_type="application/json")
 
         if path == "pyri_blocks.json":
-            return res.raw(self.get_blocks_json(), content_type="application/json")
+            text = await self._from_sandbox("getf_blockly_blocks") or self.get_blocks_json()
+            return res.raw(text, content_type="application/json")
 
         # blockdef_match = re.match("^blockdef_([0-9a-zA-Z_]+)\\.json$",path)
         # if blockdef_match is not None:

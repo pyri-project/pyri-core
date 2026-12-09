@@ -188,3 +188,108 @@ def test_restricted_code_calls_modules_and_procedures():
         with _scope([]):
             with pytest.raises(AttributeError, match='no procedure "base"'):
                 bad()
+
+
+def test_stored_procedure_info():
+    from pyri.sandbox.user_modules import stored_procedure_info
+
+    info = stored_procedure_info("p", "pyri", 'def h():\n    pass\ndef p(a, b):\n    """Doc line"""\n    pass\n')
+    assert info["parameters"] == [{"name": "a", "type": "any"}, {"name": "b", "type": "any"}]
+    assert info["doc"] == "Doc line"
+    blockly = {
+        "blocks": {
+            "blocks": [
+                {"type": "procedures_defnoreturn", "fields": {"NAME": "q"}, "extraState": {"params": [{"name": "x"}]}}
+            ]
+        }
+    }
+    import json
+
+    assert stored_procedure_info("q", "blockly", json.dumps(blockly))["parameters"] == [{"name": "x", "type": "any"}]
+    assert "error" in stored_procedure_info("p", "pyri", "def p(:\n")
+
+
+def test_procedure_call_blocks_compile():
+    """A Blockly procedure calls a stored procedure and a module procedure through the generated call blocks"""
+    import json
+    from pyri.plugins.blockly import get_all_blockly_blocks, get_all_blockly_categories, build_blockly_toolbox
+    from pyri.sandbox.blockly_compiler import BlocklyCompiler
+    from pyri.sandbox.user_modules import (
+        stored_procedure_info,
+        module_procedure_info,
+        procedure_call_block,
+        procedures_toolbox_category,
+    )
+
+    with UserModuleRegistry({"base": BASE, "cell_utils": CELL_UTILS}) as reg:
+        reg.load_all()
+        infos = [
+            stored_procedure_info("other", "pyri", "def other(a, b):\n    pass\n"),
+            module_procedure_info("cell_utils", reg.procedures["cell_utils"]["pick"]),
+        ]
+    call_blocks = {}
+    for i in infos:
+        b = procedure_call_block(i)
+        call_blocks[b.name] = b
+    assert set(call_blocks) == {"procedure_call_other", "procedure_call_cell_utils__pick"}
+
+    toolbox = build_blockly_toolbox(
+        get_all_blockly_blocks(), get_all_blockly_categories(), [procedures_toolbox_category(call_blocks)]
+    )
+    proc_cat = toolbox["contents"][-1]
+    assert proc_cat["name"] == "Procedures"
+    assert proc_cat["contents"][0] == {"kind": "block", "type": "procedure_call_other"}
+    assert proc_cat["contents"][1]["name"] == "cell_utils"
+
+    blocks = dict(get_all_blockly_blocks())
+    blocks.update(call_blocks)
+
+    def num(n, i):
+        return {"block": {"type": "math_number", "id": i, "fields": {"NUM": n}}}
+
+    src = json.dumps(
+        {
+            "blocks": {
+                "languageVersion": 0,
+                "blocks": [
+                    {
+                        "type": "procedures_defnoreturn",
+                        "id": "proc",
+                        "fields": {"NAME": "main"},
+                        "inputs": {
+                            "STACK": {
+                                "block": {
+                                    "type": "procedure_call_other",
+                                    "id": "c1",
+                                    "inputs": {"A": num(1, "n1"), "B": num(2, "n2")},
+                                    "next": {
+                                        "block": {
+                                            "type": "procedure_call_cell_utils__pick",
+                                            "id": "c2",
+                                            "inputs": {
+                                                "SLOT": num(3, "n3"),
+                                                "FAST": {
+                                                    "block": {
+                                                        "type": "logic_boolean",
+                                                        "id": "b",
+                                                        "fields": {"BOOL": "TRUE"},
+                                                    }
+                                                },
+                                            },
+                                        }
+                                    },
+                                }
+                            }
+                        },
+                    }
+                ],
+            }
+        }
+    )
+    compiler = BlocklyCompiler()
+    try:
+        py = compiler.compile("main", src, blocks)
+    finally:
+        compiler.close()
+    assert "other(1, 2)" in py
+    assert "cell_utils.pick(3, True)" in py

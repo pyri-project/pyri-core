@@ -25,3 +25,19 @@ def get_all_plugin_sandbox_functions() -> Dict[str, Callable]:
         "sandbox function",
         ((f.get_plugin_name(), f.get_sandbox_functions()) for f in get_sandbox_functions_plugin_factories()),
     )
+
+
+def sandbox_functions_info(functions: Dict[str, Callable]) -> List[dict]:
+    """name, full_signature and docstring of each sandbox function, for editors"""
+    import inspect
+    import re
+
+    ret = []
+    for f, v in functions.items():
+        name = re.sub("[^0-9a-zA-Z_]+", "", f)
+        try:
+            sig = str(inspect.signature(v))
+        except (TypeError, ValueError):
+            sig = "(...)"
+        ret.append({"name": name, "full_signature": name + sig, "docstring": inspect.getdoc(v) or ""})
+    return ret

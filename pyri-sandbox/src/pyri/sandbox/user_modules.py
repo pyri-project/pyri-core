@@ -126,6 +126,20 @@ class UserModuleRegistry:
             sources[n] = var_storage.getf_variable_value(USER_MODULE_DEVICE, n).data
         return cls(sources)
 
+    def enter(self, blocking=True):
+        """Enter the registry; with blocking=False, return False instead of waiting for another run's modules"""
+        if not _load_lock.acquire(blocking=blocking):
+            return False
+        self._locked = True
+        try:
+            self._remove_modules()
+            self._finder = UserModuleFinder(self.sources)
+            sys.meta_path.insert(0, self._finder)
+        except BaseException:
+            self.__exit__(None, None, None)
+            raise
+        return True
+
     def __enter__(self):
         _load_lock.acquire()
         self._locked = True
@@ -225,3 +239,99 @@ class UserModuleRegistry:
 def query_names(var_storage, device, tags) -> List[str]:
     res = var_storage.query_variables(json.dumps({"device": device, "tags": {"$in": list(tags)}}))
     return [r.name for r in res]
+
+
+PROCEDURES_CATEGORY = "Procedures"
+PROCEDURES_COLOUR = 290
+
+
+def stored_procedure_info(name, kind, src) -> dict:
+    """The listing entry of a stored procedure: its parameters come from its def (PyRI) or its procedure block
+    (Blockly). A source that can't be parsed gives no parameters and an error."""
+    info = {"name": name, "kind": kind, "module": None, "parameters": [], "doc": ""}
+    try:
+        if kind == "pyri":
+            import ast
+
+            for node in ast.parse(src).body:
+                if isinstance(node, ast.FunctionDef) and node.name == name:
+                    info["parameters"] = [{"name": a.arg, "type": "any"} for a in node.args.args]
+                    info["doc"] = ast.get_docstring(node) or ""
+                    break
+        else:
+            workspace = json.loads(src)
+            for b in workspace.get("blocks", {}).get("blocks", []):
+                if b.get("type") in ("procedures_defnoreturn", "procedures_defreturn"):
+                    if b.get("fields", {}).get("NAME") == name:
+                        params = (b.get("extraState") or {}).get("params", [])
+                        info["parameters"] = [{"name": p["name"], "type": "any"} for p in params]
+                        break
+    except Exception as e:
+        info["error"] = f"Could not read the procedure: {e}"
+    return info
+
+
+def module_procedure_info(module_name, p: um.ProcedureInfo) -> dict:
+    import inspect
+
+    return {
+        "name": f"{module_name}.{p.name}",
+        "kind": "module",
+        "module": module_name,
+        "parameters": [{"name": n, "type": t.__name__} for n, t in p.parameters],
+        "doc": inspect.getdoc(p.func) or "",
+    }
+
+
+def procedure_call_block_type(procedure_name):
+    return "procedure_call_" + procedure_name.replace(".", "__")
+
+
+def procedure_call_block(info) -> PyriBlocklyBlock:
+    """A generated statement block that calls a procedure. Its inputs are the procedure's parameters."""
+    from pyri.plugins.blockly import PyriBlocklyBlockArgument
+
+    args0 = []
+    message = f"call {info['name']}"
+    for i, p in enumerate(info["parameters"]):
+        message += f" {p['name']} %{i + 1}"
+        args0.append({"type": "input_value", "name": p["name"].upper()})
+    tooltip = info["doc"].strip().splitlines()[0] if info["doc"].strip() else f"Call procedure {info['name']}"
+    block_type = procedure_call_block_type(info["name"])
+    blockly_json = {
+        "type": block_type,
+        "message0": message,
+        "args0": args0,
+        "previousStatement": None,
+        "nextStatement": None,
+        "inputsInline": len(args0) <= 3,
+        "colour": PROCEDURES_COLOUR,
+        "tooltip": tooltip,
+        "helpUrl": "",
+    }
+    category = PROCEDURES_CATEGORY if info["module"] is None else f"{PROCEDURES_CATEGORY}/{info['module']}"
+    return PyriBlocklyBlock(
+        name=block_type,
+        category=category,
+        docstring=info["doc"],
+        blockly_json=blockly_json,
+        python_generator=None,
+        sandbox_function_name=info["name"],
+        sandbox_function_arguments=[
+            PyriBlocklyBlockArgument(a["name"], p["name"], "code") for a, p in zip(args0, info["parameters"])
+        ],
+    )
+
+
+def procedures_toolbox_category(call_blocks) -> dict:
+    """The "Procedures" toolbox category: stored procedures, then one sub-category per user module"""
+    contents = []
+    modules = {}
+    for b in call_blocks.values():
+        if b.category == PROCEDURES_CATEGORY:
+            contents.append({"kind": "block", "type": b.name})
+        else:
+            modules.setdefault(b.category.split("/", 1)[1], []).append({"kind": "block", "type": b.name})
+    for m in sorted(modules):
+        contents.append({"kind": "category", "name": m, "colour": str(PROCEDURES_COLOUR), "contents": modules[m]})
+    return {"kind": "category", "name": PROCEDURES_CATEGORY, "colour": str(PROCEDURES_COLOUR), "contents": contents}
