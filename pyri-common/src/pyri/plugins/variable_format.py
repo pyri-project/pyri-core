@@ -98,8 +98,14 @@ class VariableFormatContext:
         # A robotraconteur_json.TypeRegistry of the node's types, or None
         self.registry = registry
         self.device = device
-        # The format options of the call, such as {"robdefs": True}
+        # The format options of the call, as plain values, such as {"robdefs": True}. Import: "split" (bool) is for a
+        # map of variables without PyRI's metadata: one variable per entry (True, the default), or one variable
         self.options = dict(options or {})
+        # Import: what the plugin found out about the file, for the client (VariableImportResult.extended), with the
+        # keys of pyri.util.variable_files: FILE_IS_MAP, FILE_NEEDS_DATATYPE (set it before raising
+        # VariableFormatError when the file doesn't give the datatype and none was given). The service sets
+        # FILE_HAS_METADATA itself
+        self.file_info: Dict[str, bool] = {}
         self._check_datatype = check_datatype
 
     def check_datatype(self, datatype: str) -> None:

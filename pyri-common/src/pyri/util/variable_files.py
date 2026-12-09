@@ -244,3 +244,72 @@ def import_summary(result) -> str:
         if counts.get(a)
     )
     return "\n".join(([head[0].upper() + head[1:]] if head else []) + import_summary_lines(result))
+
+
+# --- Import options and the facts the service reports about a file
+
+PERSISTENCE_NAMES = ["temporary", "normal", "persistent", "const"]
+PROTECTION_NAMES = ["private", "read_only", "read_write"]
+
+# Keys of VariableImportResult.extended (string values "true"/"false"), set by the dry run:
+# the file is a map of variables (varvalue{string}) without PyRI's export metadata: the "split" option chooses one
+# variable per entry (the default) or one varvalue{string} variable
+FILE_IS_MAP = "map"
+# the file doesn't give the datatype (such as plain JSON without $type): import with a datatype
+FILE_NEEDS_DATATYPE = "needs_datatype"
+# the file has PyRI's variable metadata (doc, tags, persistence, protection); "false" for a file from elsewhere
+FILE_HAS_METADATA = "metadata"
+
+
+def import_options(
+    split: Optional[bool] = None,
+    doc: Optional[str] = None,
+    tags: Optional[List[str]] = None,
+    persistence: Optional[str] = None,
+    default_protection: Optional[str] = None,
+) -> dict:
+    """The options of import_variables (varvalue{string}), leaving out the ones that are None.
+
+    split: for a map of variables without PyRI's export metadata, one variable per entry (True, the default) or one
+    varvalue{string} variable. doc, tags, persistence ("temporary", "normal", "persistent") and default_protection
+    ("private", "read_only", "read_write"): replace what the file says (or the defaults), for every imported variable
+    """
+    import RobotRaconteur as RR
+
+    out = {}
+    if split is not None:
+        out["split"] = RR.VarValue(bool(split), "bool")
+    if doc is not None:
+        out["doc"] = RR.VarValue(str(doc), "string")
+    if tags is not None:
+        out["tags"] = RR.VarValue([str(t) for t in tags], "string{list}")
+    if persistence:
+        out["persistence"] = RR.VarValue(str(persistence), "string")
+    if default_protection:
+        out["default_protection"] = RR.VarValue(str(default_protection), "string")
+    return out
+
+
+def plain_option(v):
+    """An option's value without its VarValue: a 1-element array as its element, an array as a list"""
+    if hasattr(v, "datatype") and hasattr(v, "data"):
+        v = v.data
+    if isinstance(v, np.ndarray):
+        return v.reshape(-1)[0].item() if v.size == 1 else v.tolist()
+    if isinstance(v, np.generic):
+        return v.item()
+    return v
+
+
+def result_flags(result) -> dict:
+    """VariableImportResult.extended as {key: bool} (the FILE_* keys)"""
+    out = {}
+    for k, v in dict(getattr(result, "extended", None) or {}).items():
+        v = plain_option(v)
+        out[k] = v if isinstance(v, bool) else str(v).lower() == "true"
+    return out
+
+
+def parse_tags(text: str) -> List[str]:
+    """Tags typed by the user, separated by commas or spaces"""
+    return [t for t in re.split(r"[,\s]+", text or "") if t]

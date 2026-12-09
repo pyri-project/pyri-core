@@ -13,7 +13,14 @@ from pyri.plugins.variable_format import (
     PyriVariableFormatPluginFactory,
     VariableFormatInfo,
 )
-from pyri.util.variable_files import PartAssembler, make_part, new_file_info, split_parts
+from pyri.util.variable_files import (
+    PartAssembler,
+    import_options,
+    make_part,
+    new_file_info,
+    result_flags,
+    split_parts,
+)
 from pyri.util.variable_storage import new_variable_definition
 from pyri.variable_storage import exchange as exchange_mod
 from pyri.variable_storage.storage import VariableStorageDB
@@ -51,9 +58,20 @@ def export(db, names, fmt, options=None):
 
 
 def do_import(
-    node, db, data, filename, name="", datatype="", select=(), overwrite=False, dry_run=False, fmt="", chunk=1000
+    node,
+    db,
+    data,
+    filename,
+    name="",
+    datatype="",
+    select=(),
+    overwrite=False,
+    dry_run=False,
+    fmt="",
+    chunk=1000,
+    options=None,
 ):
-    g = db.import_variables(DEV, name, datatype, list(select), overwrite, dry_run, {})
+    g = db.import_variables(DEV, name, datatype, list(select), overwrite, dry_run, options or {})
     res = None
     for off, c in split_parts(data, chunk):
         info = new_file_info(node, None, filename, fmt, "", len(data)) if off == 0 else None
@@ -169,6 +187,82 @@ def test_plain_rr_json_document(env):
     doc = {"$type": "double", "$value": 2.5, "$other-tool": {"a": 1}}
     res = do_import(node, db, json.dumps(doc).encode(), "v.json")
     assert res.ok and value(db, "v")[0] == 2.5
+
+
+def test_map_from_elsewhere(env):
+    # A varvalue{string} without $pyri-export: one variable per entry, or (split False) one variable
+    node, db = env
+    doc = {
+        "$type": "varvalue{string}",
+        "$value": {"a": {"$type": "double", "$value": 1.5}, "b": {"$type": "string", "$value": "x"}},
+    }
+    data = json.dumps(doc).encode()
+    res = do_import(node, db, data, "m.json", dry_run=True)
+    assert res.ok and actions(res) == {"a": "add", "b": "add"}
+    assert result_flags(res) == {"map": True, "metadata": False}
+    res = do_import(node, db, data, "m.json", options=import_options(split=False))
+    assert res.ok and actions(res) == {"m": "add"}
+    assert db.getf_variable_info(DEV, "m").datatype == "varvalue{string}"
+    assert value(db, "m")["b"].data == "x"
+    # A PyRI export isn't a map from elsewhere
+    add(node, db, "e1", "double", np.array([1.0]))
+    add(node, db, "e2", "double", np.array([2.0]))
+    exported, _ = export(db, ["e1", "e2"], "rr-json")
+    res = do_import(node, db, exported, "e.json", dry_run=True, overwrite=True)
+    assert result_flags(res) == {"metadata": True}
+
+
+def test_plain_json_needs_datatype(env):
+    node, db = env
+    res = do_import(node, db, b"[1, 2, 3]", "p.json", dry_run=True)
+    assert not res.ok and result_flags(res).get("needs_datatype") is True
+    res = do_import(node, db, b"[1, 2, 3]", "p.json", datatype="int32[]")
+    assert res.ok and actions(res) == {"p": "add"}
+    np.testing.assert_array_equal(value(db, "p"), [1, 2, 3])
+    res = do_import(node, db, b"2.5", "s.json", datatype="double")
+    assert res.ok and value(db, "s")[0] == 2.5
+    # Nested lists are a multidimensional array, row by row
+    res = do_import(node, db, b"[[1, 2, 3], [4, 5, 6]]", "md.json", datatype="double[*]")
+    assert res.ok, res.items[0].message
+    np.testing.assert_array_equal(value(db, "md"), [[1, 2, 3], [4, 5, 6]])
+    res = do_import(node, db, b"[[1, 2], [3]]", "bad.json", datatype="double[*]")
+    assert not res.ok and "rectangular" in res.items[0].message
+    res = do_import(node, db, b'"hello"', "h.json", datatype="string")
+    assert res.ok and value(db, "h") == "hello"
+
+
+def test_metadata_options(env):
+    node, db = env
+    doc = {"$type": "double", "$value": 1.0}
+    opts = import_options(doc="from a test", tags=[], persistence="persistent", default_protection="read_only")
+    res = do_import(node, db, json.dumps(doc).encode(), "md1.json", options=opts)
+    assert res.ok and result_flags(res)["metadata"] is False
+    info = db.getf_variable_info(DEV, "md1")
+    assert info.doc == "from a test" and int(info.persistence) == 2 and int(info.default_protection) == 1
+    # They replace the file's metadata too
+    doc = {"$type": "double", "$pyri-variable": {"doc": "file doc", "persistence": "temporary"}, "$value": 1.0}
+    res = do_import(node, db, json.dumps(doc).encode(), "md2.json", options=import_options(doc="mine"))
+    assert res.ok and result_flags(res)["metadata"] is True
+    info = db.getf_variable_info(DEV, "md2")
+    assert info.doc == "mine" and int(info.persistence) == 0
+    # Undefined tags are left out, as from a file
+    res = do_import(node, db, json.dumps(doc).encode(), "md3.json", options=import_options(tags=["nope:x"]))
+    assert res.ok and "left out" in res.items[0].message
+    with pytest.raises(RR.InvalidArgumentException):
+        do_import(node, db, json.dumps(doc).encode(), "md4.json", options=import_options(persistence="forever"))
+
+
+def test_options_are_plain_for_plugins(env):
+    # A VarValue(False) option is False for the plugin, not a truthy VarValue
+    node, db = env
+    ident = node.NewStructure("com.robotraconteur.identifier.Identifier")
+    ident.name = "o"
+    ident.uuid = np.zeros((1,), dtype=node.GetNamedArrayDType("com.robotraconteur.uuid.UUID"))
+    add(node, db, "o", "com.robotraconteur.identifier.Identifier", ident)
+    data, _ = export(db, ["o"], "rr-json", {"robdefs": RR.VarValue(False, "bool")})
+    assert "$robotraconteur-robdef" not in json.loads(data)
+    data, _ = export(db, ["o"], "rr-json", {"robdefs": RR.VarValue(True, "bool")})
+    assert "$robotraconteur-robdef" in json.loads(data)
 
 
 # --- Import rules

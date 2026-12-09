@@ -25,7 +25,10 @@ from pyri.plugins.variable_format import (
 from pyri.util import simple_values
 from pyri.util.variable_files import (
     CHUNK_SIZE,
+    FILE_HAS_METADATA,
     MAX_PART_SIZE,
+    PERSISTENCE_NAMES,
+    PROTECTION_NAMES,
     VARIABLE_NAME_RE,
     PartAssembler,
     default_export_filename,
@@ -34,6 +37,7 @@ from pyri.util.variable_files import (
     make_part,
     name_from_filename,
     new_file_info,
+    plain_option,
 )
 from pyri.util.variable_storage import new_variable_definition
 
@@ -44,8 +48,8 @@ DEFAULT_MAX_FILE_SIZE = 64 * 1024 * 1024
 MAX_ACTIVE_UPLOADS = 8
 IDLE_UPLOAD_SECONDS = 300
 
-PERSISTENCE_NAMES = ["temporary", "normal", "persistent", "const"]
-PROTECTION_NAMES = ["private", "read_only", "read_write"]
+# Import options the service applies to every imported variable, replacing what the file says
+METADATA_OPTIONS = ("doc", "tags", "persistence", "default_protection")
 
 
 class VariableExchange:
@@ -98,7 +102,7 @@ class VariableExchange:
             node=self._node,
             registry=self.registry(),
             device=device,
-            options=dict(options or {}),
+            options={k: plain_option(v) for k, v in dict(options or {}).items()},
             check_datatype=self.check_datatype,
         )
 
@@ -222,6 +226,10 @@ class VariableExchange:
                 self.check_datatype(datatype)
             except VariableFormatError as e:
                 raise RR.InvalidArgumentException(str(e))
+        try:
+            metadata_options(options)
+        except ValueError as e:
+            raise RR.InvalidArgumentException(str(e))
         gen = ImportPartsGenerator(
             self,
             dict(
@@ -288,9 +296,12 @@ class VariableExchange:
             raise RR.InvalidArgumentException(f"Importing {info.display_name} needs the datatype")
 
         try:
-            imported = factory.import_variables(
-                format_id, self._context(device, options), data, filename or "", datatype or "", name or ""
-            )
+            overrides = metadata_options(options)
+        except ValueError as e:
+            raise RR.InvalidArgumentException(str(e))
+        ctx = self._context(device, options)
+        try:
+            imported = factory.import_variables(format_id, ctx, data, filename or "", datatype or "", name or "")
         except (VariableFormatError, ValueError) as e:
             res.items = [self._error_item(name or name_from_filename(filename), str(e))]
             res.ok = False
@@ -301,6 +312,21 @@ class VariableExchange:
             res.items = [self._error_item(name or name_from_filename(filename), f"reading the file failed: {e}")]
             res.ok = False
             return res
+        finally:
+            res.extended = _flags(ctx.file_info)
+        res.extended.update(
+            _flags(
+                {
+                    FILE_HAS_METADATA: any(
+                        x is not None
+                        for iv in imported
+                        for x in (iv.doc, iv.tags, iv.persistence, iv.default_protection)
+                    )
+                }
+            )
+        )
+        if overrides:
+            imported = [iv._replace(**overrides) for iv in imported]
 
         plans = self._plan(imported, info, filename, device, name, datatype, select, overwrite)
         res.items = [p["item"] for p in plans]
@@ -573,6 +599,36 @@ class ImportPartsGenerator:
 
 
 # --- Values
+
+
+def _flags(d):
+    """{key: bool} as VariableImportResult.extended: string VarValues "true" or "false" """
+    return {k: RR.VarValue("true" if v else "false", "string") for k, v in d.items()}
+
+
+def metadata_options(options) -> dict:
+    """The doc, tags, persistence and default_protection of import options, checked, as ImportedVariable fields.
+    Raises ValueError"""
+    out = {}
+    for k, v in dict(options or {}).items():
+        if k not in METADATA_OPTIONS:
+            continue
+        v = plain_option(v)
+        if k == "tags":
+            if isinstance(v, str):
+                v = [t for t in v.replace(",", " ").split() if t]
+            if not isinstance(v, (list, tuple)) or not all(isinstance(t, str) for t in v):
+                raise ValueError("the tags option must be a list of strings")
+            out[k] = tuple(v)
+        elif not isinstance(v, str):
+            raise ValueError(f"the {k} option must be a string")
+        elif k == "persistence" and v and v not in PERSISTENCE_NAMES:
+            raise ValueError(f"invalid persistence {v!r} (expected one of {', '.join(PERSISTENCE_NAMES)})")
+        elif k == "default_protection" and v and v not in PROTECTION_NAMES:
+            raise ValueError(f"invalid default_protection {v!r} (expected one of {', '.join(PROTECTION_NAMES)})")
+        elif v or k == "doc":
+            out[k] = v
+    return out
 
 
 def _enum_name(names, v):

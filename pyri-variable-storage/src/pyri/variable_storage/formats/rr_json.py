@@ -20,6 +20,10 @@ Each envelope's "$type" is the variable's datatype (so a double is "double", not
 report it). rr-json-b64 writes numeric data as "$b64value", which keeps every bit. Other readers ignore the "$pyri-"
 metadata, as the encoding allows. Service definitions embedded in a file ("$robotraconteur-robdef") are never
 registered: the types must be known to the service.
+
+Import also reads files from elsewhere: any value document (a varvalue is the same envelope), a varvalue{string}
+map without "$pyri-export" (one variable per entry, or with the "split" option False, one varvalue{string} variable),
+and plain JSON without "$type" when the user gives the datatype.
 """
 
 import datetime
@@ -27,6 +31,7 @@ import importlib.metadata
 import json
 
 from pyri.plugins.variable_format import ImportedVariable, VariableFormatError, VariableFormatInfo
+from pyri.util.variable_files import FILE_IS_MAP, FILE_NEEDS_DATATYPE
 
 EXPORT_KEY = "$pyri-export"
 VARIABLE_KEY = "$pyri-variable"
@@ -195,22 +200,56 @@ def import_variables(format, ctx, data, filename, datatype, name):
         doc = json.loads(bytes(data).decode("utf-8-sig"))
     except (UnicodeDecodeError, ValueError) as e:
         raise VariableFormatError(f"not a JSON file: {e}") from None
-    if not isinstance(doc, dict) or not isinstance(doc.get("$type"), str):
-        raise VariableFormatError("not a Robot Raconteur JSON document: the root needs $type")
+    if not isinstance(doc, dict) or "$type" not in doc:
+        # Plain JSON, such as 2.5 or [1, 2, 3]: the value, without the envelope that says its type
+        if not datatype:
+            ctx.file_info[FILE_NEEDS_DATATYPE] = True
+            raise VariableFormatError("the file doesn't say its datatype (it has no $type): give the datatype")
+        return [_decode_variable(ctx, {"$type": datatype, "$value": _plain_value(doc, datatype)}, None, "the file")]
+    if not isinstance(doc["$type"], str):
+        raise VariableFormatError("not a Robot Raconteur JSON document: $type must be a string")
     try:
         rj.schema_version(doc)
     except Exception as e:
         raise VariableFormatError(str(e)) from None
     if doc["$type"].startswith("$"):
         raise VariableFormatError(f"a {doc['$type']} document holds no variables")
-    if EXPORT_KEY in doc and doc["$type"] == "varvalue{string}":
-        exp = doc[EXPORT_KEY]
-        if isinstance(exp, dict) and isinstance(exp.get("format"), int) and exp["format"] > EXPORT_FORMAT_VERSION:
-            raise VariableFormatError(
-                f"the file is a newer PyRI export (format {exp['format']}): update PyRI to import it"
-            )
+    if doc["$type"] == "varvalue{string}" and VARIABLE_KEY not in doc:
+        if EXPORT_KEY in doc:
+            exp = doc[EXPORT_KEY]
+            if isinstance(exp, dict) and isinstance(exp.get("format"), int) and exp["format"] > EXPORT_FORMAT_VERSION:
+                raise VariableFormatError(
+                    f"the file is a newer PyRI export (format {exp['format']}): update PyRI to import it"
+                )
+        else:
+            # A map of values from elsewhere: one variable per entry, unless the user wants it as one variable
+            ctx.file_info[FILE_IS_MAP] = True
+            if not ctx.options.get("split", True):
+                return [_decode_variable(ctx, doc, None, "the variable")]
         values = doc.get("$value")
         if not isinstance(values, dict):
             raise VariableFormatError("$value must be an object of variables")
         return [_decode_variable(ctx, env, k, k) for k, env in values.items()]
     return [_decode_variable(ctx, doc, None, "the variable")]
+
+
+def _plain_value(v, datatype):
+    """The "$value" for a plain JSON value read as datatype: nested lists for a multidimensional array become the
+    encoding's {"dims", "array"} (column-major)"""
+    from robotraconteur_json import parse_type
+
+    try:
+        t = parse_type(datatype)
+    except (ValueError, TypeError):
+        raise VariableFormatError(f"{datatype!r} isn't a valid datatype") from None
+    if t.array == "multidim" and isinstance(v, list):
+        import numpy as np
+
+        try:
+            a = np.array(v, dtype=object)
+        except ValueError:
+            a = None
+        if a is None or any(isinstance(x, list) for x in a.reshape(-1)):
+            raise VariableFormatError(f"the file's lists aren't a rectangular array, as {datatype} needs")
+        return {"dims": list(a.shape), "array": a.reshape(-1, order="F").tolist()}
+    return v

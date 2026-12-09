@@ -109,3 +109,21 @@ def test_format_registry():
     ctx.check_datatype("anything")  # no checker: accepts
     with pytest.raises(vf.VariableFormatError):
         a.export_variables("one", ctx, [])
+
+
+def test_import_options_and_flags():
+    import RobotRaconteur as RR
+
+    from pyri.util.variable_files import import_options, parse_tags, plain_option, result_flags
+
+    assert import_options() == {}
+    o = import_options(split=False, doc="", tags=["a:b"], persistence="normal", default_protection="")
+    assert set(o) == {"split", "doc", "tags", "persistence"}
+    assert plain_option(o["split"]) is False and plain_option(o["tags"]) == ["a:b"] and plain_option(o["doc"]) == ""
+    assert plain_option(np.array([3.5])) == 3.5 and plain_option(np.array([1, 2])) == [1, 2]
+
+    class Res:
+        extended = {"map": RR.VarValue("true", "string"), "metadata": RR.VarValue("false", "string")}
+
+    assert result_flags(Res()) == {"map": True, "metadata": False}
+    assert parse_tags(" a:b, c:d  e:f,") == ["a:b", "c:d", "e:f"]
