@@ -33,6 +33,7 @@ class PyriBlocklyBlockArgument(NamedTuple):
 
 _blockly_arguments_default_interpretation = {
     "field_input": PyriBlocklyBlockArgumentInterpretation.QUOTE,
+    "field_pyri_name": PyriBlocklyBlockArgumentInterpretation.QUOTE,
     "field_dropdown": PyriBlocklyBlockArgumentInterpretation.QUOTE,
     "field_checkbox": PyriBlocklyBlockArgumentInterpretation.BOOL,
     "field_colour": PyriBlocklyBlockArgumentInterpretation.INT,
@@ -41,6 +42,23 @@ _blockly_arguments_default_interpretation = {
     "field_variable": PyriBlocklyBlockArgumentInterpretation.CODE,
     "input_value": PyriBlocklyBlockArgumentInterpretation.CODE,
 }
+
+
+def pick_field(name: str, text: str, source: str, tags: List[str] = None, device_types: List[str] = None) -> dict:
+    """A block field for the name of a global variable, procedure, device, tag, bundle or configuration. In the WebUI,
+    clicking it opens a picker that lists the names (and still accepts a new one); elsewhere, such as in the Blockly
+    compiler, it is a plain text field (field_input). Its value is the name, quoted in the generated code.
+
+    source: global, procedure, device, tag, bundle or config. tags: for global, only list the variables with any of
+    these tags, such as ["kind:joint_pose"]. device_types: for device, only list the devices that implement any of
+    these fully qualified Robot Raconteur types."""
+    field = {"type": "field_pyri_name", "name": name, "text": text, "source": source}
+    if tags:
+        field["tags"] = list(tags)
+    if device_types:
+        field["device_types"] = list(device_types)
+    field["alt"] = {"type": "field_input", "name": name, "text": text}
+    return field
 
 
 class PyriBlocklyBlockFunctionSelector(NamedTuple):

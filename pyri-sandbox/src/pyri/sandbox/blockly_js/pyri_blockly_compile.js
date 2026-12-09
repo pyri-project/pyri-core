@@ -104,6 +104,11 @@
         return [code, Order.NONE];
     }
 
+    // The WebUI's name picker field (pick_field in pyri.plugins.blockly) compiles as the text field it is
+    if (!Blockly.registry.hasItem(Blockly.registry.Type.FIELD, 'field_pyri_name')) {
+        Blockly.fieldRegistry.register('field_pyri_name', Blockly.FieldTextInput);
+    }
+
     function loadBlock(b) {
         const name = (b.blockly_json && b.blockly_json.type) || b.name;
         try {

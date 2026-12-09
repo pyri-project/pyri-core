@@ -7,6 +7,7 @@ from pyri.plugins.blockly import (
     PyriBlocklyBlockArgument,
     PyriBlocklyBlockFunctionSelector,
     add_blockly_category,
+    pick_field,
 )
 from pyri.plugins.blockly import PyriBlocklyBlockArgumentInterpretation as argtype
 from typing import List, Dict, NamedTuple, TYPE_CHECKING
@@ -39,7 +40,7 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
             "type": "time_wait_for_completion",
             "message0": "wait for device %1 action to complete with %2 second timeout",
             "args0": [
-                {"type": "field_input", "name": "DEVICE_NAME", "text": "robot"},
+                pick_field("DEVICE_NAME", "robot", "device"),
                 {"type": "field_number", "name": "TIMEOUT", "value": 15, "min": 0, "max": 3600},
             ],
             "previousStatement": None,
@@ -381,7 +382,7 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
         blockly_json={
             "type": "global_variable_get",
             "message0": "global %1",
-            "args0": [{"type": "field_input", "name": "NAME", "text": "global_name"}],
+            "args0": [pick_field("NAME", "global_name", "global")],
             "output": None,
             "colour": 330,
             "tooltip": "Get a global variable",
@@ -397,7 +398,7 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
             "type": "global_variable_set",
             "message0": "global %1 %2",
             "args0": [
-                {"type": "field_input", "name": "NAME", "text": "global_name"},
+                pick_field("NAME", "global_name", "global"),
                 {"type": "input_value", "name": "VALUE"},
             ],
             "previousStatement": None,
@@ -450,7 +451,7 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
         blockly_json={
             "type": "global_variable_delete",
             "message0": "delete global %1",
-            "args0": [{"type": "field_input", "name": "NAME", "text": "global_name"}],
+            "args0": [pick_field("NAME", "global_name", "global")],
             "previousStatement": None,
             "nextStatement": None,
             "colour": 330,
@@ -476,7 +477,12 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
             blockly_json["nextStatement"] = None
         add_blockly_block(blocks, category="Globals", blockly_json=blockly_json, sandbox_function=sandbox_function)
 
+    # The source of the name picker of each field name; other fields (CATEGORY) are plain text
+    name_sources = {"NAME": "global", "TAG": "tag", "BUNDLE": "bundle", "CONFIG": "config"}
+
     def name_field(name="NAME", text="global_name"):
+        if name in name_sources:
+            return pick_field(name, text, name_sources[name])
         return {"type": "field_input", "name": name, "text": text}
 
     # Tags, bundles, configurations and queries (PLAN_0.5.md)

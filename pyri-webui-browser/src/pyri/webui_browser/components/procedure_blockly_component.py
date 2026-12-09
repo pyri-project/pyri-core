@@ -5,6 +5,8 @@ import traceback
 import asyncio
 
 from ..util import to_js2
+from .. import name_sources
+from pyodide.ffi import create_proxy
 
 from ..pyri_vue import PyriVue, VueComponent, vue_register_component, vue_data, vue_method, vue_prop
 from RobotRaconteur.Client import *
@@ -26,6 +28,31 @@ class PyriBlocklyEditorComponent(PyriVue):
 
     def __init__(self):
         super().__init__()
+        self._select_name_proxy = None
+
+    def _select_name(self, source, options_json, value):
+        """window.pyriSelectName of the Blockly frame, for its name picker fields (field_pyri_name). Returns a
+        Future, a Promise in JavaScript, of the name or None"""
+        options = json.loads(options_json) if options_json else {}
+        return asyncio.ensure_future(
+            name_sources.pick(
+                self.core,
+                str(source),
+                value=str(value or ""),
+                tags=options.get("tags"),
+                device_types=options.get("device_types"),
+            )
+        )
+
+    def before_destroy(self):
+        super().before_destroy()
+        if self._select_name_proxy is not None:
+            try:
+                self.refs.procedure_blockly_iframe.contentWindow.pyriSelectName = None
+            except Exception:
+                pass
+            self._select_name_proxy.destroy()
+            self._select_name_proxy = None
 
     @vue_method
     async def iframe_load(self, *evt):
@@ -46,6 +73,10 @@ class PyriBlocklyEditorComponent(PyriVue):
                 delay_count += 1
                 assert delay_count < 100
                 await asyncio.sleep(0.1)
+
+            if self._select_name_proxy is None:
+                self._select_name_proxy = create_proxy(self._select_name)
+            iframe.pyriSelectName = self._select_name_proxy
 
             iframe.setBlocklyJsonText(procedure_src.data)
         except:
