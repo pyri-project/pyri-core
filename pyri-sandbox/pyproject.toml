@@ -22,6 +22,7 @@ dependencies = [
     'RobotRaconteurCompanion>=0.4.0',
     'RestrictedPython',
     'quickjs-ng',
+    'numpy',
 ]
 
 [project.optional-dependencies]

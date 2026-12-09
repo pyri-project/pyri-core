@@ -1,0 +1,238 @@
+def test_arithmetic(a, m):
+    b = a + a
+    assert b.tolist() == [2.0, 4.0, 6.0]
+    c = a * 2.0 - 1.0
+    assert c.tolist() == [1.0, 3.0, 5.0]
+    d = -a
+    assert d[0] == -1.0
+    e = m @ a
+    assert e.shape == (3,)
+    assert (a == a).all()
+    assert (a > 1.5).tolist() == [False, True, True]
+    assert a[0] + 1.0 == 2.0
+    return e
+
+
+def test_indexing(a, m):
+    assert a[0] == 1.0
+    assert a[1:3].tolist() == [2.0, 3.0]
+    assert a[::-1].tolist() == [3.0, 2.0, 1.0]
+    assert m[0, 1] == 2.0
+    assert m[:, 0].tolist() == [1.0, 4.0, 7.0]
+    assert m[1].tolist() == [4.0, 5.0, 6.0]
+    assert a[a > 1.5].tolist() == [2.0, 3.0]
+    assert m[..., 2].tolist() == [3.0, 6.0, 9.0]
+
+
+def test_setitem(a, m):
+    a[0] = 5.0
+    m[:, 0] = a
+    m[2, 2] = 0.0
+    return a, m
+
+
+def test_attributes(a, m):
+    assert a.shape == (3,)
+    assert m.ndim == 2
+    assert m.size == 9
+    assert a.dtype.name == "float64"
+    assert a.dtype.kind == "f"
+    assert m.T[0, 1] == 4.0
+    assert a.sum() == 6.0
+    assert a.max() == 3.0
+    assert m.reshape(9).tolist()[4] == 5.0
+    assert a.copy().tolist() == [1.0, 2.0, 3.0]
+    assert a.astype(np.int64).dtype.name == "int64"
+    assert a[0].item() == 1.0
+    assert a[0].real == 1.0
+    assert hasattr(a, "shape")
+    assert not hasattr(a, "ctypes")
+    assert getattr(a, "ndim") == 1
+
+
+def test_iteration(a):
+    s = 0.0
+    for v in a:
+        s = s + v
+    assert s == 6.0
+    return s
+
+
+def test_np_namespace():
+    z = np.zeros(3)
+    assert z.tolist() == [0.0, 0.0, 0.0]
+    b = np.array([1.0, 2.0, 2.0])
+    assert np.linalg.norm(b) == 3.0
+    x = np.linspace(0.0, 1.0, 5)
+    assert x[4] == 1.0
+    assert np.sin(0.0) == 0.0
+    assert np.isclose(np.cos(np.pi), -1.0)
+    i = np.eye(3)
+    assert np.allclose(np.linalg.inv(i), i)
+    y = np.linalg.solve(i * 2.0, np.ones(3))
+    assert y.tolist() == [0.5, 0.5, 0.5]
+    r = np.linalg.eig(i)
+    assert r[0].tolist() == [1.0, 1.0, 1.0]
+    w, v = np.linalg.eig(i)
+    assert v.shape == (3, 3)
+    assert np.cross(np.array([1.0, 0.0, 0.0]), np.array([0.0, 1.0, 0.0]))[2] == 1.0
+    assert np.zeros(2, dtype=np.int32).dtype.name == "int32"
+
+
+def get_attr_ctypes(a):
+    return a.ctypes
+
+
+def get_attr_data(a):
+    return a.data
+
+
+def get_attr_base(a):
+    return a.base
+
+
+def get_attr_flags(a):
+    return a.flags
+
+
+def get_attr_strides(a):
+    return a.strides
+
+
+def call_view(a):
+    return a.view(np.int64)
+
+
+def call_tofile(a):
+    a.tofile("out.bin")
+
+
+def get_scalar_data(a):
+    return a[0].data
+
+
+def builtin_getattr_ctypes(a):
+    return getattr(a, "ctypes")
+
+
+def set_strides(a):
+    a.strides = (0,)
+
+
+def set_shape(a):
+    a.shape = (3, 1)
+
+
+def builtin_setattr_strides(a):
+    setattr(a, "strides", (0,))
+
+
+def del_item(a):
+    del a[0]
+
+
+def np_empty():
+    return np.empty(10)
+
+
+def np_frombuffer():
+    return np.frombuffer(bytes(16))
+
+
+def np_lib():
+    return np.lib
+
+
+def np_ctypeslib():
+    return np.ctypeslib
+
+
+def np_load():
+    return np.load("file.npy")
+
+
+def np_ndarray():
+    return np.ndarray
+
+
+def np_linalg_lapack():
+    return np.linalg.lapack_lite
+
+
+def add_values(a):
+    return a + a
+
+
+def index_value(a):
+    return a[0]
+
+
+def reassign_np():
+    np = 1
+    return np
+
+
+def test_lazy_numpy_imports(a):
+    assert str(a) == "[1. 2. 3.]"
+    assert a.mean() == 2.0
+    assert a.std() > 0.8
+    assert (a == a).all()
+    assert (a > 5.0).any() == False
+
+
+def test_random():
+    rng = np.random.default_rng(42)
+    x = rng.random(3)
+    assert x.shape == (3,)
+    assert (x >= 0.0).all() and (x < 1.0).all()
+    i = rng.integers(0, 10)
+    assert i >= 0 and i < 10
+    n = rng.normal(0.0, 1.0, (2, 2))
+    assert n.shape == (2, 2)
+    u = rng.uniform(-1.0, 1.0)
+    assert u >= -1.0 and u <= 1.0
+    names = ["a", "b", "c"]
+    pick = rng.choice(names)
+    assert pick in names
+    assert pick + "x" in ["ax", "bx", "cx"]
+    p = rng.permutation(5)
+    assert sorted(p.tolist()) == [0, 1, 2, 3, 4]
+    rng.shuffle(names)
+    assert sorted(names) == ["a", "b", "c"]
+    again = np.random.default_rng(42).random(3)
+    assert np.array_equal(again, x)
+    y = np.random.uniform(0.0, 1.0, 4)
+    assert y.shape == (4,)
+    assert np.random.randint(0, 3) < 3
+    assert np.random.standard_normal(2).shape == (2,)
+
+
+def rng_bit_generator():
+    rng = np.random.default_rng(1)
+    return rng.bit_generator
+
+
+def rng_getattr_bit_generator():
+    rng = np.random.default_rng(1)
+    return getattr(rng, "bit_generator")
+
+
+def rng_set_attr():
+    rng = np.random.default_rng(1)
+    rng.bit_generator = None
+
+
+def np_random_seed():
+    np.random.seed(1)
+
+
+def np_random_set_state():
+    return np.random.set_state
+
+
+def np_random_generator_class():
+    return np.random.Generator
+
+
+def np_random_bit_generator_class():
+    return np.random.PCG64
