@@ -28,15 +28,21 @@ def main(argv=None):
         default=False,
         help="Install the WebUI with the browser packages of the workspace",
     )
-    from . import transfer
+    from . import transfer, variables_transfer
 
     transfer.add_arguments(subparsers)
+    variables_transfer.add_arguments(subparsers)
     args, argv2 = parser.parse_known_args(argv)
 
-    if args.command_name in ("export", "import"):
+    if args.command_name in ("procedure", "proc"):
         if argv2:
             parser.error(f"unrecognized arguments: {' '.join(argv2)}")
         sys.exit(transfer.main(args))
+
+    if args.command_name == "globals":
+        if argv2:
+            parser.error(f"unrecognized arguments: {' '.join(argv2)}")
+        sys.exit(variables_transfer.main(args))
 
     if args.command_name == "dev":
         from . import dev

@@ -446,3 +446,35 @@ def test_check_indexes(monkeypatch):
     assert calls == [("https://ok.example/simple/", 5), ("https://missing.example/simple/", 5)]
     with pytest.raises(Exception, match=r"not responding: https://down\.example/simple \(timed out\)\. .*--offline"):
         install.check_indexes(["https://ok.example/simple", "https://down.example/simple"])
+
+
+def test_install_no_deps(tmp_path, monkeypatch):
+    # Replaces the wheels of the local packages given in an earlier install; the others stay, no index is used
+    static = tmp_path / "static"
+    (static / "wheels").mkdir(parents=True)
+    old = ["pyri_common-0.5.0-py3-none-any.whl", "numpy-2.2.5-cp314-cp314-pyemscripten_2026_0_wasm32.whl"]
+    for w in old:
+        (static / "wheels" / w).write_bytes(b"old")
+    (static / webui_resources.INSTALL_MANIFEST).write_text(json.dumps({"wheels": old, "deps": {"vue": "2.7.16"}}))
+    pkg = tmp_path / "pyri-common"
+    pkg.mkdir()
+
+    def fake_build(dirs, out_dir, pip_args):
+        out_dir.mkdir(parents=True, exist_ok=True)
+        w = out_dir / "pyri_common-0.5.1-py3-none-any.whl"
+        w.write_bytes(b"new")
+        return {dirs[0]: w}
+
+    monkeypatch.setattr(install, "_build_local_wheels", fake_build)
+    monkeypatch.setattr(install, "check_indexes", lambda *a, **k: pytest.fail("an index was used"))
+    install.main(["--no-deps", "--static-data-dir", str(static), str(pkg)])
+    wheels = sorted(p.name for p in (static / "wheels").iterdir())
+    assert wheels == ["numpy-2.2.5-cp314-cp314-pyemscripten_2026_0_wasm32.whl", "pyri_common-0.5.1-py3-none-any.whl"]
+    assert (static / "wheels" / "pyri_common-0.5.1-py3-none-any.whl").read_bytes() == b"new"
+    manifest = json.loads((static / webui_resources.INSTALL_MANIFEST).read_text())
+    assert sorted(manifest["wheels"]) == wheels and manifest["deps"] == {"vue": "2.7.16"}
+    # Only local directories, and only over an earlier install
+    with pytest.raises(Exception, match="local package directories"):
+        install.main(["--no-deps", "--static-data-dir", str(static), "pyri-common"])
+    with pytest.raises(Exception, match="earlier install"):
+        install.main(["--no-deps", "--static-data-dir", str(tmp_path / "empty"), str(pkg)])

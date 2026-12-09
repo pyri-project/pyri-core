@@ -19,7 +19,7 @@ from ..variable_tags_ui import (
     edit_variable_tags,
     load_tag_styles,
 )
-from ..variable_rows import BundleEntry, build_entries
+from ..variable_rows import BundleEntry, build_entries, selected_variable_names
 from .. import configuration_ui
 
 
@@ -237,6 +237,24 @@ class PyriGlobalsListComponent(PyriVue):
                 await var_storage.async_delete_variable("globals", name, None)
         except:
             pass
+
+    @vue_method
+    async def variable_import(self, *args):
+        from ..variable_transfer_ui import import_variables_dialog
+
+        await import_variables_dialog(self.core, "globals")
+
+    @vue_method
+    async def variable_export_selected(self, *args):
+        """Export the selected variables (a bundle row: its members), or every global if none is selected"""
+        from ..variable_transfer_ui import export_variables_dialog
+
+        selections = self.refs.globals_list.getSelections()
+        rows = [selections[i] for i in range(len(selections))]
+        names = selected_variable_names(rows, self._infos)
+        infos = {i.name: i for i in self._infos}
+        datatypes = [infos[n].datatype for n in names if n in infos] if names else [i.datatype for i in self._infos]
+        await export_variables_dialog(self.core, "globals", names, datatypes)
 
     @vue_method
     async def refresh_globals_table(self, *args):

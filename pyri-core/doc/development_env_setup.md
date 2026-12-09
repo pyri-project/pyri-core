@@ -46,7 +46,7 @@ powershell -ExecutionPolicy Bypass -File .\setup_pyri_workspace.ps1
 
 `--dev-install-runtime` installs the runtime packages of the workspace as editable installs. `--dev-install-webui` runs `pyri-webui-install` with the browser packages of the workspace: it downloads the Pyodide runtime and the JavaScript packages the installed packages declare, and builds the browser packages into wheels for the browser.
 
-Because an editable install is used, any changes to the runtime packages will be immediately applied. If a `pyproject.toml` file is changed (dependencies or entry points), run `pyri-cli dev --dev-install-runtime` again. For the browser packages, rerun `pyri-cli dev --dev-install-webui` to pack the wheels for the browser when the packages are modified, or when a `webui_resources.json` file is changed.
+Because an editable install is used, any changes to the runtime packages will be immediately applied. If a `pyproject.toml` file is changed (dependencies or entry points), run `pyri-cli dev --dev-install-runtime` again. For the browser packages, rerun `pyri-cli dev --dev-install-webui` to pack the wheels for the browser when the packages are modified, or when a `webui_resources.json` file is changed. `pyri-cli dev --dev-install-webui --no-deps` only rebuilds the workspace's browser packages and replaces their wheels, without the runtime, the JavaScript packages or the dependencies, and without a package index: use it while editing, and the full command after changing dependencies or a `webui_resources.json` file.
 
 The integration and browser tests are in `pyri-integration-tests`, and run in podman: see its README.
 

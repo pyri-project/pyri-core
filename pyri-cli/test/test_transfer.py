@@ -1,4 +1,4 @@
-"""Tests of pyri-cli export and import, with an in-memory variable storage"""
+"""Tests of pyri-cli procedure export and import, with an in-memory variable storage"""
 
 import json
 from types import SimpleNamespace
@@ -216,26 +216,34 @@ def test_cli_arguments(monkeypatch, tmp_path):
     calls = []
     monkeypatch.setattr(transfer, "main", lambda args: calls.append(args) or 0)
     with pytest.raises(SystemExit) as e:
-        cli.main(["import", str(tmp_path), "--overwrite", "--name", "a", "--name", "b", "--user-modules"])
+        cli.main(["procedure", "import", str(tmp_path), "--overwrite", "--name", "a", "--name", "b", "--user-modules"])
     assert e.value.code == 0
     args = calls[0]
-    assert args.command_name == "import" and args.overwrite and args.name == ["a", "b"]
+    assert args.procedure_command == "import" and args.overwrite and args.name == ["a", "b"]
     assert args.user_modules and not args.procedures and not args.dry_run
+    # proc is the short name
+    with pytest.raises(SystemExit) as e:
+        cli.main(["proc", "export", str(tmp_path)])
+    assert e.value.code == 0 and calls[1].procedure_command == "export"
     with pytest.raises(SystemExit):
-        cli.main(["export", str(tmp_path), "--procedures", "--user-modules"])
+        cli.main(["procedure", "export", str(tmp_path), "--procedures", "--user-modules"])
     with pytest.raises(SystemExit):
-        cli.main(["export", str(tmp_path), "--bogus"])
+        cli.main(["procedure", "export", str(tmp_path), "--bogus"])
+    # No longer top-level commands
+    with pytest.raises(SystemExit) as e:
+        cli.main(["export", str(tmp_path)])
+    assert e.value.code == 2
 
 
 def test_main_exit_codes(tmp_path, capsys):
     storage = make_storage()
     parse = lambda argv: _parse(argv)  # noqa: E731
-    assert transfer.main(parse(["export", str(tmp_path / "e")]), storage) == 0
+    assert transfer.main(parse(["procedure", "export", str(tmp_path / "e")]), storage) == 0
     assert "Exported 3 item(s)" in capsys.readouterr().out
     # Everything exists: skipped, which is not a failure
-    assert transfer.main(parse(["import", str(tmp_path / "e")]), storage) == 0
+    assert transfer.main(parse(["procedure", "import", str(tmp_path / "e")]), storage) == 0
     assert "skipped 3, failed 0" in capsys.readouterr().out
-    assert transfer.main(parse(["import", str(tmp_path / "missing")]), storage) == 1
+    assert transfer.main(parse(["procedure", "import", str(tmp_path / "missing")]), storage) == 1
     assert "is not a folder" in capsys.readouterr().err
 
 

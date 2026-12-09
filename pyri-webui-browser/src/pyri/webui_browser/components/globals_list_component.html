@@ -5,6 +5,8 @@
         <b-button @click="refresh_globals_table"><i class="fa fa-sync"></i> Refresh Table</b-button>
         <b-button variant="danger" @click="variable_delete_selected"><i class="fa fa-trash"></i> Delete Selected</b-button>
         <b-button variant="success" @click="new_variable"><i class="fa fa-plus-circle"></i> New Variable</b-button>
+        <b-button class="pyri-globals-import" title="Import variables from a file" @click="variable_import"><i class="fa fa-file-import"></i> Import</b-button>
+        <b-button class="pyri-globals-export" title="Export the selected variables (or all) to a file" @click="variable_export_selected"><i class="fa fa-file-export"></i> Export</b-button>
         <b-button :pressed="show_quiet" variant="outline-secondary" class="pyri-show-quiet" title="Show the quiet variables and bundles too" @click="toggle_show_quiet"><i class="fa fa-eye"></i> Show quiet</b-button>
         <!-- CONFIGURATION_DROPDOWN -->
     </div>

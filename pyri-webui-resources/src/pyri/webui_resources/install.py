@@ -13,6 +13,10 @@ browser package with the same name, for example a local directory of pyri-vision
 dependencies are included. Local directories are built into wheels. Options after -- are passed to pip, for example
 --find-links.
 
+--no-deps rebuilds only the local package directories given and replaces their wheels in an earlier install, keeping
+the runtime, the JavaScript packages and the other wheels; no package index is used. Use it while editing browser
+packages; run a full install after changing their dependencies or a webui_resources.json file.
+
 The wheels are resolved by pip for Pyodide's Python version and platform. The Pyodide builds of packages with
 compiled code (numpy, PyYAML, ...) come from Pyodide's package index on anaconda.org; Robot Raconteur and the pure
 Python packages come from PyPI.
@@ -420,6 +424,39 @@ def download_wheels(install, wheels_dir: Path):
     return names
 
 
+def install_no_deps(static_data_dir=None, packages=None, pip_args=()):
+    """Rebuild the wheels of local package directories and replace them in an earlier install. Nothing else changes:
+    no runtime, JavaScript packages or dependencies are installed, and no package index is used."""
+    static_dir = get_static_data_dir(static_data_dir)
+    manifest_path = static_dir / INSTALL_MANIFEST
+    wheels_dir = static_dir / "wheels"
+    if not manifest_path.is_file() or not wheels_dir.is_dir():
+        raise Exception(f"--no-deps updates an earlier install, and {static_dir} has none: install without --no-deps")
+    dirs = [Path(p) for p in packages or []]
+    not_dirs = [str(p) for p in dirs if not p.is_dir()]
+    if not_dirs:
+        raise Exception(f"--no-deps takes local package directories: {', '.join(not_dirs)} isn't one")
+    if not dirs:
+        raise Exception("--no-deps needs the local package directories to rebuild")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    names = list(manifest.get("wheels") or [w.name for w in wheels_dir.glob("*.whl")])
+    with tempfile.TemporaryDirectory() as tmp:
+        built = _build_local_wheels(dirs, Path(tmp), list(pip_args))
+        for wheel in built.values():
+            name = canonical_name(wheel.name.split("-")[0])
+            for old in [n for n in names if canonical_name(n.split("-")[0]) == name]:
+                names.remove(old)
+                if old != wheel.name:
+                    (wheels_dir / old).unlink(missing_ok=True)
+            shutil.copyfile(wheel, wheels_dir / wheel.name)
+            names.append(wheel.name)
+            _log(f"  {wheel.name}")
+    manifest["wheels"] = names
+    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    _log(f"Replaced {len(dirs)} wheels in {static_dir} (dependencies not updated)")
+    return manifest
+
+
 def install(
     static_data_dir=None,
     packages=None,
@@ -546,6 +583,12 @@ def main(argv=None):
     )
     parser.add_argument("--skip-wheels", action="store_true", help="Do not install the browser wheels")
     parser.add_argument(
+        "--no-deps",
+        action="store_true",
+        help="Only rebuild the local package directories given, and replace their wheels in an earlier install "
+        "(no runtime, JavaScript packages or dependencies; no package index)",
+    )
+    parser.add_argument(
         "--offline",
         action="store_true",
         help="Use only downloaded npm tarballs, and pip --no-index (give --find-links after --)",
@@ -558,6 +601,10 @@ def main(argv=None):
 
     if args.update_deps:
         update_resources_file(Path(args.update_deps))
+        return
+
+    if args.no_deps:
+        install_no_deps(args.static_data_dir, args.packages, pip_args)
         return
 
     install(

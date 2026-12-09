@@ -57,6 +57,16 @@ browser package with the same name. For example, to use local source directories
 pyri-webui-install ../pyri-common ../pyri-webui-browser ../pyri-robotics-browser ../pyri-vision-browser
 ```
 
+While editing browser packages, `--no-deps` rebuilds only the local package directories given and replaces their
+wheels in the earlier install, in seconds and with no package index:
+
+```sh
+pyri-webui-install --no-deps ../pyri-common ../pyri-webui-browser
+```
+
+It leaves the runtime, the JavaScript packages and the other wheels as they are: run a full install after changing a
+package's dependencies or a `webui_resources.json` file.
+
 pip resolves the wheels for Pyodide's Python version and platform (`pyemscripten_2026_0_wasm32` for Pyodide 314). The
 Pyodide builds of packages with compiled code come from Pyodide's index (https://pypi.anaconda.org/pyodide/simple);
 the rest come from PyPI. Pure Python packages that only have an sdist are built into wheels.

@@ -36,6 +36,11 @@ jobs:
     - uses: actions/setup-python@v5
       with:
         python-version: ${{ matrix.python-version }}
+    # robotraconteur-json (needed by pyri-variable-storage) isn't on PyPI yet: install it from git until it is
+    - name: Install robotraconteur-json
+      run: >
+        python -m pip install
+        "robotraconteur-json @ git+https://github.com/robotraconteur/robotraconteur_json_python@2f9e2a482ac3f6dd6e97d9c28a75c4127642cc57"
     - name: Install
       shell: bash
       run: >

@@ -180,3 +180,55 @@ def parse_simple_value(datatype: str, text):
     if len(widths) != 1:
         raise ValueError(f"Every row of the matrix must have the same number of values (found {sorted(widths)})")
     return np.array([[parse(x) for x in r] for r in rows], dtype=dtype)
+
+
+def _format_cell(base, x) -> str:
+    if base == "bool":
+        return "true" if bool(x) else "false"
+    return _format_number(x)
+
+
+def format_simple_rows(datatype: str, data):
+    """The value as rows of text cells, for csv: a scalar is one cell, an array one row, and a matrix one row per
+    row. Not for strings. Raises ValueError for a multidimensional array of more than 2 dimensions"""
+    base, shape = _check(datatype)
+    if base == "string":
+        raise ValueError("a string can't be written as rows")
+    a = np.asarray(data)
+    if base == "bool":
+        a = a.astype(bool)
+    if shape == "":
+        if a.size != 1:
+            raise ValueError(f"expected one value, got {a.size}")
+        return [[_format_cell(base, a.reshape(-1)[0])]]
+    if shape == "[]":
+        return [[_format_cell(base, x) for x in a.reshape(-1)]]
+    if a.ndim > 2:
+        raise ValueError(f"the array has {a.ndim} dimensions: only 1 or 2 can be written as rows")
+    if a.ndim <= 1:
+        return [[_format_cell(base, x) for x in a.reshape(-1)]]
+    return [[_format_cell(base, x) for x in row] for row in a]
+
+
+def parse_simple_rows(datatype: str, rows):
+    """The value of rows of text cells (from csv), the reverse of format_simple_rows. An array may also be one
+    column. Raises ValueError with a message for the user"""
+    base, shape = _check(datatype)
+    if base == "string":
+        raise ValueError("a string can't be read from rows")
+    rows = [[c.strip() for c in r] for r in rows]
+    rows = [r for r in rows if any(c != "" for c in r)]
+    if shape == "":
+        cells = [c for r in rows for c in r if c != ""]
+        if len(cells) != 1:
+            raise ValueError(f"expected one value, found {len(cells)}")
+        return parse_simple_value(datatype, cells[0])
+    if shape == "[]":
+        if len(rows) == 0:
+            return parse_simple_value(datatype, [])
+        if len(rows) == 1:
+            return parse_simple_value(datatype, [c for c in rows[0] if c != ""])
+        if all(len([c for c in r if c != ""]) == 1 for r in rows):
+            return parse_simple_value(datatype, [next(c for c in r if c != "") for r in rows])
+        raise ValueError("an array must be one row or one column")
+    return parse_simple_value(datatype, rows)

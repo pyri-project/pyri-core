@@ -29,6 +29,7 @@ Command line options:
 | `--db-file=` | File | Either `--db-file` or `--db-url` | The file to store the user database in using SQLite format |
 | `--db-url=`  | SQLAlchemy URL | Either `--db-file` or `--db-url` | The SQLAlchemy URL of the database to use |
 | `--device-info-file=` | File | No | Robot Raconteur `DeviceInfo` YAML file. Defaults to contents of `pyri_variable_storage_default_info.yml` |
+| `--max-transfer-mb=` | Number | No | The largest file of variables to import or export, in MiB (default 64) |
 
 This service may use any standard `--robotraconteur-*` service node options.
 
@@ -278,6 +279,106 @@ To keep a copy of variables up to date:
 
 Every change to a variable, including its tags and doc, sets its `updated_on`, which increases with
 every change.
+
+## Importing and exporting files
+
+`export_variables` writes variables to a file, and `import_variables` reads them from one. The service does the
+conversion, so every client (the WebUI's Globals panel, `pyri-cli globals`, the VS Code extension) has the same
+formats. `getf_variable_formats(datatypes)` lists them (with `datatypes`, only the ones that can export variables of
+all those types).
+
+| Format | Extension | Holds | Import |
+| --- | --- | --- | --- |
+| `rr-json` | `.json` | Any type, several variables | The file gives the types |
+| `rr-json-b64` | `.json` | The same, with numeric data as base64 (`$b64value`): every bit kept, and smaller | The same |
+| `txt` | `.txt` | One variable of a simple type: string, bool, a number, an array or a matrix | Needs the datatype |
+| `csv` | `.csv` | One number, array (a row, or on import a column) or matrix (a row per line); no strings | Needs the datatype |
+
+Plugins add formats (see below), such as images.
+
+### Robot Raconteur JSON files
+
+The JSON formats are the draft Robot Raconteur JSON encoding (the `robotraconteur-json` package). A file of one
+variable is a value document; PyRI adds the variable's metadata in `$pyri-variable`, which other readers ignore:
+
+```json
+{
+  "$schema": "https://robotraconteur.com/schemas/json/1.0/robotraconteur.schema.json",
+  "$type": "double[]",
+  "$pyri-variable": {"name": "x", "datatype": "double[]", "tags": [], "doc": "", "persistence": "normal",
+                     "default_protection": "read_write"},
+  "$value": [1.5, 2.0]
+}
+```
+
+A file of several variables is a `varvalue{string}` document, with `$pyri-export` (format version, device, time and
+exporter) at the root, and each variable's envelope in the map under its name:
+
+```json
+{
+  "$schema": "https://robotraconteur.com/schemas/json/1.0/robotraconteur.schema.json",
+  "$type": "varvalue{string}",
+  "$pyri-export": {"format": 1, "device": "globals", "exported_on": "...", "exported_by": "..."},
+  "$value": {
+    "x": {"$type": "double[]", "$pyri-variable": {"datatype": "double[]", ...}, "$value": [1.5, 2.0]},
+    "home": {"$type": "com.robotraconteur.robotics.joints.JointPosition", "$pyri-variable": {...}, "$value": {...}}
+  }
+}
+```
+
+Each envelope's `$type` is the variable's datatype (a `double` variable is `"double"`, not the `"double[]"` a
+varvalue would report). Only the portable metadata is written: no uid, reset value or per-configuration values.
+Service definitions
+embedded in a file (`$robotraconteur-robdef`, written by `export_variables` with the option `robdefs`) are never
+registered on import: the types must already be known to the service, from its plugins.
+
+Files from other Robot Raconteur programs import too:
+
+* Any value document (a `varvalue` is the same envelope): one variable, named from the file name.
+* A `varvalue{string}` map without `$pyri-export`: one variable per entry, named by its key; with the import option
+  `split` false, one `varvalue{string}` variable.
+* Plain JSON without `$type`, such as `2.5` or `[1, 2, 3]`, with the `datatype` argument. Nested lists are a
+  multidimensional array, a list per row.
+
+### Import rules
+
+* All or none: if a variable has an error, nothing is stored. A dry run (`dry_run`) checks the file and reports what
+  would happen (`VariableImportResult.items`, with `action` add, overwrite, skip or error).
+* Names: the `name` argument for a file of one variable, else the name in the file, else the file name.
+  `select` imports only some variables of a file.
+* An existing variable is skipped unless `overwrite`. Overwriting keeps its uid. A variable with a value per
+  configuration, or that is protected (`const`, or not `read_write`), isn't overwritten: that is an error.
+* Datatype: the `datatype` argument (needed for txt and csv), else on overwrite the existing variable's (when the
+  value converts), else the file's. Simple types convert: numbers to other numbers (in range, and integers only from
+  whole numbers), a scalar to and from a 1-element array, an array to and from a 1-dimensional `T[*]`. A named type
+  the service doesn't know is an error.
+* Tags that aren't defined are left out, with a note in the item's message.
+* The import options `doc`, `tags` (`string{list}`), `persistence` and `default_protection` (their names, such as
+  `"read_only"`) replace what the file says, or the defaults, for every imported variable
+  (`pyri.util.variable_files.import_options` makes the options).
+* The result's `extended` says what the service found in the file, so clients can ask the user (string values
+  `"true"`/`"false"`; `variable_files.result_flags` reads them): `map` (a map without `$pyri-export`),
+  `needs_datatype` (the file doesn't give the datatype, and none was given) and `metadata` (the file has PyRI's
+  variable metadata). The WebUI and VS Code ask for the datatype, how to import a map, and the doc, tags,
+  persistence and protection of a file without metadata.
+
+### Sending files in parts
+
+Files travel through generators in parts (`VariableFilePart`, up to 1 MiB, 256 KiB from PyRI's clients), as
+`com.robotraconteur.resource` does, so no message is large. The first part has the file's info
+(`VariableFileInfo`: filename, format, MIME type, total size); `data_offset` is the number of bytes before the part.
+`export_variables` returns the parts; `import_variables` takes them, each `Next` returning the progress, and the
+`Next` of the last part the result. `pyri.util.variable_files` has the helpers (`receive_file`, `send_file`,
+`split_parts`, `make_part`, `PartAssembler`). The service holds at most 8 uploads at once, and drops one idle for
+5 minutes when it needs the room.
+
+### Format plugins
+
+A package adds formats with a `pyri.plugins.variable_format` entry point: a factory
+(`pyri.plugins.variable_format.PyriVariableFormatPluginFactory`) that declares its formats (`VariableFormatInfo`:
+id, name, extensions, MIME type, whether it holds several variables or needs the datatype), says which datatypes it
+can export, and converts whole files to and from variables. See the module's docstring for an example. The plugins
+run in the variable storage service, which must have the package installed.
 
 ## Acknowledgment
 

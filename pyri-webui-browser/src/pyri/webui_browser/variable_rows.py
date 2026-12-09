@@ -95,3 +95,22 @@ def build_entries(
             for key, i in ms:
                 res.append(VariableEntry(i, name, key))
     return res
+
+
+def selected_variable_names(rows, infos) -> List[str]:
+    """The names of the variables of selected table rows (with row_kind and variable_name), in order: a bundle row
+    stands for its members"""
+    names = []
+    for r in rows:
+        if getattr(r, "row_kind", None) == "bundle":
+            members = [
+                i.name
+                for i in infos
+                if any(t.category == "bundle" and t.name == r.variable_name for t in _parse(i.tags or []))
+            ]
+        else:
+            members = [r.variable_name]
+        for n in members:
+            if n and n not in names:
+                names.append(n)
+    return names

@@ -29,8 +29,8 @@ Module names use lowercase letters, digits and `_`, start with a letter and don'
 the name of a procedure or a sandbox function. A module in the variable storage isn't loaded if a package has a
 module with the same name.
 
-To copy stored modules and procedures between systems, or keep them in git, use `pyri-cli export` and
-`pyri-cli import` (see the [pyri-cli README](https://github.com/pyri-project/pyri-core/tree/master/pyri-cli)): they
+To copy stored modules and procedures between systems, or keep them in git, use `pyri-cli procedure export` and
+`pyri-cli procedure import` (see the [pyri-cli README](https://github.com/pyri-project/pyri-core/tree/master/pyri-cli)): they
 write and read a folder with one file per procedure and module.
 
 Stored modules are loaded fresh for every procedure run, so an edit applies to the next run, and nothing a module

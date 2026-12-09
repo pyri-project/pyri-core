@@ -22,6 +22,7 @@ dependencies = [
     'RobotRaconteur>=1.2.0',
     'RobotRaconteurCompanion>=0.4.0',
     'quickjs-ng',
+    'robotraconteur-json>=0.1.0',
 ]
 
 [project.optional-dependencies]
@@ -41,6 +42,9 @@ pyri-variable-storage-robdef = "pyri.variable_storage.robdef:get_robdef_factory"
 
 [project.entry-points."pyri.plugins.service_node_launch"]
 pyri-variable-storage-launch = "pyri.variable_storage.service_node_launch:get_service_node_launch_factory"
+
+[project.entry-points."pyri.plugins.variable_format"]
+pyri-variable-storage-formats = "pyri.variable_storage.formats:get_variable_format_factory"
 
 [build-system]
 build-backend = 'setuptools.build_meta'

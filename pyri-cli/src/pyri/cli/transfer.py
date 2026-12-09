@@ -1,4 +1,4 @@
-"""pyri-cli export and import: procedures and user modules as files.
+"""pyri-cli procedure export and import (or pyri-cli proc ...): procedures and user modules as files.
 
 An export folder has one file per item, so it can be kept in git, edited and reviewed:
 
@@ -309,6 +309,11 @@ def connect_variable_storage(device_manager_url, timeout=10):
 
 
 def add_arguments(subparsers):
+    proc = subparsers.add_parser(
+        "procedure", aliases=["proc"], help="Export and import procedures and user modules as a folder of files"
+    )
+    sub = proc.add_subparsers(dest="procedure_command", required=True)
+
     def common(p):
         p.add_argument("folder", help="The export folder")
         p.add_argument(
@@ -322,11 +327,11 @@ def add_arguments(subparsers):
         only.add_argument("--user-modules", action="store_true", help="Only user modules")
         p.add_argument("--timeout", type=float, default=10, help="Connection timeout in seconds (default 10)")
 
-    e = subparsers.add_parser("export", help="Export procedures and user modules to a folder of files")
+    e = sub.add_parser("export", help="Export procedures and user modules to a folder of files")
     common(e)
     e.add_argument("--force", action="store_true", help="Write into a folder that isn't empty")
 
-    i = subparsers.add_parser("import", help="Import procedures and user modules from a folder of files")
+    i = sub.add_parser("import", help="Import procedures and user modules from a folder of files")
     common(i)
     i.add_argument("--overwrite", action="store_true", help="Replace procedures and modules that exist")
     i.add_argument("--dry-run", action="store_true", help="Check the files and show what would be imported")
@@ -351,7 +356,7 @@ def main(args, var_storage=None):
 
 
 def _run(args, var_storage, procedures, user_modules):
-    if args.command_name == "export":
+    if args.procedure_command == "export":
         items = export_items(var_storage, Path(args.folder), args.name, procedures, user_modules, args.force)
         print(f"Exported {len(items)} item(s) to {args.folder}")
         return 0

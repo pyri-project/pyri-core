@@ -17,16 +17,16 @@ python -m pip install pyri-cli
 ## Usage
 
 ```
-usage: pyri-cli [-h] {webui-install,dev,export,import} ...
+usage: pyri-cli [-h] {webui-install,dev,procedure,proc,globals} ...
 
 PyRI Open Source Teach Pendant Command Line Interface
 
 positional arguments:
-  {webui-install,dev,export,import}
+  {webui-install,dev,procedure,proc,globals}
     webui-install       Install the WebUI's browser files (the same as pyri-webui-install)
     dev                 Development utility commands
-    export              Export procedures and user modules to a folder of files
-    import              Import procedures and user modules from a folder of files
+    procedure (proc)    Export and import procedures and user modules as a folder of files
+    globals             Import and export global variables as files
 
 options:
   -h, --help            show this help message and exit
@@ -60,14 +60,14 @@ environment variable to use another directory; the environment variable must als
 [pyri-webui-resources README](https://github.com/pyri-project/pyri-core/tree/master/pyri-webui-resources) for the details, and for
 installing on a computer without internet access (`--offline`).
 
-### pyri-cli export and pyri-cli import
+### pyri-cli procedure
 
-`export` writes the procedures and user modules of a running PyRI to a folder, one file each, so they can be kept in
-git, reviewed, edited and copied to another PyRI. `import` stores them back.
+`pyri-cli procedure export` (or `pyri-cli proc export`) writes the procedures and user modules of a running PyRI to a folder, one file each, so they can be kept in
+git, reviewed, edited and copied to another PyRI. `pyri-cli procedure import` stores them back.
 
 ```
-pyri-cli export my_cell
-pyri-cli import my_cell
+pyri-cli procedure export my_cell
+pyri-cli procedure import my_cell
 ```
 
 The folder has:
@@ -98,6 +98,41 @@ exist, unless `--overwrite` is given (they keep their identity, so references to
 the files and shows what would be imported, without storing anything. A tag that the target PyRI doesn't define is
 left out with a warning.
 
+### pyri-cli globals
+
+Import and export global variables as files. The variable storage service does the conversion, so the formats are
+the ones its plugins provide (see the pyri-variable-storage README): Robot Raconteur JSON (`rr-json`, or
+`rr-json-b64` with numbers in base64, which keeps every bit), `txt` and `csv`.
+
+```
+pyri-cli globals formats [--type DATATYPE ...]
+pyri-cli globals export FILE [--name NAME ...] [--format ID] [--b64] [--robdefs] [--force]
+pyri-cli globals import FILE [--name NAME ...] [--as NAME] [--type DATATYPE] [--format ID] [--overwrite] [--dry-run]
+                             [--one-variable] [--doc TEXT] [--tag TAG ...] [--persistence P] [--protection P]
+```
+
+All take `--device-manager-url`, `--timeout` and `--device` (default `globals`).
+
+* `export` writes the variables named with `--name`, or all. The format comes from `--format`, else the file's
+  extension (`.json` is `rr-json`; add `--b64` for `rr-json-b64`). An existing file is replaced only with `--force`.
+  `-` writes to standard output.
+* `import` reads a file. `--name` imports only those variables of the file, `--as` names the variable of a file of
+  one variable, and `--type` gives the datatype (needed for txt and csv, such as `--type double[*]`). Existing
+  variables are skipped unless `--overwrite`. `--dry-run` shows what would happen. If a variable has an error,
+  nothing is imported, and the exit code is 1.
+* Files from other Robot Raconteur programs: plain JSON without `$type` needs `--type`; a `varvalue{string}` map that
+  isn't a PyRI export imports as one variable per entry, or as one variable with `--one-variable`. `--doc`, `--tag`
+  (repeatable; `--tag ''` for none), `--persistence` (`temporary`, `normal`, `persistent`) and `--protection`
+  (`private`, `read_only`, `read_write`) set the imported variables' details, replacing the file's.
+
+```
+pyri-cli globals export all_globals.json --b64
+pyri-cli globals export target.csv --name target
+pyri-cli globals import all_globals.json --dry-run
+pyri-cli globals import measurements.csv --as measurements --type double[*] --doc "From the scanner"
+pyri-cli globals import other_robot_values.json --dry-run
+```
+
 ### pyri-cli dev
 
 The `dev` subcommand helps with developing in a workspace folder containing the PyRI repositories, one per subfolder.
@@ -119,7 +154,9 @@ packages:
 
 - `--dev-install-runtime` installs the runtime packages in the current environment, as editable installs.
 - `--dev-install-webui` runs `pyri-webui-install` with the browser packages of the workspace, which are built into
-  wheels and replace the released ones.
+  wheels and replace the released ones. Other options are passed to `pyri-webui-install`: with `--no-deps`, only
+  the workspace's browser packages are rebuilt and replaced, with no runtime, JavaScript packages or dependencies, and
+  no package index (fast, while editing).
 
 Example, on Linux:
 

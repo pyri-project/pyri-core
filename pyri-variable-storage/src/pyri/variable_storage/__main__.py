@@ -27,6 +27,12 @@ def main():
     # Add version here so it doesn't raise an error...
     version1 = importlib.metadata.version("pyri-variable-storage")
     parser.add_argument("-V", "--version", action="version", version=f"%(prog)s {version1}")
+    parser.add_argument(
+        "--max-transfer-mb",
+        type=float,
+        default=64,
+        help="The largest file of variables to import or export, in MiB (default 64)",
+    )
     args, _ = parser.parse_known_args()
 
     if args.db_file:
@@ -40,6 +46,8 @@ def main():
         # A clear message instead of a traceback: the user must choose another database
         print(f"Variable storage: {e}", file=sys.stderr)
         sys.exit(1)
+
+    db.max_transfer_size = int(args.max_transfer_mb * 1024 * 1024)
 
     with PyriServiceNodeSetup(
         "tech.pyri.variable_storage",
