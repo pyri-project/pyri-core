@@ -9,6 +9,7 @@ any a plugin adds. "pyri-cli globals formats" lists them.
     pyri-cli globals export pose.json --name pose --b64    numbers in base64: every bit kept
     pyri-cli globals import all.json --dry-run             check, and show what would change
     pyri-cli globals import data.csv --as m --type double[*]
+    pyri-cli globals import values.json --one-variable     a map of values from elsewhere, as one global
 """
 
 import os
@@ -50,10 +51,26 @@ def add_arguments(subparsers):
     i.add_argument("file", help="The file to read")
     i.add_argument("--name", action="append", default=None, help="Only this variable of the file (repeatable)")
     i.add_argument("--as", dest="as_name", default="", help="The name for a file of one variable")
-    i.add_argument("--type", dest="datatype", default="", help="The datatype (needed for txt and csv)")
+    i.add_argument(
+        "--type", dest="datatype", default="", help="The datatype (needed for txt, csv and JSON without $type)"
+    )
     i.add_argument("--format", default=None, help="The format id (default: from the file's extension)")
     i.add_argument("--overwrite", action="store_true", help="Replace variables that exist")
     i.add_argument("--dry-run", action="store_true", help="Check the file and show what would be imported")
+    i.add_argument(
+        "--one-variable",
+        action="store_true",
+        help="A JSON map of values (varvalue{string}, not a PyRI export): import it as one variable, not one per entry",
+    )
+    i.add_argument("--doc", default=None, help="The documentation of the imported variables (replaces the file's)")
+    i.add_argument(
+        "--tag",
+        action="append",
+        default=None,
+        help="A tag of the imported variables (repeatable; replaces the file's tags). --tag '' for none",
+    )
+    i.add_argument("--persistence", choices=["temporary", "normal", "persistent"], default=None)
+    i.add_argument("--protection", choices=["private", "read_only", "read_write"], default=None)
     common(i)
 
 
@@ -151,7 +168,15 @@ def _export(args, var_storage, out):
 def _import(args, var_storage, node, out):
     import RobotRaconteur as RR
 
-    from pyri.util.variable_files import format_for_filename, import_summary_lines, send_file
+    from pyri.util.variable_files import (
+        FILE_IS_MAP,
+        FILE_NEEDS_DATATYPE,
+        format_for_filename,
+        import_options,
+        import_summary_lines,
+        result_flags,
+        send_file,
+    )
 
     formats = _formats(var_storage)
     path = Path(args.file)
@@ -169,15 +194,27 @@ def _import(args, var_storage, node, out):
         raise TransferError(f"Importing {info.display_name} needs the datatype: give --type, such as --type double[]")
     if node is None:
         node = RR.RobotRaconteurNode.s
+    options = import_options(
+        split=False if args.one_variable else None,
+        doc=args.doc,
+        tags=None if args.tag is None else [t for t in args.tag if t],
+        persistence=args.persistence,
+        default_protection=args.protection,
+    )
     try:
         gen = var_storage.import_variables(
-            args.device, args.as_name, args.datatype, args.name or [], args.overwrite, args.dry_run, {}
+            args.device, args.as_name, args.datatype, args.name or [], args.overwrite, args.dry_run, options
         )
         res = send_file(node, var_storage, gen, data, path.name, fmt, info.mime_type)
     except (RR.RobotRaconteurException, ValueError) as e:
         raise TransferError(_message(e)) from None
     for line in import_summary_lines(res):
         out(line)
+    flags = result_flags(res)
+    if flags.get(FILE_NEEDS_DATATYPE) and not args.datatype:
+        out("The file doesn't say its datatype: give --type, such as --type double[]")
+    if flags.get(FILE_IS_MAP) and not args.one_variable:
+        out("The file is a map of values: one variable per entry (--one-variable imports it as one variable)")
     counts = {}
     for item in res.items:
         counts[item.action] = counts.get(item.action, 0) + 1

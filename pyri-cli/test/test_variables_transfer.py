@@ -111,7 +111,16 @@ class FakeStorage:
 
     def import_variables(self, device, name, datatype, select, overwrite, dry_run, options):
         return ImportGen(
-            self, dict(device=device, name=name, datatype=datatype, select=select, overwrite=overwrite, dry_run=dry_run)
+            self,
+            dict(
+                device=device,
+                name=name,
+                datatype=datatype,
+                select=select,
+                overwrite=overwrite,
+                dry_run=dry_run,
+                options=options,
+            ),
         )
 
 
@@ -184,6 +193,36 @@ def test_import(tmp_path):
     )
     code, lines = run(s, ["globals", "import", str(f), "--dry-run"])
     assert code == 1 and lines[0] == "Error x: bad"
+
+
+def test_import_options(tmp_path):
+    from pyri.util.variable_files import plain_option
+
+    s = FakeStorage()
+    f = tmp_path / "in.json"
+    f.write_bytes(b'{"$type": "varvalue{string}", "$value": {}}')
+    run(s, ["globals", "import", str(f)])
+    assert s.received[2]["options"] == {}
+    args = ["--one-variable", "--doc", "d", "--tag", "a:b", "--tag", "c:d", "--persistence", "persistent"]
+    run(s, ["globals", "import", str(f), *args, "--protection", "read_only"])
+    o = {k: plain_option(v) for k, v in s.received[2]["options"].items()}
+    assert o == {
+        "split": False,
+        "doc": "d",
+        "tags": ["a:b", "c:d"],
+        "persistence": "persistent",
+        "default_protection": "read_only",
+    }
+    run(s, ["globals", "import", str(f), "--tag", ""])
+    assert plain_option(s.received[2]["options"]["tags"]) == []
+    # The service's notes about the file
+    s.result.extended = {"map": RR.VarValue("true", "string")}
+    _, lines = run(s, ["globals", "import", str(f)])
+    assert "--one-variable" in lines[-2]
+    s.result.extended = {"needs_datatype": RR.VarValue("true", "string")}
+    s.result.ok = False
+    _, lines = run(s, ["globals", "import", str(f)])
+    assert any("--type" in x for x in lines)
 
 
 def test_old_service(tmp_path):

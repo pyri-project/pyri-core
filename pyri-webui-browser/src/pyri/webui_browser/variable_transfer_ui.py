@@ -11,15 +11,21 @@ import RobotRaconteur as RR
 from RobotRaconteur.Client import RRN
 
 from pyri.util.variable_files import (
+    FILE_HAS_METADATA,
+    FILE_IS_MAP,
+    FILE_NEEDS_DATATYPE,
     PartAssembler,
     accept_attribute,
     default_export_filename,
     file_extension,
     format_for_filename,
+    import_options,
     import_summary,
     make_part,
     name_from_filename,
     new_file_info,
+    parse_tags,
+    result_flags,
     split_parts,
 )
 
@@ -58,9 +64,11 @@ async def export_file(db, device, names, fmt, options=None):
     return asm.bytes(), asm.info
 
 
-async def import_file(db, device, data, filename, fmt, name="", datatype="", select=(), overwrite=False, dry_run=False):
-    """The VariableImportResult of import_variables"""
-    gen = await db.async_import_variables(device, name, datatype, list(select), overwrite, dry_run, {}, None)
+async def import_file(
+    db, device, data, filename, fmt, name="", datatype="", select=(), overwrite=False, dry_run=False, options=None
+):
+    """The VariableImportResult of import_variables. options: import_options(...)"""
+    gen = await db.async_import_variables(device, name, datatype, list(select), overwrite, dry_run, options or {}, None)
     res = None
     try:
         for off, chunk in split_parts(data):
@@ -124,8 +132,70 @@ async def export_variables_dialog(core, device, names, datatypes):
         await dialogs.alert(f"Export failed: {_last_line(e)}")
 
 
+# A datatype typed by the user (checked by the service)
+_DATATYPE_RE = r"^[A-Za-z][\w.]*(\[[0-9,*]*\])?(\{(string|int32|list)\})?$"
+
+
+def details_fields(is_map, has_metadata, values):
+    """The fields of the import details form: how to import a map of values, and the variables' details when the
+    file doesn't have them"""
+    fields = []
+    if is_map:
+        fields.append(
+            {
+                "name": "split",
+                "label": "Import the map as",
+                "type": "select",
+                "value": values.get("split", "split"),
+                "options": [("split", "One variable per entry"), ("one", "One variable (varvalue{string})")],
+            }
+        )
+    if not has_metadata:
+        fields += [
+            {"name": "doc", "label": "Documentation", "value": values.get("doc", "")},
+            {
+                "name": "tags",
+                "label": "Tags",
+                "value": values.get("tags", ""),
+                "help": "Separated by commas. Tags that aren't defined are left out",
+            },
+            {
+                "name": "persistence",
+                "label": "Persistence",
+                "type": "select",
+                "value": values.get("persistence", "normal"),
+                "options": [("normal", "Normal"), ("temporary", "Temporary"), ("persistent", "Persistent")],
+            },
+            {
+                "name": "default_protection",
+                "label": "Protection",
+                "type": "select",
+                "value": values.get("default_protection", "read_write"),
+                "options": [("read_write", "Read and write"), ("read_only", "Read only"), ("private", "Private")],
+            },
+        ]
+    return fields
+
+
+def details_options(is_map, has_metadata, values):
+    """import_options from the details form's values"""
+    kw = {}
+    if is_map:
+        kw["split"] = values.get("split", "split") != "one"
+    if not has_metadata:
+        kw.update(
+            doc=values.get("doc", "").strip(),
+            tags=parse_tags(values.get("tags", "")),
+            persistence=values.get("persistence") or None,
+            default_protection=values.get("default_protection") or None,
+        )
+    return import_options(**kw)
+
+
 async def import_variables_dialog(core, device):
-    """Ask for a file and how to import it, check it (a dry run), confirm, and import it"""
+    """Ask for a file and how to import it, check it (a dry run), confirm, and import it. A file that doesn't give
+    the datatype asks for it; a map of values from elsewhere asks whether to split it; a file without PyRI's variable
+    details (doc, tags, persistence, protection) asks for them"""
     try:
         db = _storage(core)
         if not hasattr(db, "async_import_variables"):
@@ -144,43 +214,55 @@ async def import_variables_dialog(core, device):
                 if dt not in datatypes:
                     datatypes.append(dt)
         values = {"format": fmt, "name": name_from_filename(filename), "datatype": "", "overwrite": False}
+        details = None  # the details form's values, once asked
+        options = {}
         error = None
+        ask = True
         while True:
-            values = await dialogs.form(
-                f"Import variables from {filename}",
-                [
-                    {
-                        "name": "format",
-                        "label": "Format",
-                        "type": "select",
-                        "value": values["format"],
-                        "options": [(f.format, f.display_name) for f in formats],
-                    },
-                    {
-                        "name": "name",
-                        "label": "Variable name",
-                        "value": values["name"],
-                        "help": "For a file of one variable. A file of several variables keeps their names",
-                    },
-                    {
-                        "name": "datatype",
-                        "label": "Data type",
-                        "type": "select",
-                        "value": values["datatype"],
-                        "options": [("", "(from the file)")] + [(d, d) for d in datatypes],
-                        "help": "Needed for text and CSV files",
-                    },
-                    {
-                        "name": "overwrite",
-                        "label": "Replace variables that exist",
-                        "type": "checkbox",
-                        "value": values["overwrite"],
-                    },
-                ],
-                error=error,
-            )
-            if values is None:
-                return
+            if ask:
+                values = await dialogs.form(
+                    f"Import variables from {filename}",
+                    [
+                        {
+                            "name": "format",
+                            "label": "Format",
+                            "type": "select",
+                            "value": values["format"],
+                            "options": [(f.format, f.display_name) for f in formats],
+                        },
+                        {
+                            "name": "name",
+                            "label": "Variable name",
+                            "value": values["name"],
+                            "help": "For a file of one variable. A file of several variables keeps their names",
+                        },
+                        {
+                            "name": "datatype",
+                            "label": "Data type",
+                            "type": "select",
+                            "value": values["datatype"],
+                            "options": [("", "(from the file)")]
+                            + [(d, d) for d in datatypes]
+                            + (
+                                [(values["datatype"], values["datatype"])]
+                                if values["datatype"] not in datatypes and values["datatype"]
+                                else []
+                            ),
+                            "help": "Needed for text and CSV files",
+                        },
+                        {
+                            "name": "overwrite",
+                            "label": "Replace variables that exist",
+                            "type": "checkbox",
+                            "value": values["overwrite"],
+                        },
+                    ],
+                    error=error,
+                )
+                if values is None:
+                    return
+            ask = True
+            error = None
             info = by_id[values["format"]]
             if info.needs_datatype and not values["datatype"]:
                 error = f"Choose the data type: {info.display_name} files don't say it"
@@ -200,13 +282,41 @@ async def import_variables_dialog(core, device):
                     (),
                     values["overwrite"],
                     True,
+                    options,
                 )
             except Exception as e:
                 traceback.print_exc()
                 error = _last_line(e)
                 continue
+            flags = result_flags(res)
+            if flags.get(FILE_NEEDS_DATATYPE) and not values["datatype"]:
+                dt = await dialogs.select_name(
+                    f"The data type of {filename}: the file doesn't say it",
+                    [{"name": d} for d in datatypes],
+                    allow_new=True,
+                    new_name_regex=_DATATYPE_RE,
+                    new_name_hint="A Robot Raconteur type, such as double[] or com.robotraconteur.geometry.Pose",
+                )
+                if dt is None:
+                    continue
+                values["datatype"] = dt
+                ask = False
+                continue
             if not res.ok:
                 error = import_summary(res)
+                continue
+            is_map = bool(flags.get(FILE_IS_MAP))
+            has_metadata = flags.get(FILE_HAS_METADATA, True)
+            if details is None and (is_map or not has_metadata):
+                fields = details_fields(is_map, has_metadata, {})
+                details = await dialogs.form(
+                    f"Import from {filename}: details" + ("" if has_metadata else " (the file doesn't have them)"),
+                    fields,
+                )
+                if details is None:
+                    continue
+                options = details_options(is_map, has_metadata, details)
+                ask = False
                 continue
             if not any(i.action in ("add", "overwrite") for i in res.items):
                 await dialogs.alert(import_summary(res) + "\n\nNothing to import.")
@@ -225,6 +335,7 @@ async def import_variables_dialog(core, device):
             (),
             values["overwrite"],
             False,
+            options,
         )
         await dialogs.alert(import_summary(res))
     except Exception as e:

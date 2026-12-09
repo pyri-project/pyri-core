@@ -327,10 +327,18 @@ exporter) at the root, and each variable's envelope in the map under its name:
 ```
 
 Each envelope's `$type` is the variable's datatype (a `double` variable is `"double"`, not the `"double[]"` a
-varvalue would report). Only the portable metadata is written: no uid, reset value or per-configuration values. Any
-Robot Raconteur JSON value document can be imported (its name then comes from the file name). Service definitions
+varvalue would report). Only the portable metadata is written: no uid, reset value or per-configuration values.
+Service definitions
 embedded in a file (`$robotraconteur-robdef`, written by `export_variables` with the option `robdefs`) are never
 registered on import: the types must already be known to the service, from its plugins.
+
+Files from other Robot Raconteur programs import too:
+
+* Any value document (a `varvalue` is the same envelope): one variable, named from the file name.
+* A `varvalue{string}` map without `$pyri-export`: one variable per entry, named by its key; with the import option
+  `split` false, one `varvalue{string}` variable.
+* Plain JSON without `$type`, such as `2.5` or `[1, 2, 3]`, with the `datatype` argument. Nested lists are a
+  multidimensional array, a list per row.
 
 ### Import rules
 
@@ -345,6 +353,14 @@ registered on import: the types must already be known to the service, from its p
   whole numbers), a scalar to and from a 1-element array, an array to and from a 1-dimensional `T[*]`. A named type
   the service doesn't know is an error.
 * Tags that aren't defined are left out, with a note in the item's message.
+* The import options `doc`, `tags` (`string{list}`), `persistence` and `default_protection` (their names, such as
+  `"read_only"`) replace what the file says, or the defaults, for every imported variable
+  (`pyri.util.variable_files.import_options` makes the options).
+* The result's `extended` says what the service found in the file, so clients can ask the user (string values
+  `"true"`/`"false"`; `variable_files.result_flags` reads them): `map` (a map without `$pyri-export`),
+  `needs_datatype` (the file doesn't give the datatype, and none was given) and `metadata` (the file has PyRI's
+  variable metadata). The WebUI and VS Code ask for the datatype, how to import a map, and the doc, tags,
+  persistence and protection of a file without metadata.
 
 ### Sending files in parts
 

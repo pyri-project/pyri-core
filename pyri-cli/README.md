@@ -109,6 +109,7 @@ the ones its plugins provide (see the pyri-variable-storage README): Robot Racon
 pyri-cli globals formats [--type DATATYPE ...]
 pyri-cli globals export FILE [--name NAME ...] [--format ID] [--b64] [--robdefs] [--force]
 pyri-cli globals import FILE [--name NAME ...] [--as NAME] [--type DATATYPE] [--format ID] [--overwrite] [--dry-run]
+                             [--one-variable] [--doc TEXT] [--tag TAG ...] [--persistence P] [--protection P]
 ```
 
 All take `--device-manager-url`, `--timeout` and `--device` (default `globals`).
@@ -120,12 +121,17 @@ All take `--device-manager-url`, `--timeout` and `--device` (default `globals`).
   one variable, and `--type` gives the datatype (needed for txt and csv, such as `--type double[*]`). Existing
   variables are skipped unless `--overwrite`. `--dry-run` shows what would happen. If a variable has an error,
   nothing is imported, and the exit code is 1.
+* Files from other Robot Raconteur programs: plain JSON without `$type` needs `--type`; a `varvalue{string}` map that
+  isn't a PyRI export imports as one variable per entry, or as one variable with `--one-variable`. `--doc`, `--tag`
+  (repeatable; `--tag ''` for none), `--persistence` (`temporary`, `normal`, `persistent`) and `--protection`
+  (`private`, `read_only`, `read_write`) set the imported variables' details, replacing the file's.
 
 ```
 pyri-cli globals export all_globals.json --b64
 pyri-cli globals export target.csv --name target
 pyri-cli globals import all_globals.json --dry-run
-pyri-cli globals import measurements.csv --as measurements --type double[*]
+pyri-cli globals import measurements.csv --as measurements --type double[*] --doc "From the scanner"
+pyri-cli globals import other_robot_values.json --dry-run
 ```
 
 ### pyri-cli dev
