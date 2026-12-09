@@ -117,6 +117,19 @@ def _form_field(field):
     return wrap, inp, lambda: str(inp.value)
 
 
+def _keep_focus(backdrop, proxies):
+    """Keep an open b-modal from taking the focus back from the dialog: the modal moves the focus into itself when a
+    focusin event outside it reaches the document. Its ignoreEnforceFocusSelector option (webui_browser_plugin_init)
+    is not enough, since the BootstrapVue script installs itself with no options before PyRI can give them."""
+
+    def stop(evt):
+        evt.stopPropagation()
+
+    p = create_proxy(stop)
+    proxies.append(p)
+    backdrop.addEventListener("focusin", p)
+
+
 def _show(message, kind, default="", fields=None, error=None):
     """kind: alert, confirm, prompt or form. Returns a Future: None for alert, bool for confirm, str or None for prompt,
     a dict or None for form."""
@@ -206,6 +219,7 @@ def _show(message, kind, default="", fields=None, error=None):
     ok_proxy = create_proxy(on_ok)
     key_proxy = create_proxy(on_key)
     proxies += [ok_proxy, key_proxy]
+    _keep_focus(backdrop, proxies)
     ok.addEventListener("click", ok_proxy)
     dialog.addEventListener("keydown", key_proxy)
     if cancel is not None:
@@ -478,6 +492,7 @@ def select_name(title, items, value="", allow_new=True, new_name_regex=None, new
             i = min(i + 1, len(order) - 1) if evt.key == "ArrowDown" else max(i - 1, 0)
             set_active(order[i])
 
+    _keep_focus(backdrop, proxies)
     text_input.addEventListener("input", proxy(on_input))
     dialog.addEventListener("keydown", proxy(on_key))
     ok.addEventListener("click", proxy(on_ok))
