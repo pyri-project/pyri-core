@@ -212,6 +212,23 @@ def test_map_from_elsewhere(env):
     assert result_flags(res) == {"metadata": True}
 
 
+def test_json_parsed_as_the_codec_does(env):
+    # As robotraconteur_json.loads: duplicate properties are refused, deep nesting is an error, and decimals are
+    # rounded once, straight to single (through a double, this value would round to 1.0)
+    node, db = env
+    res = do_import(node, db, b'{"$type": "double", "$value": 1.0, "$value": 2.0}', "dup.json")
+    assert not res.ok and "twice" in res.items[0].message
+    deep = b'{"$type": "string", "$value": "x", "$other": ' + b"[" * 5000 + b"]" * 5000 + b"}"
+    res = do_import(node, db, deep, "deep.json")
+    assert not res.ok and "nested" in res.items[0].message
+    v = "1.000000059604644776257986737988403547205962240695953369140625"
+    res = do_import(node, db, ('{"$type": "single", "$value": ' + v + "}").encode(), "s1.json")
+    assert res.ok, res.items[0].message
+    assert value(db, "s1")[0] == np.float32(1 + 2**-23)
+    res = do_import(node, db, v.encode(), "s2.json", datatype="single")
+    assert res.ok and value(db, "s2")[0] == np.float32(1 + 2**-23)
+
+
 def test_plain_json_needs_datatype(env):
     node, db = env
     res = do_import(node, db, b"[1, 2, 3]", "p.json", dry_run=True)
