@@ -10,6 +10,7 @@ from ..pyri_vue import PyriVue, VueComponent, vue_register_component, vue_data, 
 from ..variable_changes import VariableChangeWatcher
 from .procedure_util import run_procedure, stop_all_procedure, new_blockly_procedure, do_stop_all
 import json
+from pyri.util.procedures import check_procedure_name, rename_procedure_function
 from pyri.util.variable_storage import new_variable_definition
 from ..variable_tags_ui import (
     BUNDLE_ACTIONS_HTML,
@@ -155,7 +156,14 @@ class PyriProcedureListComponent(PyriVue):
 
     @vue_method
     async def procedure_copy(self, name):
-        copy_name = await dialogs.prompt("Procedure copy name")
+        copy_name = await dialogs.prompt("Procedure copy name", f"{name}_copy")
+        if not copy_name:
+            return
+        try:
+            check_procedure_name(copy_name)
+        except ValueError as e:
+            await dialogs.alert(str(e))
+            return
         try:
             var_storage = self.core.device_manager.get_device_subscription("variable_storage").GetDefaultClient()
             var_consts = RRN.GetConstants("tech.pyri.variable_storage", var_storage)
@@ -163,6 +171,8 @@ class PyriProcedureListComponent(PyriVue):
             procedure = await var_storage.async_getf_variable_value("procedure", name, None)
             tags = await var_storage.async_getf_variable_tags("procedure", name, None)
             doc = await var_storage.async_getf_variable_doc("procedure", name, None)
+            # The sandbox runs the function named after the procedure: the copy's function gets the copy's name
+            src = rename_procedure_function(procedure.data, list(tags or []), name, copy_name)
             await var_storage.async_add_variable3(
                 new_variable_definition(
                     RRN,
@@ -170,7 +180,7 @@ class PyriProcedureListComponent(PyriVue):
                     "procedure",
                     copy_name,
                     "string",
-                    procedure,
+                    RR.VarValue(src, "string"),
                     tags,
                     persistence=variable_persistence["const"],
                     doc=doc,
