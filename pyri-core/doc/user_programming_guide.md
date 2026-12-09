@@ -148,6 +148,15 @@ The procedure list displays information about the procedure. The icons can be cl
 * **Info** (Info icon): Display information about the procedure
 * **Delete** (Trash icon): Delete the procedure
 
+The list also shows the procedures of the user modules, named `module.procedure`. They can be run from the list;
+they are edited in VS Code.
+
+### Procedures calling procedures, and user modules
+
+A procedure can call another procedure by its name, and Blockly has a call block for each procedure in the
+"Procedures" toolbox category. User modules are Python files that add sandbox functions, blocks and procedures without
+a plugin package. See [user_modules.md](user_modules.md).
+
 ### Blockly Procedure Editor
 
 The Blockly procedure editor is opened by clicking "New Blockly" or opening an existing Blockly procedure from the procedure list. A screenshot of a simple "Hello World" Blockly procedure:
@@ -229,7 +238,7 @@ The "Insert Function" button will open the "Insert Function" dialog box. This di
 
 ![](figures/examples/pyri_insert_function.png)
 
-All Python code must be inside a single function. **This function MUST have the same name as the procedure**. Parameters may be added to the function. The value of these parameters is set using the state machine step editor.
+All Python code must be inside functions. **The procedure runs the function with the same name as the procedure**; the other functions in the source are helpers that it can call. Parameters may be added to the function. The value of these parameters is set using the state machine step editor.
 
 See [Examples](#examples) for examples of Blockly procedures.
 

@@ -7,6 +7,10 @@ stored in a special directory for the WebUI Server.
 
 In most cases, an extension will only need to add "sandbox functions" and corresponding Blockly blocks. These plugins will allow user procedures to call these new functions.
 
+For a few functions, blocks or procedures, a user module is simpler than a plugin: a single Python file with
+decorated functions, kept in the variable storage or declared by a package with a `pyri.user_modules` entry point.
+See [user_modules.md](user_modules.md).
+
 All extension packages require a properly formatted `setup.py` file. See https://packaging.python.org/tutorials/packaging-projects/ . The `entry_points` field in the `setup.py` file is used to discover plugins. See https://packaging.python.org/guides/creating-and-discovering-plugins/ . When developing packages, they must be installed for the `entry_points` to work properly. The best method to install packages under development is to use a `pip` "editable" install. See https://brandonrozek.com/blog/pipeditable/ .
 
 It is highly recommended that Conda be used for development. Install `pyri-robotics-superpack` package, and use `pip install -e path/to/my/package` to install a symlink for your package to the conda environment. See https://github.com/pyri-project/pyri-core/blob/master/pyri-core/README.md#conda-install for conda install instructions.

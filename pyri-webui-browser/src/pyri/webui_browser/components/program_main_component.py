@@ -394,7 +394,8 @@ class PyriProgramMainComponent(PyriVue):
                 return
 
             procedure_name = self.edit_step_procedure_name.strip()
-            m = re.match(name_regex, procedure_name)
+            # A stored procedure, or a user module's procedure (module.procedure)
+            m = re.match("^[a-zA-Z](?:\\w*[a-zA-Z0-9])?(?:\\.[a-zA-Z](?:\\w*[a-zA-Z0-9])?)?$", procedure_name)
             if m is None:
                 dialogs.alert(f"Invalid procedure name: {procedure_name}")
                 evt.preventDefault()
