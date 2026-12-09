@@ -46,11 +46,17 @@ class SandboxFunctionInfo:
 
 
 class ProcedureInfo:
-    def __init__(self, func, name, parameters):
+    def __init__(self, func, name, parameters, defaults=None):
         self.func = func
         self.name = name
         # (name, type) for each parameter
         self.parameters = parameters
+        # The default values of the parameters that have one: they can be left out
+        self.defaults = dict(defaults or {})
+
+    @property
+    def required_count(self):
+        return sum(1 for n, _ in self.parameters if n not in self.defaults)
 
 
 def sandbox_function(
@@ -84,17 +90,27 @@ def procedure(func: Callable):
     """Mark a procedure. It runs with execute_procedure as "module.name", and procedures call it as module.name(...).
 
     Parameters must be annotated str, int, float or bool: execute_procedure passes strings, which are converted by
-    the annotation. A procedure doesn't return data; its result is a string result code set with proc_result_set.
+    the annotation. Give parameters default values so the procedure can run without arguments, as it does from the
+    procedure list or as a program step: def go_home(speed: float = 50). A procedure doesn't return data; its result
+    is a string result code set with proc_result_set.
     """
 
     sig = inspect.signature(func)
     parameters = []
+    defaults = {}
     for p in sig.parameters.values():
         if p.kind not in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD):
             raise TypeError(f"Procedure {func.__name__}: only plain parameters are allowed, not {p.name}")
         if p.annotation not in PROCEDURE_PARAMETER_TYPES:
             raise TypeError(f"Procedure {func.__name__}: parameter {p.name} must be annotated str, int, float or bool")
         parameters.append((p.name, p.annotation))
+        if p.default is not p.empty:
+            if not _default_matches(p.default, p.annotation):
+                raise TypeError(
+                    f"Procedure {func.__name__}: the default of parameter {p.name} must be of type "
+                    f"{p.annotation.__name__}, not {p.default!r}"
+                )
+            defaults[p.name] = p.default
 
     module_name = func.__module__
     if module_name.startswith(USER_MODULES_PACKAGE + "."):
@@ -107,8 +123,16 @@ def procedure(func: Callable):
 
     # The loader sets the name the module is loaded as (a wheel module's name is its entry point's)
     setattr(wrapper, _QUALIFIED_NAME_ATTR, qualified_name)
-    setattr(wrapper, _PROCEDURE_ATTR, ProcedureInfo(wrapper, func.__name__, parameters))
+    setattr(wrapper, _PROCEDURE_ATTR, ProcedureInfo(wrapper, func.__name__, parameters, defaults))
     return wrapper
+
+
+def _default_matches(value, ptype):
+    if ptype is float:
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+    if ptype is int:
+        return isinstance(value, int) and not isinstance(value, bool)
+    return isinstance(value, ptype)
 
 
 def blockly_category(name: str, colour: int):
@@ -153,8 +177,10 @@ def convert_procedure_args(info: ProcedureInfo, args) -> list:
     """Convert the string arguments of execute_procedure to a procedure's annotated types"""
     if args is None:
         args = []
-    if len(args) != len(info.parameters):
-        raise TypeError(f"Procedure {info.name} takes {len(info.parameters)} arguments, got {len(args)}")
+    n, required = len(info.parameters), info.required_count
+    if not required <= len(args) <= n:
+        expected = str(n) if required == n else f"{required} to {n}"
+        raise TypeError(f"Procedure {info.name} takes {expected} arguments, got {len(args)}")
     ret = []
     for (pname, ptype), a in zip(info.parameters, args):
         if not isinstance(a, str) or ptype is str:

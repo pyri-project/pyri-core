@@ -66,7 +66,7 @@ def cell_slot_joints(slot: int):
 
 
 @procedure
-def goto_slot(slot: int):
+def goto_slot(slot: int = 0):
     """Move the robot over a tray slot. The result is NO_SLOT for an unknown slot."""
     if slot not in cell_config.SLOT_JOINTS_DEG:
         proc_result_set("NO_SLOT")
@@ -83,7 +83,10 @@ def goto_slot(slot: int):
 * `@procedure` marks a procedure. Procedures call it as `module.name(...)`, such as `cell_utils.goto_slot(2)`, and it
   runs on its own as `cell_utils.goto_slot`: from the Procedures list in the WebUI, as a step of the main program, or
   with `execute_procedure`. Its parameters must be annotated `str`, `int`, `float` or `bool`, because a run passes
-  its arguments as strings and they are converted by the annotation.
+  its arguments as strings and they are converted by the annotation. The Procedures list and program steps run a
+  procedure without arguments, so give its parameters default values, such as `slot: int = 0`, if it is to run from
+  there. Arguments that are left out take their default values, and in Blockly the call block comes from the toolbox
+  with the default values filled in.
 * `blockly_category(name, colour)` adds a toolbox category for the module's blocks.
 * Modules import each other with `from pyri_user_modules import other_module`, or with
   `import_user_module("other_module")` from `pyri.user_module`.

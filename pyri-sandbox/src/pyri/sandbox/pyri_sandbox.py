@@ -362,7 +362,7 @@ class _SandboxLists:
         categories = dict(get_all_blockly_categories())
         for n, c in registry.blockly_category_objects().items():
             categories.setdefault(n, c)
-        toolbox = build_blockly_toolbox(blocks, categories, [procedures_toolbox_category(self.call_blocks)])
+        toolbox = build_blockly_toolbox(blocks, categories, [procedures_toolbox_category(self.call_blocks, procedures)])
 
         self.blocks = dict(blocks)
         self.blocks.update(self.call_blocks)

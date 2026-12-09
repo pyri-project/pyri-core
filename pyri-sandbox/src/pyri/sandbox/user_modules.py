@@ -333,7 +333,10 @@ def module_procedure_info(module_name, p: um.ProcedureInfo) -> dict:
         "name": f"{module_name}.{p.name}",
         "kind": "module",
         "module": module_name,
-        "parameters": [{"name": n, "type": t.__name__} for n, t in p.parameters],
+        "parameters": [
+            {"name": n, "type": t.__name__, **({"default": p.defaults[n]} if n in p.defaults else {})}
+            for n, t in p.parameters
+        ],
         "doc": inspect.getdoc(p.func) or "",
     }
 
@@ -378,15 +381,42 @@ def procedure_call_block(info) -> PyriBlocklyBlock:
     )
 
 
-def procedures_toolbox_category(call_blocks) -> dict:
-    """The "Procedures" toolbox category: stored procedures, then one sub-category per user module"""
+def _default_shadow(value):
+    """A shadow block holding a parameter's default value, for the toolbox"""
+    if isinstance(value, bool):
+        return {"type": "logic_boolean", "fields": {"BOOL": "TRUE" if value else "FALSE"}}
+    if isinstance(value, (int, float)):
+        return {"type": "math_number", "fields": {"NUM": value}}
+    return {"type": "text", "fields": {"TEXT": str(value)}}
+
+
+def procedure_toolbox_entry(info) -> dict:
+    """The toolbox entry of a procedure's call block. Parameters with a default value get it as a shadow block, so
+    the block works as it comes from the toolbox."""
+    entry = {"kind": "block", "type": procedure_call_block_type(info["name"])}
+    inputs = {
+        p["name"].upper(): {"shadow": _default_shadow(p["default"])} for p in info["parameters"] if "default" in p
+    }
+    if inputs:
+        entry["inputs"] = inputs
+    return entry
+
+
+def procedures_toolbox_category(call_blocks, procedures=None) -> dict:
+    """The "Procedures" toolbox category: stored procedures, then one sub-category per user module. procedures: the
+    procedure infos, for the default values of their parameters"""
+    entries = {}
+    for info in procedures or []:
+        e = procedure_toolbox_entry(info)
+        entries[e["type"]] = e
     contents = []
     modules = {}
     for b in call_blocks.values():
+        entry = entries.get(b.name, {"kind": "block", "type": b.name})
         if b.category == PROCEDURES_CATEGORY:
-            contents.append({"kind": "block", "type": b.name})
+            contents.append(entry)
         else:
-            modules.setdefault(b.category.split("/", 1)[1], []).append({"kind": "block", "type": b.name})
+            modules.setdefault(b.category.split("/", 1)[1], []).append(entry)
     for m in sorted(modules):
         contents.append({"kind": "category", "name": m, "colour": str(PROCEDURES_COLOUR), "contents": modules[m]})
     return {"kind": "category", "name": PROCEDURES_CATEGORY, "colour": str(PROCEDURES_COLOUR), "contents": contents}

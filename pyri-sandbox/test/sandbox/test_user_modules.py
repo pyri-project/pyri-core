@@ -127,6 +127,41 @@ def test_convert_procedure_args():
             reg.get_procedure("cell_utils.nope")
 
 
+def test_procedure_default_values():
+    calls = []
+
+    @um.procedure
+    def go_home(speed: float = 50, wait: bool = True, label: str = "home"):
+        calls.append((speed, wait, label))
+
+    info = go_home.__dict__[um._PROCEDURE_ATTR]
+    assert info.defaults == {"speed": 50, "wait": True, "label": "home"} and info.required_count == 0
+    # Run without arguments, as from the procedure list or a program step
+    assert um.convert_procedure_args(info, []) == []
+    assert um.convert_procedure_args(info, ["20"]) == [20.0]
+    with pytest.raises(TypeError, match="takes 0 to 3 arguments, got 4"):
+        um.convert_procedure_args(info, ["1", "true", "x", "y"])
+
+    from pyri.sandbox.user_modules import module_procedure_info, procedures_toolbox_category, procedure_call_block
+
+    pinfo = module_procedure_info("cell", info)
+    assert pinfo["parameters"][0] == {"name": "speed", "type": "float", "default": 50}
+    b = procedure_call_block(pinfo)
+    cat = procedures_toolbox_category({b.name: b}, [pinfo])
+    entry = cat["contents"][0]["contents"][0]
+    assert entry["inputs"] == {
+        "SPEED": {"shadow": {"type": "math_number", "fields": {"NUM": 50}}},
+        "WAIT": {"shadow": {"type": "logic_boolean", "fields": {"BOOL": "TRUE"}}},
+        "LABEL": {"shadow": {"type": "text", "fields": {"TEXT": "home"}}},
+    }
+
+    with pytest.raises(TypeError, match="default of parameter x must be of type int"):
+
+        @um.procedure
+        def bad(x: int = 1.5):
+            pass
+
+
 def test_procedure_annotations_required():
     with pytest.raises(TypeError, match="annotated"):
 
