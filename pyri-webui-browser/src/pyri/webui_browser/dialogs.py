@@ -15,10 +15,13 @@ Each function shows the dialog and returns an asyncio Future for the answer at o
         {"name": "color", "label": "Color", "type": "color", "value": "#4e79a7"},
         {"name": "open", "label": "Any name", "type": "checkbox", "value": False},
         {"name": "kind", "label": "Kind", "type": "select", "options": [("one", "One"), ("many", "Many")]},
-    ])                                                     # a dict of the values, or None if canceled
+        {"name": "notes", "label": "Notes", "type": "textarea", "rows": 4},
+        {"name": "size", "label": "Size", "type": "number", "step": "any", "value": 1.5},
+    ], error="Shown in red above the fields")                                                     # a dict of the values, or None if canceled
 
 The dialog elements have the class pyri-dialog; the input is pyri-dialog-input and the buttons pyri-dialog-ok and
-pyri-dialog-cancel. Form fields have the class pyri-dialog-field-<name>.
+pyri-dialog-cancel. Form fields have the class pyri-dialog-field-<name>, and a form's error text pyri-dialog-error.
+Enter is OK, except in a textarea, where Ctrl+Enter is.
 """
 
 import asyncio
@@ -44,6 +47,8 @@ _STYLE = """
 .pyri-dialog-buttons { display: flex; justify-content: flex-end; gap: 0.5rem; }
 .pyri-dialog-field { margin-bottom: 0.75rem; }
 .pyri-dialog-field label { display: block; margin-bottom: 0.25rem; font-weight: 500; }
+.pyri-dialog-field textarea { font-family: monospace; }
+.pyri-dialog-error { color: #dc3545; white-space: pre-wrap; margin-bottom: 0.75rem; }
 .pyri-dialog-field input[type=color] { width: 4rem; height: 2.2rem; padding: 0.1rem; }
 .pyri-dialog-field .form-check-input { margin-left: 0; position: static; margin-right: 0.4rem; width: auto;
     padding: 0; vertical-align: middle; }
@@ -86,11 +91,18 @@ def _form_field(field):
             inp.appendChild(o)
         if field.get("value") is not None:
             inp.value = str(field["value"])
+    elif ftype == "textarea":
+        inp = js.document.createElement("textarea")
+        inp.className = "form-control pyri-dialog-input"
+        inp.rows = int(field.get("rows", 4))
+        inp.value = str(field.get("value", ""))
     else:
         inp = js.document.createElement("input")
         inp.type = ftype
         inp.className = "form-control pyri-dialog-input" if ftype != "color" else "pyri-dialog-input"
         inp.value = str(field.get("value", ""))
+        if field.get("step") is not None:
+            inp.step = str(field["step"])
     inp.setAttribute("aria-label", field.get("label", name))
     if field.get("help"):
         help_el = js.document.createElement("small")
@@ -103,7 +115,7 @@ def _form_field(field):
     return wrap, inp, lambda: str(inp.value)
 
 
-def _show(message, kind, default="", fields=None):
+def _show(message, kind, default="", fields=None, error=None):
     """kind: alert, confirm, prompt or form. Returns a Future: None for alert, bool for confirm, str or None for prompt,
     a dict or None for form."""
     fut = asyncio.get_event_loop().create_future()
@@ -121,6 +133,12 @@ def _show(message, kind, default="", fields=None):
     msg.className = "pyri-dialog-message"
     msg.textContent = str(message)
     dialog.appendChild(msg)
+    if error:
+        err = js.document.createElement("div")
+        err.className = "pyri-dialog-error"
+        err.setAttribute("role", "alert")
+        err.textContent = str(error)
+        dialog.appendChild(err)
 
     text_input = None
     readers = {}
@@ -175,6 +193,8 @@ def _show(message, kind, default="", fields=None):
 
     def on_key(evt):
         if evt.key == "Enter":
+            if getattr(evt.target, "tagName", "") == "TEXTAREA" and not (evt.ctrlKey or evt.metaKey):
+                return  # a new line
             evt.preventDefault()
             on_ok()
         elif evt.key == "Escape":
@@ -216,8 +236,9 @@ def prompt(message, default=""):
     return _show(message, "prompt", default)
 
 
-def form(message, fields):
-    """Ask the user for several values. fields: dicts with name, label, type ("text", "color", "checkbox" or
-    "select", with options: (value, text) pairs), value and help. Returns a Future: a dict of name -> value (str, or
-    bool for a checkbox), or None if canceled."""
-    return _show(message, "form", fields=fields)
+def form(message, fields, error=None):
+    """Ask the user for several values. fields: dicts with name, label, type ("text", "number" (with an optional
+    step), "textarea" (with optional rows), "color", "checkbox" or "select", with options: (value, text) pairs), value
+    and help. error: text shown in red above the fields, such as why the last values were rejected. Returns a Future:
+    a dict of name -> value (str, or bool for a checkbox), or None if canceled."""
+    return _show(message, "form", fields=fields, error=error)

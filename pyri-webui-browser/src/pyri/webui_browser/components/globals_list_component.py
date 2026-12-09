@@ -55,7 +55,7 @@ class PyriGlobalsListComponent(PyriVue):
                     if row.row_kind == "bundle"
                     else (
                         """
-                                            <a class="globals_table_open" title="Open Variable"><i class="fas fa-2x fa-folder-open"></i></a>&nbsp;
+                                            <a class="globals_table_open" title="Edit Variable"><i class="fas fa-2x fa-edit"></i></a>&nbsp;
                                             <a class="globals_table_copy" title="Copy Variable"><i class="fas fa-2x fa-copy"></i></a>&nbsp;
                                             <a class="globals_table_tags" title="Edit Tags"><i class="fas fa-2x fa-tags"></i></a>&nbsp;
                                             <a class="globals_table_per_configuration" title="Per-Configuration Value"><i class="fas fa-2x fa-sliders-h"></i></a>&nbsp;
@@ -144,9 +144,19 @@ class PyriGlobalsListComponent(PyriVue):
             self._variable_changes = None
 
     @vue_method
-    def variable_open(self, name):
-        dialogs.alert("Variable open")
-        # p = PyriBlocklyProgramPanel(name,self.core,self.device_manager)
+    async def variable_open(self, name):
+        """Open the variable's edit dialog: the one of the variable dialog plugin that fits its type and tags best"""
+        from ..plugins.variable_dialog import show_webui_browser_variable_edit_dialog
+
+        try:
+            db = self.core.device_manager.get_device_subscription("variable_storage").GetDefaultClient()
+            info = await db.async_getf_variable_info("globals", name, None)
+            tags = list(info.tags or [])
+            if not show_webui_browser_variable_edit_dialog(name, info.datatype, tags, self.core):
+                dialogs.alert(f'There is no editor for "{name}" (type {info.datatype})')
+        except Exception:
+            traceback.print_exc()
+            dialogs.alert(f'Opening variable "{name}" failed:\n\n{traceback.format_exc()}')
 
     @vue_method
     async def variable_copy(self, name):
@@ -323,7 +333,9 @@ class PyriGlobalsListComponent(PyriVue):
         dialog_infos = get_all_webui_browser_variable_dialog_infos()
 
         select_values = []
-        for d1 in dialog_infos.values():
+        # The core's simple types (Number first, the default) before the plugins' types
+        core_first = sorted(dialog_infos.items(), key=lambda kv: kv[0] != "pyri-webui-browser")
+        for _, d1 in core_first:
             for d2 in d1.values():
                 v = ",".join([d2.variable_type] + d2.variable_tags)
                 select_values.append({"value": v, "text": d2.display_name})

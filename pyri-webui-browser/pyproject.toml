@@ -34,6 +34,9 @@ pyri-webui-browser = "pyri.webui_browser.components.standard_components:get_webu
 [project.entry-points."pyri.plugins.webui_browser_plugin_init"]
 pyri-webui-browser = "pyri.webui_browser.webui_browser_plugin_init:get_webui_browser_plugin_init_factory"
 
+[project.entry-points."pyri.plugins.webui_browser_variable_dialog"]
+pyri-webui-browser = "pyri.webui_browser.variable_dialogs.simple_variable_dialogs:get_webui_browser_variable_dialog_factory"
+
 
 [build-system]
 build-backend = 'setuptools.build_meta'
