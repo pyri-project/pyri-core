@@ -1,4 +1,4 @@
-from typing import List, Dict, Callable, Any, NamedTuple, Tuple, TYPE_CHECKING
+from typing import List, Dict, Any, NamedTuple, Optional, Tuple, TYPE_CHECKING
 from pyri.plugins import util as plugin_util
 import warnings
 
@@ -26,10 +26,23 @@ class PyriWebUIBrowserVariableDialogPluginFactory:
         return ""
 
     def get_variable_dialog_infos(self) -> Dict[Tuple[str, Tuple[str]], PyriWebUIBrowserVariableDialogInfo]:
-        return []
+        return {}
+
+    def get_variable_edit_priority(self, variable_type: str, variable_tags: List[str]) -> Optional[int]:
+        """How well the plugin's edit dialog fits a variable: None if it can't edit it, else a priority (the highest
+        wins). By default, the number of tags of the best of the plugin's infos whose type is the variable's and whose
+        tags the variable has, so a dialog for a kind of a type wins over a plugin's dialog for any value of the
+        type. Override for a plugin that edits more types than it creates"""
+        best = None
+        tags = set(variable_tags)
+        for info in self.get_variable_dialog_infos().values():
+            if info.variable_type == variable_type and set(info.variable_tags).issubset(tags):
+                if best is None or len(info.variable_tags) > best:
+                    best = len(info.variable_tags)
+        return best
 
     def show_variable_new_dialog(
-        self, new_name: str, variable_type: str, variable_tags: str, core: "PyriWebUIBrowser"
+        self, new_name: str, variable_type: str, variable_tags: List[str], core: "PyriWebUIBrowser"
     ) -> None:
         raise NotImplementedError()
 
@@ -78,15 +91,37 @@ def show_webui_browser_variable_new_dialog(
     assert False, f'Unknown variable_type "{variable_type},{variable_tags}" specified'
 
 
+def find_webui_browser_variable_edit_factory(
+    variable_type: str, variable_tags: List[str]
+) -> Optional[PyriWebUIBrowserVariableDialogPluginFactory]:
+    """The plugin factory whose edit dialog fits the variable best (see get_variable_edit_priority), or None"""
+    best = None
+    best_priority = None
+    for factory in get_webui_browser_variable_dialog_factories():
+        try:
+            priority = factory.get_variable_edit_priority(variable_type, list(variable_tags))
+        except Exception:
+            warnings.warn(f"WebUI variable dialog plugin {factory.get_plugin_name()!r} failed to check a variable")
+            continue
+        if priority is not None and (best_priority is None or priority > best_priority):
+            best, best_priority = factory, priority
+    return best
+
+
+def has_webui_browser_variable_editor(variable_type: str, variable_tags: List[str]) -> bool:
+    return find_webui_browser_variable_edit_factory(variable_type, variable_tags) is not None
+
+
 def show_webui_browser_variable_edit_dialog(
     variable_name: str, variable_type: str, variable_tags: List[str], core: "PyriWebUIBrowser"
-) -> None:
-
-    factories = get_webui_browser_variable_dialog_factories()
-    for factory in factories:
-        infos = factory.get_variable_dialog_infos()
-        if variable_type in infos:
-            factory.show_variable_edit_dialog(variable_name, variable_type, core)
-            return
-
-    assert False, f'Unknown variable_type "{variable_type},{variable_tags}" specified'
+) -> bool:
+    """Show the edit dialog of the plugin that fits the variable best. False if no plugin can edit it (a plugin whose
+    show_variable_edit_dialog raises NotImplementedError can't)"""
+    factory = find_webui_browser_variable_edit_factory(variable_type, variable_tags)
+    if factory is None:
+        return False
+    try:
+        factory.show_variable_edit_dialog(variable_name, variable_type, list(variable_tags), core)
+    except NotImplementedError:
+        return False
+    return True
