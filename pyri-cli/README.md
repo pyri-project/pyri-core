@@ -17,16 +17,17 @@ python -m pip install pyri-cli
 ## Usage
 
 ```
-usage: pyri-cli [-h] {webui-install,dev,export,import} ...
+usage: pyri-cli [-h] {webui-install,dev,export,import,globals} ...
 
 PyRI Open Source Teach Pendant Command Line Interface
 
 positional arguments:
-  {webui-install,dev,export,import}
+  {webui-install,dev,export,import,globals}
     webui-install       Install the WebUI's browser files (the same as pyri-webui-install)
     dev                 Development utility commands
     export              Export procedures and user modules to a folder of files
     import              Import procedures and user modules from a folder of files
+    globals             Import and export global variables as files
 
 options:
   -h, --help            show this help message and exit
@@ -97,6 +98,35 @@ Options (for both commands):
 exist, unless `--overwrite` is given (they keep their identity, so references to them still work). `--dry-run` checks
 the files and shows what would be imported, without storing anything. A tag that the target PyRI doesn't define is
 left out with a warning.
+
+### pyri-cli globals
+
+Import and export global variables as files. The variable storage service does the conversion, so the formats are
+the ones its plugins provide (see the pyri-variable-storage README): Robot Raconteur JSON (`rr-json`, or
+`rr-json-b64` with numbers in base64, which keeps every bit), `txt` and `csv`.
+
+```
+pyri-cli globals formats [--type DATATYPE ...]
+pyri-cli globals export FILE [--name NAME ...] [--format ID] [--b64] [--robdefs] [--force]
+pyri-cli globals import FILE [--name NAME ...] [--as NAME] [--type DATATYPE] [--format ID] [--overwrite] [--dry-run]
+```
+
+All take `--device-manager-url`, `--timeout` and `--device` (default `globals`).
+
+* `export` writes the variables named with `--name`, or all. The format comes from `--format`, else the file's
+  extension (`.json` is `rr-json`; add `--b64` for `rr-json-b64`). An existing file is replaced only with `--force`.
+  `-` writes to standard output.
+* `import` reads a file. `--name` imports only those variables of the file, `--as` names the variable of a file of
+  one variable, and `--type` gives the datatype (needed for txt and csv, such as `--type double[*]`). Existing
+  variables are skipped unless `--overwrite`. `--dry-run` shows what would happen. If a variable has an error,
+  nothing is imported, and the exit code is 1.
+
+```
+pyri-cli globals export all_globals.json --b64
+pyri-cli globals export target.csv --name target
+pyri-cli globals import all_globals.json --dry-run
+pyri-cli globals import measurements.csv --as measurements --type double[*]
+```
 
 ### pyri-cli dev
 
