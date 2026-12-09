@@ -31,6 +31,8 @@ OVERRIDABLE = {
     "hide_loading_screen": (["self"], True),
     "show_error": (["self", "title", "details", "message"], False),
     "open_procedure": (["self", "procedure_name", "procedure_type"], True),
+    "save_file": (["self", "filename", "data", "mime_type"], True),
+    "open_file": (["self", "accept"], True),
 }
 
 # The startup phases, in the order run() calls them

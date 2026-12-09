@@ -215,6 +215,21 @@ class PyriWebUIBrowser:
         this opened it, or False to open the WebUI's editor panel for it (the default)."""
         return False
 
+    async def save_file(self, filename: str, data: bytes, mime_type: str = "application/octet-stream") -> bool:
+        """Save a file the WebUI made, such as exported variables: the browser downloads it. Return True if it was
+        saved (False if the user canceled)"""
+        from .file_transfer import download_bytes
+
+        download_bytes(filename, data, mime_type)
+        return True
+
+    async def open_file(self, accept: str = ""):
+        """Ask the user for a file to open, such as variables to import. accept: the file input's accept attribute
+        (extensions and MIME types). Returns (file name, bytes), or None if canceled"""
+        from .file_transfer import pick_file
+
+        return await pick_file(accept)
+
     # ---- The sequence ----
 
     @final

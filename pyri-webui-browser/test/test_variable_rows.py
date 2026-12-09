@@ -85,3 +85,16 @@ def test_quiet_bundle_needs_every_member():
     assert "B:b" in _names(build_entries(infos))
     infos = [Info("a", ["bundle:b", "display:quiet_bundle"]), Info("c", ["bundle:b", "display:quiet_bundle=b"])]
     assert "B:b" not in _names(build_entries(infos))
+
+
+def test_selected_variable_names():
+    from types import SimpleNamespace
+
+    infos = [Info("a", ["bundle:seq1=0"]), Info("b", ["bundle:seq1=1"]), Info("c", []), Info("d", ["bundle:seq10"])]
+    rows = [
+        SimpleNamespace(row_kind="variable", variable_name="c"),
+        SimpleNamespace(row_kind="bundle", variable_name="seq1"),
+        SimpleNamespace(row_kind="variable", variable_name="a"),
+    ]
+    assert _mod.selected_variable_names(rows, infos) == ["c", "a", "b"]
+    assert _mod.selected_variable_names([], infos) == []
