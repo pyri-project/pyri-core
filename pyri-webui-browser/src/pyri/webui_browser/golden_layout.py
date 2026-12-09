@@ -69,6 +69,8 @@ class PyriGoldenLayout(PyriVue):
         self._layout = None
         self._on_resize_proxy = None
         self._gl_bounding_client_rect = None
+        # panel_id -> the Golden Layout container, for set_panel_modified
+        self._containers = {}
 
     def mounted(self):
         super().mounted()
@@ -116,6 +118,8 @@ class PyriGoldenLayout(PyriVue):
 
         # el = self.get_panel_pyobj(container.state.panel_id).el
 
+        self._containers[item_config.componentState.panel_id] = container
+
         container.virtualRectingRequiredEvent = create_proxy(self._handle_container_virtual_recting_requiredEvent)
         container.virtualVisibilityChangeRequiredEvent = create_proxy(
             self._handle_container_virtual_visibility_change_required_event
@@ -129,6 +133,7 @@ class PyriGoldenLayout(PyriVue):
     def _unbind_component_event_listener(self, container):
 
         panel_id = container.state.panel_id
+        self._containers.pop(panel_id, None)
 
         i = self.panels.length - 1
         while i >= 0:
@@ -229,6 +234,28 @@ class PyriGoldenLayout(PyriVue):
         if hasattr(panel_pyobj, "wait_core"):
             await panel_pyobj.wait_core(timeout)
         return panel_pyobj
+
+    def find_panel_id(self, component_pyobj):
+        """The ID of the panel that shows the Vue component component_pyobj, or None"""
+        for i in range(self.panels.length):
+            panel_id = self.panels[i].panel_id
+            try:
+                if self.get_panel_pyobj(panel_id) is component_pyobj:
+                    return panel_id
+            except Exception:
+                pass
+        return None
+
+    def set_panel_modified(self, panel_id, modified):
+        """Mark the panel's tab as having unsaved changes ("name •"), or clear the mark"""
+        container = self._containers.get(panel_id)
+        if container is None:
+            return
+        for i in range(self.panels.length):
+            if self.panels[i].panel_id == panel_id:
+                title = self.panels[i].panel_title
+                container.setTitle(f"{title} \u2022" if modified else title)
+                return
 
     def get_panel_wrapper(self, panel_id):
         return getattr(self.refs, "goldenlayout_vue_panel_wrapper_" + panel_id)[0]

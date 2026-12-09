@@ -6,6 +6,8 @@ import traceback
 from ..util import to_js2
 from .. import dialogs, name_items, name_sources
 from ..save_shortcut import SaveShortcut
+from ..modified_tracker import ModifiedTracker
+from pyodide.ffi import create_proxy
 
 from ..pyri_vue import PyriVue, VueComponent, vue_register_component, vue_data, vue_method, vue_prop
 from RobotRaconteur.Client import *
@@ -33,10 +35,23 @@ class PyriEditorComponent(PyriVue):
     def __init__(self):
         super().__init__()
         self._save_shortcut = SaveShortcut(self, lambda: self.save(None))
+        self._modified = ModifiedTracker(self, lambda: str(self._get_iframe().getValue()))
+        self._content_changed_proxy = create_proxy(lambda *args: self._modified.update())
+        self._content_changed_listener = None
+
+    def _dispose_content_changed_listener(self):
+        if self._content_changed_listener is not None:
+            try:
+                self._content_changed_listener.dispose()
+            except Exception:
+                pass  # The frame may be gone
+            self._content_changed_listener = None
 
     def before_destroy(self):
         super().before_destroy()
         self._save_shortcut.destroy()
+        self._dispose_content_changed_listener()
+        self._content_changed_proxy.destroy()
 
     @vue_method
     async def iframe_load(self, *args):
@@ -62,14 +77,19 @@ class PyriEditorComponent(PyriVue):
                 await asyncio.sleep(0.1)
 
             iframe.setValue(procedure_src.data)
+            self._modified.mark_saved()
+            # Each edit updates the tab's unsaved-changes mark
+            self._dispose_content_changed_listener()
+            self._content_changed_listener = iframe.editor.onDidChangeModelContent(self._content_changed_proxy)
         except:
             traceback.print_exc()
 
     @vue_method
     async def save(self, evt):
+        """Save the procedure. Returns True when it saved"""
         iframe = self.refs.procedure_pyri_iframe.contentWindow
 
-        pyri_src = iframe.getValue()
+        pyri_src = str(iframe.getValue())
 
         try:
             variable_manager = self.core.device_manager.get_device_subscription("variable_storage").GetDefaultClient()
@@ -77,11 +97,19 @@ class PyriEditorComponent(PyriVue):
                 "procedure", self._procedure_name, RR.VarValue(pyri_src, "string"), None
             )
         except:
-            traceback.print_exc()
+            dialogs.alert(f"Save procedure {self._procedure_name} failed:\n\n{traceback.format_exc()}")
+            return False
+        self._modified.mark_saved(pyri_src)
+        return True
+
+    async def _run(self):
+        if not await self._modified.save_first(f"Procedure {self._procedure_name}", lambda: self.save(None)):
+            return
+        await run_procedure(self.core.device_manager, self._procedure_name, self)
 
     @vue_method
     def run(self, evt):
-        self.core.create_task(run_procedure(self.core.device_manager, self._procedure_name, self))
+        self.core.create_task(self._run())
 
     @vue_method
     def stop_all(self, evt):

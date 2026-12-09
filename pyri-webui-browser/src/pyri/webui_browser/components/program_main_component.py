@@ -7,6 +7,7 @@ import traceback
 from ..util import to_js2
 from .. import name_sources
 from ..save_shortcut import SaveShortcut
+from ..modified_tracker import ModifiedTracker
 
 from ..pyri_vue import PyriVue, VueComponent, vue_register_component, vue_data, vue_method
 from RobotRaconteur.Client import *
@@ -41,6 +42,7 @@ class PyriProgramMainComponent(PyriVue):
         self._known_procedures = None
         self._accept_missing_procedure = None
         self._save_shortcut = SaveShortcut(self, lambda: self.save(None))
+        self._modified = ModifiedTracker(self, self._program_snapshot)
 
     def mounted(self):
         super().mounted()
@@ -54,16 +56,25 @@ class PyriProgramMainComponent(PyriVue):
 
     def core_ready(self):
         super().core_ready()
+        self._modified.mark_saved()
 
         # TODO: initial reload
         # self.core.create_task(self.reload())
         self.core.create_task(self.run())
+
+    def _program_snapshot(self):
+        """The program as plain values, for the unsaved-changes check"""
+        if self.current_program is None:
+            return []
+        return self._program_to_plain(self.current_program)
 
     def _get_client(self):
         return self.core.device_manager.get_device_subscription("program_master").GetDefaultClient()
 
     @vue_method
     async def save(self, evt):
+        """Save the program. Returns True when it saved"""
+        saved = self._program_snapshot()
         try:
             program = self.current_program
             assert program is not None, "Internal program error"
@@ -91,7 +102,10 @@ class PyriProgramMainComponent(PyriVue):
                     None,
                 )
         except:
-            dialogs.alert(f"Run failed :\n\n{traceback.format_exc()}")
+            dialogs.alert(f"Save failed :\n\n{traceback.format_exc()}")
+            return False
+        self._modified.mark_saved(saved)
+        return True
 
     def _op_code_to_class(self, opcode):
         if opcode == 1:
@@ -143,18 +157,29 @@ class PyriProgramMainComponent(PyriVue):
 
     @vue_method
     async def reload(self, evt=None, show_error=True):
+        self._modified.update()
+        if self._modified.modified and not await dialogs.confirm(
+            "The program has unsaved changes. Reload and discard them?", ok_text="Reload"
+        ):
+            return
         try:
             var_storage = self.core.device_manager.get_device_subscription("variable_storage").GetDefaultClient()
             program = await var_storage.async_getf_variable_value("program", self.program_name, None)
             self.program_steps = self._program_to_vue_program_steps(program.data)
             self.current_program = program.data
+            self._modified.mark_saved()
         except:
             if show_error:
                 dialogs.alert(f"Program main load failed:\n\n{traceback.format_exc()}")
             else:
                 traceback.print_exc()
 
+    async def _save_first(self):
+        return await self._modified.save_first("The program", lambda: self.save(None))
+
     async def do_run(self):
+        if not await self._save_first():
+            return
         try:
             await self._get_client().async_run(None)
         except:
@@ -165,6 +190,8 @@ class PyriProgramMainComponent(PyriVue):
         self.core.create_task(self.do_run())
 
     async def do_step_one(self):
+        if not await self._save_first():
+            return
         try:
             await self._get_client().async_step_one(None)
         except:
@@ -227,6 +254,7 @@ class PyriProgramMainComponent(PyriVue):
 
             self.program_steps = self._program_to_vue_program_steps(program)
             self.current_program = program
+            self._modified.update()
 
         except:
             dialogs.alert(f"Move step up failed :\n\n{traceback.format_exc()}")
@@ -242,6 +270,7 @@ class PyriProgramMainComponent(PyriVue):
 
             self.program_steps = self._program_to_vue_program_steps(program)
             self.current_program = program
+            self._modified.update()
 
         except:
             dialogs.alert(f"Move step down failed :\n\n{traceback.format_exc()}")
@@ -254,6 +283,7 @@ class PyriProgramMainComponent(PyriVue):
 
             self.program_steps = self._program_to_vue_program_steps(program)
             self.current_program = program
+            self._modified.update()
 
         except:
             dialogs.alert(f"Move step down failed :\n\n{traceback.format_exc()}")
@@ -414,6 +444,7 @@ class PyriProgramMainComponent(PyriVue):
                 self.current_program.steps.append(step)
 
             self.program_steps = self._program_to_vue_program_steps(self.current_program)
+            self._modified.update()
             self.highlighted_step_class = None
             self.highlighted_step_uuid = None
 
