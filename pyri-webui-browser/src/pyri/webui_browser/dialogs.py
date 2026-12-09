@@ -19,6 +19,8 @@ Each function shows the dialog and returns an asyncio Future for the answer at o
         {"name": "size", "label": "Size", "type": "number", "step": "any", "value": 1.5},
     ], error="Shown in red above the fields")                                                     # a dict of the values, or None if canceled
 
+    name = await dialogs.select_name("Global variable", [{"name": "pose1", "detail": "joint pose"}])  # or None
+
 The dialog elements have the class pyri-dialog; the input is pyri-dialog-input and the buttons pyri-dialog-ok and
 pyri-dialog-cancel. Form fields have the class pyri-dialog-field-<name>, and a form's error text pyri-dialog-error.
 Enter is OK, except in a textarea, where Ctrl+Enter is.
@@ -242,3 +244,249 @@ def form(message, fields, error=None):
     and help. error: text shown in red above the fields, such as why the last values were rejected. Returns a Future:
     a dict of name -> value (str, or bool for a checkbox), or None if canceled."""
     return _show(message, "form", fields=fields, error=error)
+
+
+_SELECT_STYLE = """
+.pyri-dialog-select-list { overflow: auto; max-height: 50vh; min-height: 8rem; border: 1px solid #ced4da;
+    border-radius: 0.25rem; margin-bottom: 0.75rem; }
+.pyri-dialog-select-group { padding: 0.2rem 0.5rem; background: #f1f3f5; font-size: 0.85em; font-weight: 600;
+    color: #495057; }
+.pyri-dialog-select-item { padding: 0.25rem 0.5rem; cursor: pointer; display: flex; gap: 0.75rem;
+    align-items: baseline; }
+.pyri-dialog-select-item:hover { background: #e9ecef; }
+.pyri-dialog-select-item.active { background: #007bff; color: #fff; }
+.pyri-dialog-select-item.active .pyri-dialog-select-detail { color: #e9ecef; }
+.pyri-dialog-select-name { font-family: monospace; }
+.pyri-dialog-select-detail { color: #6c757d; font-size: 0.85em; overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; }
+.pyri-dialog-select-empty { padding: 0.5rem; color: #6c757d; font-style: italic; }
+"""
+
+
+def select_name(title, items, value="", allow_new=True, new_name_regex=None, new_name_hint=None):
+    """Ask the user to pick a name from a list, such as a global variable, a procedure or a device.
+
+    items: dicts with "name", and optionally "detail" (shown muted beside the name) and "group" (items are shown
+    under a header per group, in the order the groups first appear). The text box above the list filters it; clicking
+    a row copies its name to the box, and double-clicking or Enter picks it. With allow_new, any text in the box is
+    accepted, and new_name_regex (a regex string or compiled pattern) checks a name that is not in the list; otherwise
+    only a listed name is. Returns a Future: the name, or None if canceled.
+
+    The list has the class pyri-dialog-select-list and its rows pyri-dialog-select-item (with data-name)."""
+    import re
+
+    fut = asyncio.get_event_loop().create_future()
+    items = [i if isinstance(i, dict) else {"name": str(i)} for i in (items or [])]
+    names = {i["name"] for i in items}
+    if isinstance(new_name_regex, str):
+        new_name_regex = re.compile(new_name_regex)
+
+    backdrop = js.document.createElement("div")
+    backdrop.className = "pyri-dialog-backdrop"
+    style = js.document.createElement("style")
+    style.textContent = _STYLE + _SELECT_STYLE
+    backdrop.appendChild(style)
+    dialog = js.document.createElement("div")
+    dialog.className = "pyri-dialog pyri-dialog-select"
+    dialog.setAttribute("role", "dialog")
+    dialog.setAttribute("aria-modal", "true")
+    dialog.style.minWidth = "30rem"
+    msg = js.document.createElement("div")
+    msg.className = "pyri-dialog-message"
+    msg.textContent = str(title)
+    dialog.appendChild(msg)
+
+    text_input = js.document.createElement("input")
+    text_input.type = "text"
+    text_input.className = "form-control pyri-dialog-input"
+    text_input.value = value or ""
+    text_input.placeholder = "Type to filter" + (" or enter a new name" if allow_new else "")
+    text_input.setAttribute("aria-label", str(title))
+    text_input.setAttribute("autocomplete", "off")
+    dialog.appendChild(text_input)
+
+    err = js.document.createElement("div")
+    err.className = "pyri-dialog-error"
+    err.setAttribute("role", "alert")
+    err.style.display = "none"
+    dialog.appendChild(err)
+
+    listbox = js.document.createElement("div")
+    listbox.className = "pyri-dialog-select-list"
+    listbox.setAttribute("role", "listbox")
+    dialog.appendChild(listbox)
+
+    buttons = js.document.createElement("div")
+    buttons.className = "pyri-dialog-buttons"
+    ok = _button("OK", "pyri-dialog-ok", "primary")
+    cancel = _button("Cancel", "pyri-dialog-cancel", "secondary")
+    buttons.appendChild(cancel)
+    buttons.appendChild(ok)
+    dialog.appendChild(buttons)
+    backdrop.appendChild(dialog)
+
+    proxies = []
+    rows = []  # (name, element) of the rows shown, in order
+
+    def proxy(fn):
+        p = create_proxy(fn)
+        proxies.append(p)
+        return p
+
+    def close(result):
+        if fut.done():
+            return
+        backdrop.remove()
+        for p in proxies:
+            p.destroy()
+        fut.set_result(result)
+
+    def show_error(text):
+        err.textContent = text or ""
+        err.style.display = "block" if text else "none"
+
+    def set_active(name):
+        for n, el in rows:
+            if n == name:
+                el.classList.add("active")
+                el.setAttribute("aria-selected", "true")
+                el.scrollIntoView(js.Object.fromEntries([["block", "nearest"]]))
+            else:
+                el.classList.remove("active")
+                el.setAttribute("aria-selected", "false")
+
+    def active_name():
+        for n, el in rows:
+            if el.classList.contains("active"):
+                return n
+        return None
+
+    def on_ok(evt=None):
+        name = str(text_input.value).strip()
+        if not name:
+            name = active_name() or ""
+        if not name:
+            show_error("Select or enter a name")
+            return
+        if name not in names:
+            if not allow_new:
+                show_error(f"'{name}' is not in the list")
+                return
+            if new_name_regex is not None and not new_name_regex.match(name):
+                show_error(new_name_hint or f"'{name}' is not a valid name")
+                return
+        close(name)
+
+    def on_cancel(evt=None):
+        close(None)
+
+    def make_row(item):
+        name = item["name"]
+        row = js.document.createElement("div")
+        row.className = "pyri-dialog-select-item"
+        row.setAttribute("role", "option")
+        row.setAttribute("data-name", name)
+        n = js.document.createElement("span")
+        n.className = "pyri-dialog-select-name"
+        n.textContent = name
+        row.appendChild(n)
+        if item.get("detail"):
+            d = js.document.createElement("span")
+            d.className = "pyri-dialog-select-detail"
+            d.textContent = str(item["detail"])
+            d.title = str(item["detail"])
+            row.appendChild(d)
+
+        def on_click(evt, name=name):
+            text_input.value = name
+            show_error(None)
+            set_active(name)
+
+        def on_dblclick(evt, name=name):
+            text_input.value = name
+            on_ok()
+
+        row.addEventListener("click", proxy(on_click))
+        row.addEventListener("dblclick", proxy(on_dblclick))
+        return row
+
+    row_elements = {}
+
+    def render(filter_text=""):
+        f = filter_text.strip().lower()
+        while listbox.firstChild:
+            listbox.removeChild(listbox.firstChild)
+        rows.clear()
+        current_group = object()
+        for item in items:
+            if f and f not in item["name"].lower():
+                continue
+            group = item.get("group")
+            if group != current_group:
+                current_group = group
+                if group:
+                    g = js.document.createElement("div")
+                    g.className = "pyri-dialog-select-group"
+                    g.textContent = str(group)
+                    listbox.appendChild(g)
+            el = row_elements.get(item["name"])
+            if el is None:
+                el = make_row(item)
+                row_elements[item["name"]] = el
+            listbox.appendChild(el)
+            rows.append((item["name"], el))
+        if not rows:
+            e = js.document.createElement("div")
+            e.className = "pyri-dialog-select-empty"
+            e.textContent = "No match; OK uses the name typed" if allow_new and f else "Nothing to show"
+            listbox.appendChild(e)
+        exact = str(text_input.value).strip()
+        if any(n == exact for n, _ in rows):
+            set_active(exact)
+        elif rows and f and not allow_new:
+            set_active(rows[0][0])  # with allow_new the typed text may be a new name, so nothing is preselected
+        else:
+            set_active(None)
+
+    # Rows are shown under their group even if the groups are interleaved in items
+    group_order = []
+    for i in items:
+        if i.get("group") not in group_order:
+            group_order.append(i.get("group"))
+    items.sort(key=lambda i: group_order.index(i.get("group")))
+
+    def on_input(evt):
+        show_error(None)
+        render(str(text_input.value))
+
+    def on_key(evt):
+        if evt.key == "Enter":
+            evt.preventDefault()
+            typed = str(text_input.value).strip()
+            act = active_name()
+            if act and typed != act and typed not in names:
+                text_input.value = act  # Enter picks the highlighted row when the typed text is only a filter
+            on_ok()
+        elif evt.key == "Escape":
+            evt.preventDefault()
+            on_cancel()
+        elif evt.key in ("ArrowDown", "ArrowUp") and rows:
+            evt.preventDefault()
+            order = [n for n, _ in rows]
+            act = active_name()
+            i = order.index(act) if act in order else -1
+            i = min(i + 1, len(order) - 1) if evt.key == "ArrowDown" else max(i - 1, 0)
+            set_active(order[i])
+
+    text_input.addEventListener("input", proxy(on_input))
+    dialog.addEventListener("keydown", proxy(on_key))
+    ok.addEventListener("click", proxy(on_ok))
+    cancel.addEventListener("click", proxy(on_cancel))
+
+    js.document.body.appendChild(backdrop)
+    render("")
+    if value in names:
+        set_active(value)
+    text_input.focus()
+    text_input.select()
+    return fut
