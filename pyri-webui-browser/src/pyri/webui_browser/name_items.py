@@ -79,6 +79,8 @@ def quote(name):
 
 def _literal(value):
     """value as Python source, or None if it has no simple literal"""
+    if getattr(value, "shape", None) == ():
+        value = value.item()  # A numpy scalar (numpy 2 shows np.float64(1.5))
     if value is None or isinstance(value, bool):
         return repr(value)
     if isinstance(value, (int, float)):
@@ -132,6 +134,8 @@ def global_snippet(kind, name, info=None, value=None):
             pers = _PERSISTENCE.get(int(info.persistence), "normal")
         except (TypeError, ValueError):
             pers = "normal"
+        if datatype == "number" and getattr(value, "shape", None) == (1,):
+            value = value[0]  # A scalar read from the variable storage may come as an array of one element
         lit = _literal(value)
         tags = list(info.tags or [])
         args = [q, quote(datatype), lit if lit is not None else "None", quote(pers), "None"]

@@ -94,3 +94,10 @@ def test_name_regex():
     r = re.compile(ni.NAME_REGEX)
     assert r.match("pose_1") and r.match("a")
     assert not r.match("1pose") and not r.match("pose_") and not r.match("a b")
+
+
+def test_add_snippet_numpy_scalar_values():
+    info = Info("speed", "double", [])
+    expected = 'global_variable_add("speed", "number", 1.5, "normal", None)'
+    assert ni.global_snippet("add", "speed", info, np.float64(1.5)) == expected
+    assert ni.global_snippet("add", "speed", info, np.array([1.5])) == expected
