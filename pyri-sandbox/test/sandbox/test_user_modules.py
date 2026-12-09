@@ -325,3 +325,41 @@ def test_wheel_user_modules(tmp_path, monkeypatch):
     assert printed == ["['main', 'user.go', 'wheel_cell.proc']"]
     assert "pyri_user_modules.wheel_cell" not in sys.modules
     assert "um_test_pkg.cell" in sys.modules
+
+
+def test_print_multiple_values():
+    """print() in procedures and in user modules takes several values, sep and end, like Python's print"""
+    from pyri.sandbox.pyri_sandbox import PrintCollector
+
+    collector = PrintCollector()
+    src = "\n".join(
+        [
+            "def main():",
+            "    print('a', 1, 2.5)",
+            "    print('a', 'b', sep='-')",
+            "    print('x', end='')",
+            "    print()",
+            "    print([1, 2], None, True)",
+        ]
+    )
+    code = compile_restricted(src, "<procedure main>", "exec", policy=PyriRestrictingNodeTransformer)
+    g = {"__builtins__": guards.get_pyri_builtins_with_name_guard(), "_print_": collector}
+    exec(code, g)
+    g["main"]()
+    assert collector.printed == ["a 1 2.5", "a-b", "x", "", "[1, 2] None True"]
+
+    bad = compile_restricted(
+        "def bad():\n    print('a', file=5)\n", "<p>", "exec", policy=PyriRestrictingNodeTransformer
+    )
+    g = {"__builtins__": guards.get_pyri_builtins_with_name_guard(), "_print_": PrintCollector()}
+    exec(bad, g)
+    with pytest.raises(TypeError, match="file"):
+        g["bad"]()
+
+    printed = []
+    module = "def show():\n    print('m', 1, sep=':')\n"
+    with UserModuleRegistry({"m": module}, wheel_modules={}) as reg:
+        reg.load_all()
+        with _scope(printed):
+            reg.modules["m"].show()
+    assert printed == ["m:1"]

@@ -34,15 +34,27 @@ def is_valid_module_name(name):
     return _module_name_re.fullmatch(name) is not None and not name.endswith("_")
 
 
-def _module_print(*args, sep=" ", end="\n", file=None, flush=False):
+def format_print(objects, sep=" ", end="\n"):
+    """The text of print(*objects, sep=sep, end=end) for the procedure output: one output entry per call, so the
+    usual end of line is left out"""
+    if sep is None:
+        sep = " "
+    if end is None:
+        end = "\n"
+    if not isinstance(sep, str) or not isinstance(end, str):
+        raise TypeError("print() sep and end must be strings")
+    text = sep.join(str(o) for o in objects)
+    if end != "\n":
+        text += end
+    return text
+
+
+def _module_print(*objects, sep=" ", end="\n", file=None, flush=False):
     """print() in user modules: goes to the procedure output during a run (like print in procedures)"""
     print_func = PyriSandboxContext.print_func
     if file is not None or print_func is None:
-        return builtins.print(*args, sep=sep, end=end, file=file, flush=flush)
-    text = sep.join(str(a) for a in args)
-    if end != "\n":
-        text += end
-    print_func(text)
+        return builtins.print(*objects, sep=sep, end=end, file=file, flush=flush)
+    print_func(format_print(objects, sep, end))
 
 
 class UserModuleFinder(importlib.abc.MetaPathFinder, importlib.abc.Loader):

@@ -25,6 +25,7 @@ from .user_modules import (
     module_procedure_info,
     procedure_call_block,
     procedures_toolbox_category,
+    format_print,
 )
 import json
 
@@ -54,9 +55,11 @@ class PrintCollector:
         self.printed.append(str(text))
         self.print_event.fire(str(text))
 
-    def _call_print(self, text):
-        self.printed.append(str(text))
-        self.print_event.fire(str(text))
+    def _call_print(self, *objects, sep=" ", end="\n", file=None, flush=False):
+        """print() in procedures: print(a, b, sep=..., end=...) makes one output entry"""
+        if file is not None:
+            raise TypeError("print(file=...) is not allowed in procedures")
+        self.write(format_print(objects, sep, end))
 
 
 class PyriSandbox:
