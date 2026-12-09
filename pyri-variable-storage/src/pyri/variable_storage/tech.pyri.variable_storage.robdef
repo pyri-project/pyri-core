@@ -204,6 +204,69 @@ struct VariableChangeList
     field varvalue{string} extended
 end
 
+# A file of variables, as export_variables sends it and import_variables receives it. format is the format id
+# (getf_variable_formats), or "" on import to take it from filename's extension. total_size is in bytes
+struct VariableFileInfo
+    field string filename
+    field string format
+    field string mime_type
+    field uint64 total_size
+    field varvalue{string} extended
+end
+
+# A part of a file. The first part has info (null in the others). Parts are in order: data_offset is the number of
+# bytes before the part. A file of 0 bytes is one part with no data. Parts are at most 1 MiB
+struct VariableFilePart
+    field VariableFileInfo info
+    field uint64 data_offset
+    field uint8[] data
+end
+
+# A file format for export_variables and import_variables (the pyri.plugins.variable_format plugins). multiple: a
+# file can hold several variables. needs_datatype: importing needs the datatype (the file doesn't say);
+# import_datatypes are the ones to offer
+struct VariableFormatInfo
+    field string format
+    field string display_name
+    field string{list} extensions
+    field string mime_type
+    field bool can_import
+    field bool can_export
+    field bool multiple
+    field bool needs_datatype
+    field bool binary
+    field string{list} import_datatypes
+    field varvalue{string} extended
+end
+
+# A variable of an import. datatype is the datatype it is (or would be) stored with, file_datatype the one in the
+# file ("" if the file doesn't say). action is "add", "overwrite", "skip" (it exists, and overwrite is false) or
+# "error". message is the error, or notes such as tags that were left out
+struct VariableImportItem
+    field string name
+    field string datatype
+    field string file_datatype
+    field bool exists
+    field string existing_datatype
+    field string action
+    field string message
+    field string doc
+    field string{list} tags
+    field varvalue{string} extended
+end
+
+# The progress or result of import_variables. complete is false while parts are still expected (received is the
+# number of bytes so far). ok: no item has action "error"; nothing is stored unless ok
+struct VariableImportResult
+    field bool complete
+    field uint64 received
+    field string format
+    field bool ok
+    field bool dry_run
+    field VariableImportItem{list} items
+    field varvalue{string} extended
+end
+
 object VariableStorage
 
     implements Device
@@ -310,4 +373,18 @@ object VariableStorage
     # changes are always returned. Start the generator before reading the variables, and read them with getf_variable, so
     # that no change is missed and each value comes with its updated_on
     function VariableChangeList{generator} getf_variable_changes(string filter)
+
+    # The formats for export_variables and import_variables. With datatypes, only the formats that can export
+    # variables of all of them (and hold several, if there is more than one)
+    function VariableFormatInfo{list} getf_variable_formats(string{list} datatypes)
+    # Export variables of device to a file (names empty: every variable of device), sent in parts. format "" is
+    # "rr-json". options are format options, such as robdefs (bool) for the JSON formats
+    function VariableFilePart{generator} export_variables(string device, string{list} names, string format, varvalue{string} options)
+    # Import variables into device from a file sent in parts. Each Next takes a part and returns the progress; the
+    # Next of the last part returns the result. All or none: nothing is stored if a variable has an error. name is
+    # the name for a file of one variable ("": from the file, or its filename). datatype is the datatype to store
+    # (needed for the formats with needs_datatype; for others, it must match or convert). select: only these
+    # variables of the file (empty: all). overwrite: replace existing variables (keeping their uid). dry_run: check,
+    # and report what would happen, without storing. Close before the last part discards the file
+    function VariableImportResult{generator} import_variables(string device, string name, string datatype, string{list} select, bool overwrite, bool dry_run, varvalue{string} options, VariableFilePart{generator} file)
 end

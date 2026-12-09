@@ -352,6 +352,9 @@ class VariableStorageDB(object):
         # is opened
         self.__datetime_util = None
         self.__source_info_codec = None
+        self.__exchange = None
+        # The largest file export_variables makes or import_variables accepts, in bytes
+        self.max_transfer_size = 64 * 1024 * 1024
 
         self._engine = create_engine(connect_string)
         self._database_info = check_database(self._engine)
@@ -432,6 +435,15 @@ class VariableStorageDB(object):
         if self.__datetime_util is None:
             self.__datetime_util = rr_datetime_util.DateTimeUtil(self._node)
         return self.__datetime_util
+
+    @property
+    def _exchange(self):
+        # Importing and exporting files (export_variables, import_variables): made on first use
+        if self.__exchange is None:
+            from .exchange import VariableExchange
+
+            self.__exchange = VariableExchange(self, max_file_size=self.max_transfer_size)
+        return self.__exchange
 
     @property
     def _source_info_codec(self):
@@ -1620,6 +1632,19 @@ class VariableStorageDB(object):
                 raise
 
     # Change notifications
+
+    # Importing and exporting files (see .exchange)
+
+    def getf_variable_formats(self, datatypes: List[str]):
+        return self._exchange.getf_variable_formats(datatypes)
+
+    def export_variables(self, device: str, names: List[str], format: str, options):
+        return self._exchange.export_variables(device, names, format, options)
+
+    def import_variables(
+        self, device: str, name: str, datatype: str, select: List[str], overwrite: bool, dry_run: bool, options
+    ):
+        return self._exchange.import_variables(device, name, datatype, select, overwrite, dry_run, options)
 
     def getf_variable_changes(self, filter: str):
         try:
