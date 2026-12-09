@@ -130,9 +130,9 @@ def _keep_focus(backdrop, proxies):
     backdrop.addEventListener("focusin", p)
 
 
-def _show(message, kind, default="", fields=None, error=None):
+def _show(message, kind, default="", fields=None, error=None, ok_text="OK", cancel_text="Cancel"):
     """kind: alert, confirm, prompt or form. Returns a Future: None for alert, bool for confirm, str or None for prompt,
-    a dict or None for form."""
+    a dict or None for form. ok_text, cancel_text: the buttons' labels"""
     fut = asyncio.get_event_loop().create_future()
 
     backdrop = js.document.createElement("div")
@@ -174,10 +174,10 @@ def _show(message, kind, default="", fields=None, error=None):
 
     buttons = js.document.createElement("div")
     buttons.className = "pyri-dialog-buttons"
-    ok = _button("OK", "pyri-dialog-ok", "primary")
+    ok = _button(ok_text, "pyri-dialog-ok", "primary")
     cancel = None
     if kind != "alert":
-        cancel = _button("Cancel", "pyri-dialog-cancel", "secondary")
+        cancel = _button(cancel_text, "pyri-dialog-cancel", "secondary")
         buttons.appendChild(cancel)
     buttons.appendChild(ok)
     dialog.appendChild(buttons)
@@ -242,9 +242,10 @@ def alert(message):
     return _show(message, "alert")
 
 
-def confirm(message):
-    """Ask the user to confirm. Returns a Future: True for OK, False for Cancel."""
-    return _show(message, "confirm")
+def confirm(message, ok_text="OK", cancel_text="Cancel"):
+    """Ask the user to confirm. Returns a Future: True for OK, False for Cancel. ok_text, cancel_text: the buttons'
+    labels, such as "Yes" """
+    return _show(message, "confirm", ok_text=ok_text, cancel_text=cancel_text)
 
 
 def prompt(message, default=""):
