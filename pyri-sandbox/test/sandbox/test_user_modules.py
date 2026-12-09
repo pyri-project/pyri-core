@@ -1,0 +1,190 @@
+import sys
+
+import pytest
+from RestrictedPython import compile_restricted
+
+from pyri.sandbox import guards
+from pyri.sandbox.restricting_transformer import PyriRestrictingNodeTransformer
+from pyri.sandbox.user_modules import UserModuleRegistry, StoredProcedureProxy
+from pyri.sandbox_context import PyriSandboxContext, PyriSandboxContextScope, call_procedure, MAX_PROCEDURE_CALL_DEPTH
+from pyri.sandbox_functions.sandbox_functions import proc_result_set, proc_result_get, proc_last_result_get
+from pyri import user_module as um
+
+
+BASE = """
+X = 41
+"""
+
+CELL_UTILS = """
+from pyri.user_module import sandbox_function, procedure, blockly_category
+from pyri.sandbox_context import PyriSandboxContext
+from pyri.sandbox_functions.sandbox_functions import proc_result_set
+from pyri_user_modules import base
+
+blockly_category("Cell", 120)
+
+@sandbox_function(
+    category="Cell",
+    fields=("SLOT",),
+    blockly={"type": "cell_slot", "message0": "slot %1",
+             "args0": [{"type": "field_number", "name": "SLOT", "value": 0}], "output": None, "colour": 120},
+)
+def cell_slot(slot: int):
+    return base.X + slot
+
+@procedure
+def pick(slot: int, fast: bool):
+    PyriSandboxContext.context_vars["active_robot"] = "robot" + str(slot)
+    PyriSandboxContext.print_func(f"pick {slot} {fast} {PyriSandboxContext.call_stack}")
+    if slot < 0:
+        proc_result_set("NO_PART")
+
+@procedure
+def fails():
+    raise ValueError("boom")
+"""
+
+
+def _scope(printed, name="main"):
+    return PyriSandboxContextScope(None, None, printed.append, None, procedure_name=name)
+
+
+def test_finder_loads_fresh_and_cleans_up():
+    with UserModuleRegistry({"base": BASE, "cell_utils": CELL_UTILS}) as reg:
+        reg.load_all()
+        assert reg.diagnostics == []
+        assert reg.sandbox_functions["cell_slot"](1) == 42
+        assert set(reg.procedures["cell_utils"]) == {"pick", "fails"}
+        assert reg.procedures["base"] == {}
+        assert "cell_slot" in reg.blockly_blocks()
+        assert "Cell" in reg.blockly_category_objects()
+        assert "pyri_user_modules.base" in sys.modules
+    assert not any(k.startswith("pyri_user_modules") for k in sys.modules)
+
+    # Edits apply on the next run: nothing is cached
+    with UserModuleRegistry({"base": "X = 1\n", "cell_utils": CELL_UTILS}) as reg:
+        reg.load_all()
+        assert reg.sandbox_functions["cell_slot"](1) == 2
+
+
+def test_load_errors_are_diagnostics():
+    with UserModuleRegistry({"bad": "def f(:\n", "good": BASE, "Bad_Name": BASE}) as reg:
+        reg.load_all(reserved_names=["good"])
+        text = "\n".join(reg.diagnostics)
+        assert 'User module "bad" failed to load' in text
+        assert 'User module "good": the name is already used' in text
+        assert 'User module "Bad_Name": invalid name' in text
+        assert "good" not in reg.procedures
+
+
+def test_sandbox_function_conflict():
+    m = "from pyri.user_module import sandbox_function\n@sandbox_function\ndef time_wait(s):\n    pass\n"
+    with UserModuleRegistry({"m": m}) as reg:
+        reg.load_all(reserved_names=["time_wait"])
+        assert "time_wait" not in reg.sandbox_functions
+        assert "conflicts" in reg.diagnostics[0]
+
+
+def test_procedure_frames_and_context():
+    printed = []
+    with UserModuleRegistry({"base": BASE, "cell_utils": CELL_UTILS}) as reg:
+        reg.load_all()
+        pick = reg.procedures["cell_utils"]["pick"].func
+        with _scope(printed):
+            proc_result_set("CALLER")
+            assert proc_last_result_get() is None
+            pick(-1, True)
+            # The called procedure's result is readable, the caller's result is unchanged
+            assert proc_last_result_get() == "NO_PART"
+            assert proc_result_get() == "CALLER"
+            # context_vars is shared
+            assert PyriSandboxContext.context_vars["active_robot"] == "robot-1"
+            pick(2, False)
+            assert proc_last_result_get() == "SUCCESS"
+            assert PyriSandboxContext.call_stack == ["main"]
+    assert printed == ["pick -1 True ['main', 'cell_utils.pick']", "pick 2 False ['main', 'cell_utils.pick']"]
+
+
+def test_procedure_error_path():
+    with UserModuleRegistry({"base": BASE, "cell_utils": CELL_UTILS}) as reg:
+        reg.load_all()
+        fails = reg.procedures["cell_utils"]["fails"].func
+        with _scope([]):
+            with pytest.raises(ValueError):
+                fails()
+            assert PyriSandboxContext.error_call_path == ["main", "cell_utils.fails"]
+            assert PyriSandboxContext.call_stack == ["main"]
+
+
+def test_convert_procedure_args():
+    with UserModuleRegistry({"base": BASE, "cell_utils": CELL_UTILS}) as reg:
+        reg.load_all()
+        info = reg.get_procedure("cell_utils.pick")
+        assert um.convert_procedure_args(info, ["3", "true"]) == [3, True]
+        with pytest.raises(TypeError):
+            um.convert_procedure_args(info, ["3"])
+        with pytest.raises(KeyError, match="no procedure"):
+            reg.get_procedure("cell_utils.nope")
+
+
+def test_procedure_annotations_required():
+    with pytest.raises(TypeError, match="annotated"):
+
+        @um.procedure
+        def p(x):
+            pass
+
+
+def test_recursion_limit():
+    def rec():
+        call_procedure("rec", rec)
+
+    with _scope([]):
+        with pytest.raises(RecursionError, match="nested more than"):
+            call_procedure("rec", rec)
+        assert len(PyriSandboxContext.error_call_path) == MAX_PROCEDURE_CALL_DEPTH
+
+
+def _restricted(src, extra_globals):
+    code = compile_restricted(src, "<procedure main>", "exec", policy=PyriRestrictingNodeTransformer)
+    g = {"__builtins__": guards.get_pyri_builtins_with_name_guard(list(extra_globals))}
+    g.update(extra_globals)
+    exec(code, g)
+    return g
+
+
+def test_restricted_code_calls_modules_and_procedures():
+    printed = []
+    with UserModuleRegistry({"base": BASE, "cell_utils": CELL_UTILS}) as reg:
+        reg.load_all()
+        sources = {
+            "helper": "def helper(n):\n    proc_result_set('HELPER_' + str(n))\n",
+        }
+        extra = {"proc_result_set": proc_result_set, "proc_last_result_get": proc_last_result_get}
+        extra.update(reg.sandbox_functions)
+        extra.update(reg.module_proxies())
+
+        def load(name):
+            return _restricted(sources[name], extra)[name]
+
+        extra["helper"] = StoredProcedureProxy(load, "helper")
+        main_src = "\n".join(
+            [
+                "def inner():",
+                "    return cell_slot(1)",
+                "def main():",
+                "    cell_utils.pick(-1, True)",
+                "    a = proc_last_result_get()",
+                "    helper(inner())",
+                "    return a + ',' + proc_last_result_get()",
+            ]
+        )
+        main = _restricted(main_src, extra)["main"]
+        with _scope(printed):
+            assert main() == "NO_PART,HELPER_42"
+
+        # Only procedures are reachable through a module proxy
+        bad = _restricted("def bad():\n    return cell_utils.base\n", extra)["bad"]
+        with _scope([]):
+            with pytest.raises(AttributeError, match='no procedure "base"'):
+                bad()

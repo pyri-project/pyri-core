@@ -10,6 +10,15 @@ from . import guards
 from pyri.sandbox_context import PyriSandboxContext, PyriSandboxContextScope, PyriSandboxActionRunner
 from pyri.plugins.sandbox_functions import get_all_plugin_sandbox_functions
 from pyri.plugins.blockly import get_all_blockly_blocks
+from pyri.sandbox_context import call_procedure  # noqa: F401  (re-exported for plugins)
+from pyri import user_module as um
+from .user_modules import (
+    UserModuleRegistry,
+    StoredProcedureProxy,
+    query_names,
+    PROCEDURE_DEVICE,
+    PROCEDURE_TAGS,
+)
 
 import copy
 import sys
@@ -18,7 +27,8 @@ import time
 
 from RobotRaconteurCompanion.Util.DateTimeUtil import DateTimeUtil
 
-_valid_name_re = re.compile("[a-zA-Z][a-zA-Z0-9_]*")
+# A stored procedure, or "module.procedure" for a procedure in a user module
+_valid_name_re = re.compile(r"[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)?")
 _policy = PyriRestrictingNodeTransformer
 
 # safe_builtins = copy.deepcopy(safe_builtins_zope)
@@ -75,48 +85,26 @@ class PyriSandbox:
 
     def execute_procedure(self, procedure_name, params):
         try:
-            if _valid_name_re.match(procedure_name) is None:
+            if _valid_name_re.fullmatch(procedure_name) is None:
                 raise RR.InvalidArgumentException("Procedure name is invalid")
 
             variable_manager = self._device_manager.get_device_client("variable_storage", 1)
 
-            procedure_src = variable_manager.getf_variable_value("procedure", procedure_name)
-            procedure_tags = variable_manager.getf_variable_tags("procedure", procedure_name)
-
-            assert isinstance(procedure_src.data, str), "Procedure variable must be string"
-
-            if "procedure:pyri" in procedure_tags:
-                pyri_src = procedure_src.data
-            elif "procedure:blockly" in procedure_tags:
-                blockly_blocks = get_all_blockly_blocks()
-                pyri_src = self._blockly_compiler.compile(procedure_name, procedure_src.data, blockly_blocks)
-            else:
-                assert False, "Invalid procedure type (must be pyri or blockly)"
-
-            plugin_sandbox_functions = get_all_plugin_sandbox_functions()
-
-            loc = {}
-
-            byte_code = compile_restricted(pyri_src, "<pyri_sandbox>", "exec", policy=_policy)
-            sandbox_builtins = guards.get_pyri_builtins_with_name_guard(plugin_sandbox_functions.keys())
-            sandbox_globals = {"__builtins__": sandbox_builtins}
-            sandbox_globals.update(plugin_sandbox_functions)
-
-            def send_local_print(text):
-                self._send_print(text, procedure_name, self._output_codes["output"])
+            if "." not in procedure_name:
+                # Stored procedure: fail early if it doesn't exist. It is compiled when the run starts, after the
+                # user modules load, so Blockly procedures can use blocks from user modules.
+                procedure_tags = variable_manager.getf_variable_tags("procedure", procedure_name)
+                assert any(t in procedure_tags for t in PROCEDURE_TAGS), (
+                    "Invalid procedure type (must be pyri or blockly)"
+                )
 
             print_collector = PrintCollector()
-            print_collector.print_event += send_local_print
-            sandbox_globals["_print_"] = print_collector
             self._run_number += 1
             run_number = self._run_number
             executor = ExecuteProcedureGenerator(
                 self,
                 procedure_name,
-                byte_code,
-                sandbox_builtins,
-                sandbox_globals,
-                loc,
+                variable_manager,
                 params,
                 print_collector,
                 self._node,
@@ -160,7 +148,7 @@ class PyriSandbox:
                 self._stopped = False
                 self._running = False
 
-    def _send_print(self, text, procedure_name, status):
+    def _send_print(self, text, procedure_name, status, call_path=None):
         with self._output_evt:
             o = self._procedure_output_type()
             o.output_number = 1
@@ -171,6 +159,7 @@ class PyriSandbox:
             o.procedure_name = procedure_name
             o.procedure_run_number = 0
             o.output = text
+            o.call_path = list(call_path) if call_path else [procedure_name]
 
             self._output.append(o)
             while len(self._output) > 10000:
@@ -245,15 +234,78 @@ class PyriSandboxStoppedError(BaseException):
     pass
 
 
+class _ProcedureRun:
+    """The names one run's procedures can use, and the stored procedures it has compiled"""
+
+    def __init__(self, sandbox, var_storage, registry, print_collector):
+        self._sandbox = sandbox
+        self._var_storage = var_storage
+        self._registry = registry
+        self._compiled = {}
+
+        plugin_functions = get_all_plugin_sandbox_functions()
+        stored_names = query_names(var_storage, PROCEDURE_DEVICE, PROCEDURE_TAGS)
+        registry.load_all(reserved_names=list(plugin_functions.keys()) + list(stored_names))
+        self.diagnostics = registry.diagnostics
+
+        module_proxies = registry.module_proxies()
+        protected = list(plugin_functions.keys()) + list(registry.sandbox_functions.keys()) + list(module_proxies)
+        sandbox_builtins = guards.get_pyri_builtins_with_name_guard(protected)
+
+        g = {"__builtins__": sandbox_builtins}
+        for n in stored_names:
+            g[n] = StoredProcedureProxy(self.load_stored, n)
+        g.update(module_proxies)
+        g.update(registry.sandbox_functions)
+        g.update(plugin_functions)
+        g["_print_"] = print_collector
+        self._globals = g
+
+    def blockly_blocks(self):
+        blocks = dict(get_all_blockly_blocks())
+        blocks.update(self._registry.blockly_blocks())
+        return blocks
+
+    def load_stored(self, name):
+        """Compile a stored procedure in its own globals and return its function"""
+        fn = self._compiled.get(name)
+        if fn is not None:
+            return fn
+        src = self._var_storage.getf_variable_value(PROCEDURE_DEVICE, name)
+        tags = self._var_storage.getf_variable_tags(PROCEDURE_DEVICE, name)
+        assert isinstance(src.data, str), "Procedure variable must be string"
+        if "procedure:pyri" in tags:
+            pyri_src = src.data
+        elif "procedure:blockly" in tags:
+            pyri_src = self._sandbox._blockly_compiler.compile(name, src.data, self.blockly_blocks())
+        else:
+            raise AssertionError("Invalid procedure type (must be pyri or blockly)")
+        byte_code = compile_restricted(pyri_src, f"<procedure {name}>", "exec", policy=_policy)
+        g = dict(self._globals)
+        exec(byte_code, g)
+        fn = g.get(name)
+        if not callable(fn) or isinstance(fn, StoredProcedureProxy):
+            raise NameError(f'Procedure "{name}" must define a function named "{name}"')
+        self._compiled[name] = fn
+        return fn
+
+    def resolve(self, procedure_name, params):
+        """The function and arguments of the procedure a run starts with"""
+        if "." in procedure_name:
+            try:
+                info = self._registry.get_procedure(procedure_name)
+            except KeyError as e:
+                raise RR.InvalidArgumentException(str(e.args[0])) from None
+            return info.func.__wrapped__, um.convert_procedure_args(info, params)
+        return self.load_stored(procedure_name), list(params or [])
+
+
 class ExecuteProcedureGenerator:
     def __init__(
         self,
         parent,
         procedure_name,
-        byte_code,
-        builtins,
-        sandbox_globals,
-        loc,
+        var_storage,
         params,
         print_collector,
         node,
@@ -263,10 +315,7 @@ class ExecuteProcedureGenerator:
     ):
         self._parent = parent
         self._procedure_name = procedure_name
-        self._byte_code = byte_code
-        self._bultins = builtins
-        self._globals = sandbox_globals
-        self._loc = loc
+        self._var_storage = var_storage
         self._params = params
         self._status_type = status_type
         self._print_collector = print_collector
@@ -285,7 +334,13 @@ class ExecuteProcedureGenerator:
     def run_number(self):
         return self._run_number
 
+    def _local_print(self, text):
+        stack = PyriSandboxContext.call_stack
+        name = stack[-1] if stack else self._procedure_name
+        self._parent._send_print(text, name, self._parent._output_codes["output"], stack)
+
     def Next(self):
+        error_path = None
         try:
             with self._parent._lock:
                 if self._run:
@@ -301,18 +356,28 @@ class ExecuteProcedureGenerator:
                     raise RR.InvalidOperationException("Sandbox already running a procedure")
                 self._parent._running = True
             try:
+                self._print_collector.print_event += self._local_print
                 with PyriSandboxContextScope(
-                    self._node, self._device_manager, self._print_collector.write, self._action_runner
+                    self._node,
+                    self._device_manager,
+                    self._print_collector.write,
+                    self._action_runner,
+                    procedure_name=self._procedure_name,
                 ):
-                    sys.settrace(self._pyri_sandbox_trace)
-                    # TODO: Execute in different thread
-                    exec(self._byte_code, self._globals, self._loc)
-                    if self._params is None:
-                        self._loc[self._procedure_name]()
-                    else:
-                        self._loc[self._procedure_name](*self._params)
+                    try:
+                        sys.settrace(self._pyri_sandbox_trace)
+                        # TODO: Execute in different thread
+                        with UserModuleRegistry.from_variable_storage(self._var_storage) as registry:
+                            run = _ProcedureRun(self._parent, self._var_storage, registry, self._print_collector)
+                            for d in run.diagnostics:
+                                self._parent._send_print(d, self._procedure_name, self._parent._output_codes["error"])
+                            fn, args = run.resolve(self._procedure_name, self._params)
+                            fn(*args)
 
-                    res = PyriSandboxContext.proc_result
+                        res = PyriSandboxContext.proc_result
+                    except BaseException:
+                        error_path = PyriSandboxContext.error_call_path
+                        raise
 
                     assert isinstance(res, str) or res is None, "Result of procedure must be string"
 
@@ -335,10 +400,14 @@ class ExecuteProcedureGenerator:
                 self._parent._execution_complete(self)
         except BaseException as exp:
             if not isinstance(exp, RR.StopIterationException):
+                where = ""
+                if error_path and len(error_path) > 1:
+                    where = f" in {' > '.join(error_path)}"
                 self._parent._send_print(
-                    f'Execute procedure "{self._procedure_name}" failed:\n\n{traceback.format_exc()}',
+                    f'Execute procedure "{self._procedure_name}" failed{where}:\n\n{traceback.format_exc()}',
                     self._procedure_name,
                     self._parent._output_codes["error"],
+                    error_path,
                 )
             raise
 

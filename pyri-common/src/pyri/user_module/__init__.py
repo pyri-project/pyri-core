@@ -1,0 +1,155 @@
+"""Decorators and helpers for writing PyRI user modules.
+
+A user module is a single Python file, stored in variable storage (device "user_module", tag "user_module:python").
+It is normal, unrestricted Python. Decorated functions become visible to procedures:
+
+* ``@sandbox_function`` functions are called by procedures like plugin sandbox functions, and may have a Blockly block.
+* ``@procedure`` functions are procedures: they run with execute_procedure as ``module.name`` and procedures call them
+  as ``module.name(...)``.
+
+User modules import each other with ``from pyri_user_modules import other`` or ``import_user_module("other")``.
+"""
+
+import functools
+import importlib
+import inspect
+import sys
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+from pyri.sandbox_context import call_procedure
+
+USER_MODULES_PACKAGE = "pyri_user_modules"
+
+_SANDBOX_FUNCTION_ATTR = "_pyri_user_module_sandbox_function"
+_PROCEDURE_ATTR = "_pyri_user_module_procedure"
+_CATEGORIES_ATTR = "_pyri_user_module_blockly_categories"
+
+PROCEDURE_PARAMETER_TYPES = (str, int, float, bool)
+
+
+class SandboxFunctionInfo:
+    def __init__(self, func, name, blockly, category, fields):
+        self.func = func
+        self.name = name
+        self.blockly = blockly
+        self.category = category
+        self.fields = tuple(fields)
+
+
+class ProcedureInfo:
+    def __init__(self, func, name, parameters):
+        self.func = func
+        self.name = name
+        # (name, type) for each parameter
+        self.parameters = parameters
+
+
+def sandbox_function(
+    func: Optional[Callable] = None,
+    *,
+    name: Optional[str] = None,
+    blockly: Optional[Dict[str, Any]] = None,
+    category: Optional[str] = None,
+    fields: Tuple[str, ...] = (),
+):
+    """Mark a function that procedures can call, like a plugin sandbox function.
+
+    * name: the name procedures use; defaults to the function's name
+    * blockly: optional Blockly block JSON. The block calls this function; see add_blockly_block
+    * category: the Blockly category of the block
+    * fields: the block inputs or fields that give the function's arguments, in order
+    """
+
+    def decorate(f):
+        if blockly is not None and category is None:
+            raise ValueError(f"Sandbox function {f.__name__}: a Blockly block needs a category")
+        setattr(f, _SANDBOX_FUNCTION_ATTR, SandboxFunctionInfo(f, name or f.__name__, blockly, category, fields))
+        return f
+
+    if func is not None:
+        return decorate(func)
+    return decorate
+
+
+def procedure(func: Callable):
+    """Mark a procedure. It runs with execute_procedure as "module.name", and procedures call it as module.name(...).
+
+    Parameters must be annotated str, int, float or bool: execute_procedure passes strings, which are converted by
+    the annotation. A procedure doesn't return data; its result is a string result code set with proc_result_set.
+    """
+
+    sig = inspect.signature(func)
+    parameters = []
+    for p in sig.parameters.values():
+        if p.kind not in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD):
+            raise TypeError(f"Procedure {func.__name__}: only plain parameters are allowed, not {p.name}")
+        if p.annotation not in PROCEDURE_PARAMETER_TYPES:
+            raise TypeError(f"Procedure {func.__name__}: parameter {p.name} must be annotated str, int, float or bool")
+        parameters.append((p.name, p.annotation))
+
+    module_name = func.__module__
+    if module_name.startswith(USER_MODULES_PACKAGE + "."):
+        module_name = module_name[len(USER_MODULES_PACKAGE) + 1 :]
+    qualified_name = f"{module_name}.{func.__name__}"
+
+    @functools.wraps(func)
+    def wrapper(*args):
+        return call_procedure(qualified_name, func, args)
+
+    setattr(wrapper, _PROCEDURE_ATTR, ProcedureInfo(wrapper, func.__name__, parameters))
+    return wrapper
+
+
+def blockly_category(name: str, colour: int):
+    """Declare a Blockly category for this module's blocks. Call it at module level."""
+    module_globals = sys._getframe(1).f_globals
+    module_globals.setdefault(_CATEGORIES_ATTR, []).append((name, colour))
+
+
+def import_user_module(name: str):
+    """Import another user module by name"""
+    return importlib.import_module(f"{USER_MODULES_PACKAGE}.{name}")
+
+
+def get_sandbox_functions(module) -> List[SandboxFunctionInfo]:
+    """The @sandbox_function functions defined in a module (not ones it imported)"""
+    ret = []
+    for v in vars(module).values():
+        info = getattr(v, _SANDBOX_FUNCTION_ATTR, None)
+        if isinstance(info, SandboxFunctionInfo) and getattr(v, "__module__", None) == module.__name__:
+            ret.append(info)
+    return ret
+
+
+def get_procedures(module) -> List[ProcedureInfo]:
+    """The @procedure functions defined in a module (not ones it imported)"""
+    ret = []
+    for v in vars(module).values():
+        info = getattr(v, _PROCEDURE_ATTR, None)
+        if isinstance(info, ProcedureInfo) and getattr(v, "__module__", None) == module.__name__:
+            ret.append(info)
+    return ret
+
+
+def get_blockly_categories(module) -> List[Tuple[str, int]]:
+    return list(vars(module).get(_CATEGORIES_ATTR, []))
+
+
+def convert_procedure_args(info: ProcedureInfo, args) -> list:
+    """Convert the string arguments of execute_procedure to a procedure's annotated types"""
+    if args is None:
+        args = []
+    if len(args) != len(info.parameters):
+        raise TypeError(f"Procedure {info.name} takes {len(info.parameters)} arguments, got {len(args)}")
+    ret = []
+    for (pname, ptype), a in zip(info.parameters, args):
+        if not isinstance(a, str) or ptype is str:
+            ret.append(a)
+        elif ptype is bool:
+            v = a.strip().lower()
+            if v not in ("true", "false", "1", "0"):
+                raise ValueError(f"Procedure {info.name}: parameter {pname} must be true or false, got {a!r}")
+            ret.append(v in ("true", "1"))
+        else:
+            ret.append(ptype(a))
+    return ret

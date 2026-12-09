@@ -1140,6 +1140,17 @@ def proc_result_set(result):
     PyriSandboxContext.proc_result = result
 
 
+def proc_last_result_get():
+    """
+    Return the result code of the last procedure this procedure called, like a process return code.
+    A called procedure's result is "SUCCESS" unless it set another one with proc_result_set.
+
+    Return (str): The result code, or None if this procedure hasn't called a procedure yet
+    """
+
+    return PyriSandboxContext.proc_last_result
+
+
 def _get_sandbox_functions():
     return {
         "time_wait": time_wait,
@@ -1207,6 +1218,7 @@ def _get_sandbox_functions():
         "geometry_radians_to_degrees": geometry_radians_to_degrees,
         "proc_result_get": proc_result_get,
         "proc_result_set": proc_result_set,
+        "proc_last_result_get": proc_last_result_get,
     }
 
 

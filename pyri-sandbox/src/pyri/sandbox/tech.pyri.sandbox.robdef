@@ -35,6 +35,8 @@ struct ProcedureOutput
     field string procedure_name
     field uint32 procedure_run_number
     field string output
+    # The procedures that were running, outermost first, when the output was made
+    field string{list} call_path
 end
 
 struct ProcedureOutputList
