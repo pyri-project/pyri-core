@@ -155,7 +155,9 @@ packages:
 
 - `--dev-install-runtime` installs the runtime packages in the current environment, as editable installs.
 - `--dev-install-webui` runs `pyri-webui-install` with the browser packages of the workspace, which are built into
-  wheels and replace the released ones.
+  wheels and replace the released ones. Other options are passed to `pyri-webui-install`: with `--no-deps`, only
+  the workspace's browser packages are rebuilt and replaced, with no runtime, JavaScript packages or dependencies, and
+  no package index (fast, while editing).
 
 Example, on Linux:
 
