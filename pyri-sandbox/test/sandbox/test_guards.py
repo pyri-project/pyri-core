@@ -71,6 +71,7 @@ def test_numpy_allowed():
     assert mod["test_iteration"](_vec()) == 6.0
     mod["test_np_namespace"]()
     mod["test_lazy_numpy_imports"](_vec())
+    mod["test_random"]()
 
 
 @pytest.mark.parametrize(
@@ -105,7 +106,22 @@ def test_numpy_layout_writes_blocked(func_name):
 
 
 @pytest.mark.parametrize(
-    "func_name", ["np_empty", "np_frombuffer", "np_lib", "np_ctypeslib", "np_load", "np_ndarray", "np_linalg_lapack"]
+    "func_name",
+    [
+        "np_empty",
+        "np_frombuffer",
+        "np_lib",
+        "np_ctypeslib",
+        "np_load",
+        "np_ndarray",
+        "np_linalg_lapack",
+        "rng_bit_generator",
+        "rng_getattr_bit_generator",
+        "np_random_seed",
+        "np_random_set_state",
+        "np_random_generator_class",
+        "np_random_bit_generator_class",
+    ],
 )
 def test_numpy_namespace_blocked(func_name):
     mod = _get_test_module("numpy.py.test")
@@ -133,6 +149,12 @@ def test_numpy_reassign_np_blocked():
     mod = _get_test_module("numpy.py.test")
     with pytest.raises(AssertionError, match="reserved name np"):
         mod["reassign_np"]()
+
+
+def test_numpy_random_generator_setattr_blocked():
+    mod = _get_test_module("numpy.py.test")
+    with pytest.raises(TypeError):
+        mod["rng_set_attr"]()
 
 
 class _Unhashable:

@@ -178,3 +178,61 @@ def test_lazy_numpy_imports(a):
     assert a.std() > 0.8
     assert (a == a).all()
     assert (a > 5.0).any() == False
+
+
+def test_random():
+    rng = np.random.default_rng(42)
+    x = rng.random(3)
+    assert x.shape == (3,)
+    assert (x >= 0.0).all() and (x < 1.0).all()
+    i = rng.integers(0, 10)
+    assert i >= 0 and i < 10
+    n = rng.normal(0.0, 1.0, (2, 2))
+    assert n.shape == (2, 2)
+    u = rng.uniform(-1.0, 1.0)
+    assert u >= -1.0 and u <= 1.0
+    names = ["a", "b", "c"]
+    pick = rng.choice(names)
+    assert pick in names
+    assert pick + "x" in ["ax", "bx", "cx"]
+    p = rng.permutation(5)
+    assert sorted(p.tolist()) == [0, 1, 2, 3, 4]
+    rng.shuffle(names)
+    assert sorted(names) == ["a", "b", "c"]
+    again = np.random.default_rng(42).random(3)
+    assert np.array_equal(again, x)
+    y = np.random.uniform(0.0, 1.0, 4)
+    assert y.shape == (4,)
+    assert np.random.randint(0, 3) < 3
+    assert np.random.standard_normal(2).shape == (2,)
+
+
+def rng_bit_generator():
+    rng = np.random.default_rng(1)
+    return rng.bit_generator
+
+
+def rng_getattr_bit_generator():
+    rng = np.random.default_rng(1)
+    return getattr(rng, "bit_generator")
+
+
+def rng_set_attr():
+    rng = np.random.default_rng(1)
+    rng.bit_generator = None
+
+
+def np_random_seed():
+    np.random.seed(1)
+
+
+def np_random_set_state():
+    return np.random.set_state
+
+
+def np_random_generator_class():
+    return np.random.Generator
+
+
+def np_random_bit_generator_class():
+    return np.random.PCG64

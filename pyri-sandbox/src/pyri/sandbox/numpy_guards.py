@@ -2,10 +2,11 @@
 numpy policy for the PyRI sandbox
 
 Sandbox code may use numpy arrays, scalars and dtypes for normal math and indexing, and may call a curated set of
-numpy functions through the ``np`` global. Everything that exposes raw memory is blocked: buffer and pointer
-attributes (``data``, ``ctypes``, ``base``, ``flags``), memory reinterpretation (``view``, ``getfield``,
-``as_strided``, ``frombuffer``, ``ndarray(buffer=...)``), layout assignment (``strides``, ``shape``, ``dtype``),
-uninitialized memory (``empty``), file I/O and global numpy state.
+numpy functions through the ``np`` global (including ``np.linalg`` and ``np.random``). Everything that exposes raw
+memory is blocked: buffer and pointer attributes (``data``, ``ctypes``, ``base``, ``flags``,
+``Generator.bit_generator``), memory reinterpretation (``view``, ``getfield``, ``as_strided``, ``frombuffer``,
+``ndarray(buffer=...)``), layout assignment (``strides``, ``shape``, ``dtype``), uninitialized memory (``empty``),
+file I/O and global numpy state (``seterr``, ``np.random.seed``).
 
 All checks are allowlists. A name that is not listed here is not available in the sandbox.
 """
@@ -208,6 +209,48 @@ LINALG_NAMES = frozenset(
     ]
 )
 
+# np.random: a seeded Generator is the recommended API. The legacy module-level functions use numpy's global
+# RandomState; they are allowed for convenience, but the global state setters (seed, set_state) are not, because
+# that state is shared with plugin code.
+RANDOM_NAMES = frozenset(
+    [
+        "default_rng",
+        "random",
+        "rand",
+        "randn",
+        "randint",
+        "uniform",
+        "normal",
+        "standard_normal",
+        "choice",
+        "shuffle",
+        "permutation",
+    ]
+)
+
+# Generator.bit_generator is deliberately excluded: it exposes ctypes/cffi pointers to the generator state and a
+# writable state property.
+GENERATOR_METHODS = frozenset(
+    [
+        "random",
+        "integers",
+        "uniform",
+        "normal",
+        "standard_normal",
+        "exponential",
+        "poisson",
+        "binomial",
+        "triangular",
+        "multivariate_normal",
+        "choice",
+        "shuffle",
+        "permutation",
+        "permuted",
+    ]
+)
+
+_SCALAR_TYPES = (np.number, np.bool_, np.str_, np.dtype)
+
 
 def is_numpy_array(ob):
     """Plain ndarray (no subclasses) without object elements"""
@@ -218,7 +261,7 @@ def is_numpy_value(ob):
     """True for numpy values the sandbox may operate on directly"""
     if type(ob) is np.ndarray:
         return not ob.dtype.hasobject
-    return isinstance(ob, (np.number, np.bool_, np.dtype))
+    return type(ob) is np.random.Generator or isinstance(ob, _SCALAR_TYPES)
 
 
 def _not_allowed(ob, name):
@@ -232,6 +275,8 @@ def _allowed_names(ob):
         return ARRAY_ATTRS | ARRAY_METHODS
     if isinstance(ob, np.dtype):
         return DTYPE_ATTRS
+    if type(ob) is np.random.Generator:
+        return GENERATOR_METHODS
     return SCALAR_ATTRS
 
 
@@ -276,7 +321,8 @@ def _plain_tuple_result(f):
 class _SandboxNamespace:
     """Read-only proxy that exposes only allowlisted names of a module"""
 
-    def __init__(self, module, names, wrap=None, extra=None):
+    def __init__(self, prefix, module, names, wrap=None, extra=None):
+        self.__prefix = prefix
         self.__module = module
         self.__names = names
         self.__wrap = wrap
@@ -286,19 +332,22 @@ class _SandboxNamespace:
         if name in self.__extra:
             return self.__extra[name]
         if name not in self.__names:
-            raise AttributeError('"np.{name}" is not allowed in the PyRI sandbox'.format(name=name))
+            raise AttributeError(
+                '"{prefix}.{name}" is not allowed in the PyRI sandbox'.format(prefix=self.__prefix, name=name)
+            )
         val = getattr(self.__module, name)
         if self.__wrap is not None:
             val = self.__wrap(val)
         return val
 
     def __repr__(self):
-        return "<PyRI sandbox numpy namespace>"
+        return "<PyRI sandbox namespace {prefix}>".format(prefix=self.__prefix)
 
 
 class SandboxNumpy(_SandboxNamespace):
     """The ``np`` global available to sandbox code"""
 
     def __init__(self):
-        linalg = _SandboxNamespace(np.linalg, LINALG_NAMES, wrap=_plain_tuple_result)
-        super().__init__(np, NUMPY_NAMES, extra={"linalg": linalg})
+        linalg = _SandboxNamespace("np.linalg", np.linalg, LINALG_NAMES, wrap=_plain_tuple_result)
+        random = _SandboxNamespace("np.random", np.random, RANDOM_NAMES)
+        super().__init__("np", np, NUMPY_NAMES, extra={"linalg": linalg, "random": random})
