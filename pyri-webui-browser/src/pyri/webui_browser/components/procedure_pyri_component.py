@@ -5,6 +5,7 @@ import traceback
 
 from ..util import to_js2
 from .. import dialogs, name_items, name_sources
+from ..save_shortcut import SaveShortcut
 
 from ..pyri_vue import PyriVue, VueComponent, vue_register_component, vue_data, vue_method, vue_prop
 from RobotRaconteur.Client import *
@@ -31,6 +32,11 @@ class PyriEditorComponent(PyriVue):
 
     def __init__(self):
         super().__init__()
+        self._save_shortcut = SaveShortcut(self, lambda: self.save(None))
+
+    def before_destroy(self):
+        super().before_destroy()
+        self._save_shortcut.destroy()
 
     @vue_method
     async def iframe_load(self, *args):
@@ -46,6 +52,8 @@ class PyriEditorComponent(PyriVue):
             procedure_src = await variable_manager.async_getf_variable_value("procedure", self._procedure_name, None)
 
             iframe = self.refs.procedure_pyri_iframe.contentWindow
+            # Ctrl+S in the editor frame saves the procedure, instead of opening the browser's save dialog
+            self._save_shortcut.attach(iframe)
 
             delay_count = 0
             while not iframe.editorReady():

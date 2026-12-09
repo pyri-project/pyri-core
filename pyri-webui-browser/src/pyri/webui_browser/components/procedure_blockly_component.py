@@ -6,6 +6,7 @@ import asyncio
 
 from ..util import to_js2
 from .. import name_sources
+from ..save_shortcut import SaveShortcut
 from pyodide.ffi import create_proxy
 
 from ..pyri_vue import PyriVue, VueComponent, vue_register_component, vue_data, vue_method, vue_prop
@@ -29,6 +30,7 @@ class PyriBlocklyEditorComponent(PyriVue):
     def __init__(self):
         super().__init__()
         self._select_name_proxy = None
+        self._save_shortcut = SaveShortcut(self, lambda: self.save(None))
 
     def _select_name(self, source, options_json, value):
         """window.pyriSelectName of the Blockly frame, for its name picker fields (field_pyri_name). Returns a
@@ -46,6 +48,7 @@ class PyriBlocklyEditorComponent(PyriVue):
 
     def before_destroy(self):
         super().before_destroy()
+        self._save_shortcut.destroy()
         if self._select_name_proxy is not None:
             try:
                 self.refs.procedure_blockly_iframe.contentWindow.pyriSelectName = None
@@ -67,6 +70,8 @@ class PyriBlocklyEditorComponent(PyriVue):
             procedure_src = await variable_manager.async_getf_variable_value("procedure", self._procedure_name, None)
 
             iframe = self.refs.procedure_blockly_iframe.contentWindow
+            # Ctrl+S in the Blockly frame saves the procedure, instead of opening the browser's save dialog
+            self._save_shortcut.attach(iframe)
 
             delay_count = 0
             while not iframe.blocklyReady():

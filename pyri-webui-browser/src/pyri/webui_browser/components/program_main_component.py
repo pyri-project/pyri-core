@@ -6,6 +6,7 @@ import traceback
 
 from ..util import to_js2
 from .. import name_sources
+from ..save_shortcut import SaveShortcut
 
 from ..pyri_vue import PyriVue, VueComponent, vue_register_component, vue_data, vue_method
 from RobotRaconteur.Client import *
@@ -39,6 +40,17 @@ class PyriProgramMainComponent(PyriVue):
         # The procedure names, read when the step editor opens, to warn about a step whose procedure doesn't exist
         self._known_procedures = None
         self._accept_missing_procedure = None
+        self._save_shortcut = SaveShortcut(self, lambda: self.save(None))
+
+    def mounted(self):
+        super().mounted()
+        # Ctrl+S anywhere in the panel saves the program, instead of opening the browser's save dialog. The panel's
+        # root element has tabindex="-1", so a click on its background also moves the focus into it
+        self._save_shortcut.attach(getattr(self.vue, "$el"))
+
+    def before_destroy(self):
+        super().before_destroy()
+        self._save_shortcut.destroy()
 
     def core_ready(self):
         super().core_ready()
