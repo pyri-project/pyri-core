@@ -32,7 +32,8 @@ _variable_dialog_infos = {
     ("double[*]", ()): _info("matrix", "Matrix", "double[*]", "A matrix of numbers, one row per line (double[*])"),
 }
 
-_PERSISTENCE = [
+# The persistence select's options, for dialogs.form: the keys of tech.pyri.variable_storage.VariablePersistence
+PERSISTENCE_OPTIONS = [
     ("normal", "Normal: saved, reset when the program resets"),
     ("persistent", "Persistent: saved, kept when the program resets"),
     ("temporary", "Temporary: not saved"),
@@ -62,16 +63,17 @@ def _db(core):
     return core.device_manager.get_device_subscription("variable_storage").GetDefaultClient()
 
 
-async def _ask_value(title, datatype, fields):
-    """Show the form until the value parses: (values, parsed value), or None if canceled. On an error the form shows
-    again with what the user entered and why it was rejected"""
+async def ask_value(title, fields, parse):
+    """Show the form until parse(values) returns without a ValueError: (values, parsed value), or None if canceled.
+    On a ValueError the form shows again with what the user entered and the error's text. For other plugins' dialogs
+    too"""
     error = None
     while True:
         values = await dialogs.form(title, fields, error=error)
         if values is None:
             return None
         try:
-            return values, parse_simple_value(datatype, values["value"])
+            return values, parse(values)
         except ValueError as e:
             error = str(e)
             # Keep what the user entered
@@ -84,10 +86,14 @@ async def show_new_simple_variable_dialog(new_name: str, variable_type: str, var
         fields = [
             _value_field(variable_type, default),
             {"name": "doc", "label": "Doc", "value": ""},
-            {"name": "persistence", "label": "Persistence", "type": "select", "options": _PERSISTENCE},
+            {"name": "persistence", "label": "Persistence", "type": "select", "options": PERSISTENCE_OPTIONS},
         ]
         info = next(i for i in _variable_dialog_infos.values() if i.variable_type == variable_type)
-        ret = await _ask_value(f'New {info.display_name} "{new_name}"', variable_type, fields)
+
+        def parse(values):
+            return parse_simple_value(variable_type, values["value"])
+
+        ret = await ask_value(f'New {info.display_name} "{new_name}"', fields, parse)
         if ret is None:
             return
         values, value = ret
@@ -127,7 +133,11 @@ async def show_edit_simple_variable_dialog(variable_name: str, variable_type: st
             value = await db.async_getf_variable_value("globals", variable_name, None)
         title = f'Edit "{variable_name}"' + (f" (configuration: {config})" if config is not None else "")
         fields = [_value_field(variable_type, format_simple_value(variable_type, value.data))]
-        ret = await _ask_value(title, variable_type, fields)
+
+        def parse(values):
+            return parse_simple_value(variable_type, values["value"])
+
+        ret = await ask_value(title, fields, parse)
         if ret is None:
             return
         new_value = RR.VarValue(ret[1], variable_type)
