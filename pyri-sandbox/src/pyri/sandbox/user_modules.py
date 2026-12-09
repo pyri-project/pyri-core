@@ -142,6 +142,7 @@ class UserModuleRegistry:
         self.diagnostics: List[str] = []
         self.sandbox_functions: Dict[str, Callable] = {}
         self.sandbox_function_infos: Dict[str, um.SandboxFunctionInfo] = {}
+        self.sandbox_function_modules: Dict[str, str] = {}
         self.procedures: Dict[str, Dict[str, um.ProcedureInfo]] = {}
         self.blockly_categories = {}
         self._finder = None
@@ -251,6 +252,7 @@ class UserModuleRegistry:
                     continue
                 self.sandbox_functions[f.name] = f.func
                 self.sandbox_function_infos[f.name] = f
+                self.sandbox_function_modules[f.name] = name
 
     def module_proxies(self):
         return {

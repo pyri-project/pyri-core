@@ -371,7 +371,13 @@ class _SandboxLists:
 
         self.blocks_json = json.dumps([blockly_block_to_json(b) for b in self.blocks.values()])
         self.toolbox_json = json.dumps(toolbox)
-        self.functions_json = json.dumps({"all_functions": sandbox_functions_info(functions)})
+        functions_info = sandbox_functions_info(functions)
+        for f in functions_info:
+            # The user module of a function, or None for a plugin's
+            f["module"] = (
+                registry.sandbox_function_modules.get(f["name"]) if f["name"] not in plugin_functions else None
+            )
+        self.functions_json = json.dumps({"all_functions": functions_info})
         self.procedures_json = json.dumps(procedures)
 
 
@@ -575,3 +581,13 @@ class ExecuteProcedureGenerator:
     def _pyri_sandbox_trace(self, frame, event, arg):
         if self._is_stopped:
             raise PyriSandboxStoppedError()
+        # Procedure and user module code is also traced line by line, so a loop that calls no function can be
+        # stopped. Other code (plugins, libraries) is only checked when it calls a function, which is cheaper.
+        if event == "call" and frame.f_code.co_filename.startswith(("<procedure ", "<user_module ")):
+            return self._pyri_sandbox_local_trace
+        return None
+
+    def _pyri_sandbox_local_trace(self, frame, event, arg):
+        if self._is_stopped:
+            raise PyriSandboxStoppedError()
+        return self._pyri_sandbox_local_trace
