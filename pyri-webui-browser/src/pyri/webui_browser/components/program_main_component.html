@@ -59,7 +59,12 @@
         label="Procedure Name"
         label-for="program_main_edit_step_procedure"
     >
-        <b-form-input id="program_main_edit_step_procedure" v-model="edit_step_procedure_name"></b-form-input>
+        <b-input-group>
+            <b-form-input id="program_main_edit_step_procedure" v-model="edit_step_procedure_name"></b-form-input>
+            <b-input-group-append>
+                <b-button class="program_main_select_procedure" title="Select a procedure" @click="select_procedure">&hellip;</b-button>
+            </b-input-group-append>
+        </b-input-group>
     </b-form-group>
     <b-form-group
         label="Procedure Args (one per line)"
@@ -73,6 +78,7 @@
         label-for="program_main_edit_step_next_steps"
     >
         <b-form-textarea id="program_main_edit_step_next_steps" v-model="edit_step_next_steps" rows="4" max-rows="8"></b-form-textarea>
+        <b-button size="sm" class="mt-1 program_main_add_jump" title="Add a jump to an existing step" @click="add_jump">Add Jump&hellip;</b-button>
     </b-form-group>
     </b-modal>
 

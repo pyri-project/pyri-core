@@ -5,6 +5,7 @@ import js
 import traceback
 
 from ..util import to_js2
+from .. import name_sources
 
 from ..pyri_vue import PyriVue, VueComponent, vue_register_component, vue_data, vue_method
 from RobotRaconteur.Client import *
@@ -35,6 +36,9 @@ class PyriProgramMainComponent(PyriVue):
 
     def __init__(self):
         super().__init__()
+        # The procedure names, read when the step editor opens, to warn about a step whose procedure doesn't exist
+        self._known_procedures = None
+        self._accept_missing_procedure = None
 
     def core_ready(self):
         super().core_ready()
@@ -312,6 +316,15 @@ class PyriProgramMainComponent(PyriVue):
                 evt.preventDefault()
                 return
 
+            if (
+                self._known_procedures is not None
+                and procedure_name not in self._known_procedures
+                and procedure_name != self._accept_missing_procedure
+            ):
+                evt.preventDefault()
+                self.core.create_task(self._confirm_missing_procedure(procedure_name))
+                return
+
             procedure_args = self.edit_step_procedure_args.strip().splitlines()
             procedure_args = [s.strip() for s in procedure_args]
             if "" in procedure_args:
@@ -395,7 +408,67 @@ class PyriProgramMainComponent(PyriVue):
         except:
             dialogs.alert(f"Error applying changes:\n\n{traceback.format_exc()}")
 
+    async def _confirm_missing_procedure(self, procedure_name):
+        if not await dialogs.confirm(f"Procedure '{procedure_name}' does not exist. Save the step anyway?"):
+            return
+        self._accept_missing_procedure = procedure_name
+        self.edit_step_ok(_NoEvent())
+        self.bv_modal.hide("program_main_edit_step_modal")
+
+    async def _load_known_procedures(self):
+        self._known_procedures = None
+        try:
+            self._known_procedures = {i["name"] for i in await name_sources.procedure_items(self.core)}
+        except Exception:
+            traceback.print_exc()
+
+    @vue_method
+    async def select_procedure(self, evt=None):
+        try:
+            name = await name_sources.pick(self.core, "procedure", value=self.edit_step_procedure_name.strip())
+            if name is not None:
+                self.edit_step_procedure_name = name
+        except Exception:
+            dialogs.alert(f"Select procedure failed:\n\n{traceback.format_exc()}")
+
+    @vue_method
+    async def add_jump(self, evt=None):
+        try:
+            steps = []
+            if self.current_program is not None:
+                steps = [s.step_name for s in self.current_program.steps]
+            if not steps:
+                dialogs.alert("The program has no steps to jump to yet")
+                return
+            values = await dialogs.form(
+                "Add a jump to a step",
+                [
+                    {
+                        "name": "result",
+                        "label": "Procedure result",
+                        "value": "DEFAULT",
+                        "help": "The result that takes the jump, such as DEFAULT, ERROR or a proc_result_set value",
+                    },
+                    {"name": "step", "label": "Jump to step", "type": "select", "options": steps},
+                ],
+            )
+            if values is None:
+                return
+            result = values["result"].strip()
+            if not re.match(r"^\w+$", result):
+                dialogs.alert(f"Invalid result: {result}")
+                return
+            lines = [line for line in self.edit_step_next_steps.splitlines() if line.strip()]
+            # A result has one action: the jump replaces the line of the same result
+            lines = [line for line in lines if line.split()[0] != result]
+            lines.append(f"{result} jump {values['step']}")
+            self.edit_step_next_steps = "\n".join(lines)
+        except Exception:
+            dialogs.alert(f"Add jump failed:\n\n{traceback.format_exc()}")
+
     def fill_edit_step(self, index):
+        self._accept_missing_procedure = None
+        self.core.create_task(self._load_known_procedures())
         step = None
         if index >= 0:
             try:
@@ -452,3 +525,10 @@ class PyriProgramMainComponent(PyriVue):
 
 def register_vue_components():
     vue_register_component("pyri-program-main", PyriProgramMainComponent)
+
+
+class _NoEvent:
+    """Stands in for the BModal ok event when the step is applied after a confirm"""
+
+    def preventDefault(self):
+        pass
