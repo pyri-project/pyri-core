@@ -399,13 +399,13 @@ class PyriRestrictingNodeTransformer(RestrictingNodeTransformer):
         """
         Deny `import` statements. The sandbox only exposes builtins, plugin functions and `np`
         """
-        return self.not_allowed(node)
+        self.error(node, '"import" statements are not allowed in PyRI. Use the builtins, plugin functions and np.')
 
     def visit_ImportFrom(self, node):
         """
         Deny `from ... import` statements
         """
-        return self.not_allowed(node)
+        self.error(node, '"import" statements are not allowed in PyRI. Use the builtins, plugin functions and np.')
 
     def visit_Global(self, node):
         """
