@@ -17,16 +17,15 @@ python -m pip install pyri-cli
 ## Usage
 
 ```
-usage: pyri-cli [-h] {webui-install,dev,export,import,globals} ...
+usage: pyri-cli [-h] {webui-install,dev,procedure,proc,globals} ...
 
 PyRI Open Source Teach Pendant Command Line Interface
 
 positional arguments:
-  {webui-install,dev,export,import,globals}
+  {webui-install,dev,procedure,proc,globals}
     webui-install       Install the WebUI's browser files (the same as pyri-webui-install)
     dev                 Development utility commands
-    export              Export procedures and user modules to a folder of files
-    import              Import procedures and user modules from a folder of files
+    procedure (proc)    Export and import procedures and user modules as a folder of files
     globals             Import and export global variables as files
 
 options:
@@ -61,14 +60,14 @@ environment variable to use another directory; the environment variable must als
 [pyri-webui-resources README](https://github.com/pyri-project/pyri-core/tree/master/pyri-webui-resources) for the details, and for
 installing on a computer without internet access (`--offline`).
 
-### pyri-cli export and pyri-cli import
+### pyri-cli procedure
 
-`export` writes the procedures and user modules of a running PyRI to a folder, one file each, so they can be kept in
-git, reviewed, edited and copied to another PyRI. `import` stores them back.
+`pyri-cli procedure export` (or `pyri-cli proc export`) writes the procedures and user modules of a running PyRI to a folder, one file each, so they can be kept in
+git, reviewed, edited and copied to another PyRI. `pyri-cli procedure import` stores them back.
 
 ```
-pyri-cli export my_cell
-pyri-cli import my_cell
+pyri-cli procedure export my_cell
+pyri-cli procedure import my_cell
 ```
 
 The folder has:

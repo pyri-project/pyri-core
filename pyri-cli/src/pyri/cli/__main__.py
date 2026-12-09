@@ -34,7 +34,7 @@ def main(argv=None):
     variables_transfer.add_arguments(subparsers)
     args, argv2 = parser.parse_known_args(argv)
 
-    if args.command_name in ("export", "import"):
+    if args.command_name in ("procedure", "proc"):
         if argv2:
             parser.error(f"unrecognized arguments: {' '.join(argv2)}")
         sys.exit(transfer.main(args))
