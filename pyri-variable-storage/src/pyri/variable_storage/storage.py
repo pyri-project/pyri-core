@@ -597,21 +597,25 @@ class VariableStorageDB(object):
         self._record_changes([(change_type, var, updated_on)])
 
     def _record_changes(self, changes):
-        # CALL LOCKED, after the commit! changes: (change_type, var, updated_on[, configuration]). Updates the
-        # metadata cache, and adds the changes to the journal together. For "deleted", var is the deleted variable's
-        # _VarMeta. For "configuration", var is None. configuration defaults to the current one for a
-        # per-configuration variable's change
+        # CALL LOCKED, after the commit! changes: (change_type, var, updated_on[, configuration[, old_name]]). Updates
+        # the metadata cache, and adds the changes to the journal together. For "deleted", var is the deleted
+        # variable's _VarMeta. For "configuration", var is None. For "renamed", old_name is the old name.
+        # configuration defaults to the current one for a per-configuration variable's change
         now = self._datetime_util.UtcNow()
         writer = self._writer_for_journal()
         entries = []
         for change in changes:
             change_type, var, updated_on = change[:3]
             configuration = change[3] if len(change) > 3 else None
+            old_name = change[4] if len(change) > 4 else ""
             if change_type == "configuration":
                 entries.append(("configuration", "", "", "", [], None, now, "", None, configuration or "", writer))
                 continue
             if change_type == "deleted":
                 m = self._cache_remove(var.device, var.name) or var
+            elif change_type == "renamed":
+                self._cache_remove(var.device, old_name)
+                m = self._cache_put(var)
             else:
                 m = self._cache_put(var)
             if configuration is None:
@@ -629,6 +633,7 @@ class VariableStorageDB(object):
                     m.query_doc,
                     configuration,
                     writer,
+                    old_name,
                 )
             )
         self._journal.add_many(entries)
@@ -965,6 +970,28 @@ class VariableStorageDB(object):
                 self._session.delete(var)
                 self._session.commit()
                 self._record_changes([("deleted", m, m.updated_on)])
+            except:
+                self._session.rollback()
+                raise
+
+    def rename_variable(self, device: str, name: str, new_name: str) -> None:
+        """Rename a variable within its device, keeping everything else (it is the same variable): one renamed
+        change"""
+        if not new_name:
+            raise RR.InvalidArgumentException("The variable's new name is empty")
+        if new_name == name:
+            with self._lock:
+                self._query_variable(device, name)
+            return
+        with self._lock:
+            var = self._query_variable(device, name)
+            if self._find_variable(device, new_name) is not None:
+                raise RR.InvalidOperationException(f"Variable {device},{new_name} already exists")
+            try:
+                var.name = new_name
+                updated_on = self._touch(var)
+                self._session.commit()
+                self._record_changes([("renamed", var, updated_on, "", name)])
             except:
                 self._session.rollback()
                 raise

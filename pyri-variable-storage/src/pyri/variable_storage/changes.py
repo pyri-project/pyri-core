@@ -33,7 +33,7 @@ _FILTER_MEMORY_LIMIT_BYTES = 64 * 1024 * 1024
 
 _FILTER_JS = ["mingo.min.js", "pyri_variable_filter.js"]
 
-CHANGE_TYPES = ("added", "value", "info", "deleted", "reset", "configuration")
+CHANGE_TYPES = ("added", "value", "info", "deleted", "reset", "configuration", "renamed")
 
 
 # The largest filter accepted, in characters
@@ -143,6 +143,7 @@ class _Change:
         "uid",
         "device",
         "name",
+        "old_name",
         "datatype",
         "tags",
         "updated_on",
@@ -167,9 +168,11 @@ class _Change:
         var_doc=None,
         configuration="",
         updated_by=None,
+        old_name="",
     ):
         self.change_number = change_number
         self.change_type = change_type
+        self.old_name = old_name
         self.device = device
         self.name = name
         self.datatype = datatype
@@ -191,6 +194,7 @@ class _Change:
                 "change_type": change_type,
                 "device": device,
                 "name": name,
+                "old_name": old_name,
                 "datatype": datatype,
                 "tags": tags,
                 "updated_on": _datetime_doc(updated_on),
@@ -229,9 +233,9 @@ class VariableChangeJournal:
 
     def add_many(self, changes):
         """Add changes together, so that a Next sees all of them or none. Each change is (change_type, device, name,
-        datatype, tags, updated_on, time[, subpath[, var_doc[, configuration[, updated_by]]]]): var_doc is the
-        variable's query document, and updated_by the node that made the change, as (query document, Identifier).
-        Returns the last change number"""
+        datatype, tags, updated_on, time[, subpath[, var_doc[, configuration[, updated_by[, old_name]]]]]): var_doc is
+        the variable's query document, updated_by the node that made the change, as (query document, Identifier), and
+        old_name the old name of a renamed variable. Returns the last change number"""
         if len(changes) == 0:
             return self.last_number
         with self._cond:
@@ -241,6 +245,7 @@ class VariableChangeJournal:
                 var_doc = c[8] if len(c) > 8 else None
                 configuration = c[9] if len(c) > 9 else ""
                 updated_by = c[10] if len(c) > 10 else None
+                old_name = c[11] if len(c) > 11 else ""
                 assert change_type in CHANGE_TYPES
                 self._last_number += 1
                 self._changes.append(
@@ -257,6 +262,7 @@ class VariableChangeJournal:
                         var_doc,
                         configuration,
                         updated_by,
+                        old_name,
                     )
                 )
             self._cond.notify_all()
@@ -430,6 +436,7 @@ class VariableChangesGenerator:
         res.uid = c.uid
         res.device = c.device
         res.name = c.name
+        res.old_name = c.old_name
         res.datatype = c.datatype
         res.tags = list(c.tags)
         res.updated_on = c.updated_on if c.updated_on is not None else _zero_like(c.time)

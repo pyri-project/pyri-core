@@ -96,12 +96,16 @@ with `pyri.util.variable_storage.new_variable_definition` (pyri-common).
 
 Each variable has a `uid`, a globally unique identifier: 16 lowercase Crockford base32 characters (80 random bits,
 such as `3k7q0z9mxv2a8hfd`), assigned when it is added. Changing its value, tags or doc, or overwriting it with
-`overwrite`, keeps it; deleting the variable and adding it again gives a new one. `VariableInfo.uid` and
+`overwrite`, or renaming it, keeps it; deleting the variable and adding it again gives a new one. `VariableInfo.uid` and
 `VariableChange.uid` return it. `getf_variable_info_by_uid(uid)` finds the variable (from the in-memory index,
 without a query; written as for `VariableDefinition.uid`), and queries can use `{"uid": "..."}` (the stored form:
-queries compare exactly).
-The uid identifies the variable, not the database row: copying a variable into another database as the same variable
-(a snapshot or restore) should keep it, and a duplicate gets a new one.
+queries compare exactly). The uid identifies the variable, not the database row: copying a variable into another
+database as the same variable (a snapshot or restore) should keep it, and a duplicate gets a new one.
+
+`rename_variable(device, name, new_name)` renames a variable within its device, in one transaction. It stays the same
+variable: its uid, values (every configuration's), tags, doc and `created_on` are kept, and `updated_on` changes. It
+sends one `renamed` change (see Change notifications). A name in use is refused, and renaming to the same name does
+nothing.
 
 A value says where it came from: `VariableInfo.source_info` (for a per-configuration variable, the current
 configuration's value's) has the source (an `Identifier`) of the `source_info` in the value's own
@@ -241,13 +245,12 @@ Filters must be JSON objects of at most 64 KiB. A filter that does not parse is 
 keep its copy up to date without polling. Each `Next()` returns a `VariableChangeList` of the changes since the
 previous `Next()`, waiting up to 10 seconds for one, and otherwise returns an empty list. A change names the
 variable (`device`, `name`, `datatype`, `tags`), what changed (`change_type`: `added`, `value`, `info`, `deleted`,
-or `reset`), and the variable's `updated_on` after the change, the same as `getf_variable_info` returns. It does
+`renamed`, `reset` or `configuration`), and the variable's `updated_on` after the change, the same as `getf_variable_info` returns. It does
 not carry the value.
 
 `filter` is a MongoDB query, in JSON, on the change: the variable's query document (see Queries), with the change's
-`change_number`, `change_type` (by name), `updated_on`, `time`, `subpath` and `updated_by` (the node that made the
-change). An empty string matches every
-change. For example, the changes to Python and Blockly procedures:
+`change_number`, `change_type` (by name), `updated_on`, `time`, `subpath`, `old_name` and `updated_by` (the node that
+made the change). An empty string matches every change. For example, the changes to Python and Blockly procedures:
 
 ```json
 {"device": "procedure", "tags": {"$in": ["procedure:pyri", "procedure:blockly"]}}
@@ -265,7 +268,9 @@ To keep a copy of variables up to date:
 1. Start the generator, then read the variables with `getf_variable`, which returns a variable's value, info, and
    doc together, so `info.updated_on` is the value's.
 2. Call `Next()` in a loop. For each change, read the variable again if the change's `updated_on` is newer than the
-   one read, or remove it if it was deleted. A change seen twice is harmless.
+   one read, or remove it if it was deleted. A `renamed` change has the new name in `name` and the old one in
+   `old_name` (`""` for other changes): move the variable, then treat it as a change to it. A change seen twice is
+   harmless.
 3. Reload every variable of `device` (every variable, if `device` is empty) on a `reset` change, which
    `delete_device` sends whatever the filter, and reload everything if `complete` is false: the client fell more
    than 10000 changes behind and missed some.

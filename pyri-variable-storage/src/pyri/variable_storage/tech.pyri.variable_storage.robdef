@@ -32,7 +32,9 @@ enum VariableChangeType
     info = 2,
     deleted = 3,
     reset = 4,
-    configuration = 5
+    configuration = 5,
+    # rename_variable: name is the new name, old_name the old one
+    renamed = 6
 end
 
 exception VariableNotFound
@@ -175,7 +177,8 @@ end
 # the whole value, or the field that changed (such as "pose.position.x"). configuration is the configuration whose value
 # changed, for a per-configuration variable, or "". A configuration change (device and name "") means that the
 # configurations, or the current one (configuration), changed: it is followed by a value change for each
-# per-configuration variable. uid is the variable's uid ("" for a reset or configuration change)
+# per-configuration variable. uid is the variable's uid ("" for a reset or configuration change). A renamed change
+# (rename_variable) has the new name in name and the old one in old_name; old_name is "" for every other change
 struct VariableChange
     field uint64 change_number
     field VariableChangeType change_type
@@ -184,6 +187,7 @@ struct VariableChange
     field Identifier updated_by
     field string device
     field string name
+    field string old_name
     field string datatype
     field string{list} tags
     field DateTimeUTC updated_on
@@ -224,6 +228,10 @@ object VariableStorage
     function varvalue getf_variable_reset_value(string device, string name)
     function void setf_variable_reset_value(string device, string name, varvalue value)
     function void delete_variable(string device, string name)
+    # Rename a variable within its device. It stays the same variable: its uid, values (every configuration's), tags,
+    # doc and created_on are kept. Sends one renamed change. Raises VariableNotFound, or InvalidOperationException if
+    # new_name is in use. Renaming to the same name does nothing
+    function void rename_variable(string device, string name, string new_name)
 
     function void delete_device(string device)
 
