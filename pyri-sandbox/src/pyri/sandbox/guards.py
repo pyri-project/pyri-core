@@ -1,4 +1,8 @@
-from RestrictedPython.Guards import safe_builtins as safe_builtins_zope, guarded_iter_unpack_sequence
+from RestrictedPython.Guards import (
+    safe_builtins as safe_builtins_zope,
+    guarded_iter_unpack_sequence,
+    guarded_unpack_sequence,
+)
 from RestrictedPython.Utilities import utility_builtins
 import copy
 import builtins
@@ -58,8 +62,10 @@ class PyriGuards:
         self.safe_builtins["_check_bool_op_allowed_"] = self.check_bool_op_allowed
         self.safe_builtins["_check_compare_allowed_"] = self.check_compare_allowed
         self.safe_builtins["_iter_unpack_sequence_"] = guarded_iter_unpack_sequence
+        self.safe_builtins["_unpack_sequence_"] = guarded_unpack_sequence
         del self.safe_builtins["__build_class__"]
         self.safe_builtins["np"] = numpy_guards.SandboxNumpy()
+        self.safe_builtins["__import__"] = numpy_guards.numpy_internal_import
 
         self.safetypes = {
             dict,

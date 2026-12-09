@@ -10,6 +10,7 @@ uninitialized memory (``empty``), file I/O and global numpy state.
 All checks are allowlists. A name that is not listed here is not available in the sandbox.
 """
 
+import builtins
 import numpy as np
 
 ARRAY_ATTRS = frozenset(["shape", "ndim", "size", "dtype", "T", "real", "imag", "itemsize", "nbytes"])
@@ -242,6 +243,20 @@ def numpy_getattr(ob, name, default=None):
     if name not in _allowed_names(ob):
         raise _not_allowed(ob, name)
     return getattr(ob, name, default)
+
+
+def numpy_internal_import(name, globals=None, locals=None, fromlist=(), level=0):
+    """
+    ``__import__`` for the sandbox builtins
+
+    numpy's C code imports helper modules lazily (for example ``numpy._core._methods`` for ``ndarray.mean()`` and
+    ``numpy._core.arrayprint`` for ``str(array)``). CPython resolves those imports with the ``__import__`` in the
+    builtins of the calling frame, which is the sandbox. Sandbox code itself can't reach this function: import
+    statements are rejected by the transformer, and names starting with "_" are rejected everywhere.
+    """
+    if level == 0 and (name == "numpy" or name.startswith("numpy.")):
+        return builtins.__import__(name, globals, locals, fromlist, level)
+    raise ImportError("import is not allowed in the PyRI sandbox")
 
 
 def _plain_tuple_result(f):
