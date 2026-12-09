@@ -80,13 +80,17 @@ def show_webui_browser_variable_new_dialog(
     new_name: str, variable_type: str, variable_tags: List[str], core: "PyriWebUIBrowser"
 ) -> None:
 
-    factories = get_webui_browser_variable_dialog_factories()
-    for factory in factories:
-        infos = factory.get_variable_dialog_infos()
-        for v in infos.values():
+    # The info with the most of the tags wins: a tagged option (such as a kind of double[]) over an untagged one
+    best = None
+    best_count = -1
+    for factory in get_webui_browser_variable_dialog_factories():
+        for v in factory.get_variable_dialog_infos().values():
             if v.variable_type == variable_type and set(v.variable_tags).issubset(set(variable_tags)):
-                factory.show_variable_new_dialog(new_name, variable_type, variable_tags, core)
-                return
+                if len(v.variable_tags) > best_count:
+                    best, best_count = factory, len(v.variable_tags)
+    if best is not None:
+        best.show_variable_new_dialog(new_name, variable_type, variable_tags, core)
+        return
 
     assert False, f'Unknown variable_type "{variable_type},{variable_tags}" specified'
 

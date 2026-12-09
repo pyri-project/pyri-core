@@ -71,3 +71,19 @@ def test_no_editor(monkeypatch):
     # A plugin that matches but doesn't implement editing
     assert not variable_dialog.show_webui_browser_variable_edit_dialog("roi", "BoundingBox2D", ["kind:image_roi"], None)
     assert calls == []
+
+
+class _NewFactory(_Factory):
+    def show_variable_new_dialog(self, new_name, variable_type, variable_tags, core):
+        self.calls.append((self.name, new_name, variable_type, variable_tags))
+
+
+def test_new_dialog_prefers_tagged_option(monkeypatch):
+    calls = []
+    generic = _NewFactory("core", [Info("n", "Number Array", "double[]", [], "")], calls)
+    joint = _NewFactory("robotics", [Info("j", "Joint Pose", "double[]", ["kind:joint_pose"], "")], calls)
+    # The generic plugin first, so the order doesn't decide
+    _factories(monkeypatch, generic, joint)
+    variable_dialog.show_webui_browser_variable_new_dialog("p", "double[]", ["kind:joint_pose"], None)
+    variable_dialog.show_webui_browser_variable_new_dialog("q", "double[]", [], None)
+    assert calls == [("robotics", "p", "double[]", ["kind:joint_pose"]), ("core", "q", "double[]", [])]
