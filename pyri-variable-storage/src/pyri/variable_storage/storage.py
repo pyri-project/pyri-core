@@ -8,8 +8,11 @@ import datetime
 import importlib.metadata
 import json
 import re
+import secrets
 import threading
 import uuid
+
+import numpy as np
 
 from pyri.plugins import variable_tags as tag_plugins
 from pyri.util import variable_tags as vt
@@ -50,7 +53,8 @@ PYRI_DATABASE_APPLICATION_ID = 0x50795249  # "PyRI"
 
 # The capabilities (storage features) this version supports: name -> highest version. A database that requires a
 # capability not listed here, or a newer version of it, is refused; so is reading a variable whose
-# required_capabilities name one. Nothing uses capabilities yet: every value is a plain packed varvalue
+# required_capabilities name one. Nothing uses capabilities yet: every value is a varvalue packed as a Robot Raconteur
+# message element, message format version 2 (_rr_varvalue_to_bytes)
 SUPPORTED_CAPABILITIES = {}
 
 
@@ -141,6 +145,7 @@ def _check_database_capabilities(conn, tables):
 _PERSISTENCE_NAMES = {0: "temporary", 1: "normal", 2: "persistent", 3: "const"}
 
 # The source recorded for tags that clients add
+# A tag's source when the node that added it isn't known (see VariableStorageDB._tag_source)
 _CLIENT_SOURCE = "client"
 DEFAULT_CONFIGURATION = "default"
 # While a variable with this tag exists (the program master's, while a program runs), the current configuration
@@ -148,8 +153,157 @@ DEFAULT_CONFIGURATION = "default"
 _PROGRAM_RUNNING_TAG = vt.Tag("system", "program_running")
 
 
-def _iso_now():
-    return datetime.datetime.now(datetime.timezone.utc).isoformat()
+# Crockford base32, lowercase: no i, l, o or u, so a uid can't be misread or spell words
+_UID_ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz"
+UID_LENGTH = 16
+
+
+def new_variable_uid() -> str:
+    """A new random variable uid: UID_LENGTH lowercase Crockford base32 characters (80 bits)"""
+    n = secrets.randbits(5 * UID_LENGTH)
+    return "".join(_UID_ALPHABET[(n >> (5 * i)) & 31] for i in range(UID_LENGTH))
+
+
+# Crockford decoding reads these letters as the digits they look like
+_UID_ALIASES = str.maketrans("ilo", "110")
+
+
+def _normalize_uid(uid: str) -> str:
+    """uid in its stored form: lowercase, with Crockford's aliases (i and l for 1, o for 0) replaced"""
+    return (uid or "").lower().translate(_UID_ALIASES)
+
+
+def check_variable_uid(uid: str) -> str:
+    """uid, checked: UID_LENGTH Crockford base32 characters. Uppercase and Crockford's aliases (i and l for 1, o for
+    0) are accepted, and returned in the stored form (_normalize_uid)"""
+    u = _normalize_uid(uid)
+    if len(u) != UID_LENGTH or any(c not in _UID_ALPHABET for c in u):
+        raise RR.InvalidArgumentException(
+            f"Invalid variable uid {uid!r}: it must be {UID_LENGTH} Crockford base32 characters ({_UID_ALPHABET})"
+        )
+    return u
+
+
+_NS_PER_SECOND = 1000000000
+# NowUTC returns a naive datetime in UTC
+_EPOCH = datetime.datetime(1970, 1, 1)
+
+
+def _datetime_ns(dt) -> int:
+    """A com.robotraconteur.datetime.DateTimeUTC as nanoseconds since the Unix epoch, as the database stores times"""
+    return int(dt[0]["seconds"]) * _NS_PER_SECOND + int(dt[0]["nanoseconds"])
+
+
+def _sensor_data_header(data):
+    """The com.robotraconteur.sensordata.SensorDataHeader in a value of a standard sensor data type, or None.
+
+    The standard types have it in a data_header or sensor_data field, or, if the struct has neither, in one of those
+    in its first field whose name contains "_info" (ImageInfo, LaserScanInfo, OcTreeInfo), or, for a FreeformImage,
+    in the first "_info" field of that (FreeformImageInfo.image_info). A sensor_data field can also be a SensorData
+    (PointCloudSensorData), which has the header in its data_header"""
+    return _sensor_data_header_in(data, 2)
+
+
+def _sensor_data_header_in(data, info_depth):
+    # _sensor_data_header, looking at most info_depth levels into "_info" fields
+    fields = getattr(type(data), "__slots__", None)
+    if not fields:
+        return None
+    if "data_header" not in fields and "sensor_data" not in fields:
+        if info_depth == 0:
+            return None
+        info = next((f for f in fields if "_info" in f), None)
+        if info is None:
+            return None
+        return _sensor_data_header_in(getattr(data, info, None), info_depth - 1)
+    for name in ("data_header", "sensor_data"):
+        h = getattr(data, name, None)
+        if h is None:
+            continue
+        if not hasattr(h, "source_info"):
+            h = getattr(h, "data_header", None)  # SensorData
+        if h is not None and hasattr(h, "source_info"):
+            return h
+    return None
+
+
+class _SourceInfoCodec:
+    """Where a value came from, to and from the source_* columns (models._SourceInfoColumns): the source (an
+    Identifier) of a com.robotraconteur.sensordata.SensorDataSourceInfo. The rest of the source info (pose, nonce,
+    params) is not stored: a sensor data value carries all of it in its own header"""
+
+    COLUMNS = ("source_name", "source_uuid")
+
+    def __init__(self, node):
+        self._node = node
+        self._source_info_type = node.GetStructureType("com.robotraconteur.sensordata.SensorDataSourceInfo")
+        self._identifier_type = node.GetStructureType("com.robotraconteur.identifier.Identifier")
+        self._uuid_dt = node.GetPodDType("com.robotraconteur.uuid.UUID")
+        self._pose_dt = node.GetNamedArrayDType("com.robotraconteur.geometry.Pose")
+
+    def to_columns(self, si) -> dict:
+        """The columns for a SensorDataSourceInfo (None, or one whose source is empty: no source)"""
+        cols = dict.fromkeys(self.COLUMNS)
+        ident = si.source if si is not None else None
+        if ident is not None:
+            cols["source_name"] = ident.name or None
+            if ident.uuid is not None:
+                b = np.asarray(ident.uuid["uuid_bytes"], dtype=np.uint8).tobytes()
+                if any(b):
+                    cols["source_uuid"] = b
+        return cols
+
+    def value_columns(self, value, given=None) -> dict:
+        """The columns for a value: the source_info of its sensor data header (see _sensor_data_header), or, if it has
+        none or its source is empty, the source_info given (VariableDefinition.source_info), or no source"""
+        header = _sensor_data_header(getattr(value, "data", None))
+        cols = self.to_columns(header.source_info if header is not None else None)
+        if cols["source_name"] is None and cols["source_uuid"] is None:
+            cols = self.to_columns(given)
+        return cols
+
+    @classmethod
+    def columns_of(cls, row) -> dict:
+        """The source_* columns of a pyri_variables or pyri_variable_values row (None: no row)"""
+        if row is None:
+            return dict.fromkeys(cls.COLUMNS)
+        return {c: getattr(row, c) for c in cls.COLUMNS}
+
+    @classmethod
+    def set_columns(cls, row, cols: dict):
+        for c in cls.COLUMNS:
+            setattr(row, c, cols[c])
+
+    def identifier(self, name, uuid_bytes):
+        """A com.robotraconteur.identifier.Identifier from a name and the uuid's 16 bytes (either may be None)"""
+        ident = self._identifier_type()
+        ident.name = name or ""
+        ident.uuid = np.zeros((1,), dtype=self._uuid_dt)
+        if uuid_bytes:
+            ident.uuid[0]["uuid_bytes"] = np.frombuffer(uuid_bytes, dtype=np.uint8)
+        return ident
+
+    def from_columns(self, cols: dict):
+        """A SensorDataSourceInfo with the stored source; the other fields empty"""
+        si = self._source_info_type()
+        si.source = self.identifier(cols["source_name"], cols["source_uuid"])
+        si.source_world_pose = np.zeros((1,), dtype=self._pose_dt)
+        si.source_config_nonce = ""
+        si.source_params = {}
+        si.extended = {}
+        return si
+
+    @staticmethod
+    def query_doc(cols: dict) -> dict:
+        return {
+            "name": cols["source_name"] or "",
+            "uuid": str(uuid.UUID(bytes=cols["source_uuid"])) if cols["source_uuid"] else "",
+        }
+
+
+def _node_doc(name, uuid_bytes) -> dict:
+    """A node (name, NodeID bytes) in a query document"""
+    return {"name": name or "", "uuid": str(uuid.UUID(bytes=uuid_bytes)) if uuid_bytes else ""}
 
 
 def _datetime_doc(dt):
@@ -161,6 +315,7 @@ class _VarMeta:
 
     __slots__ = (
         "id",
+        "uid",
         "device",
         "name",
         "datatype",
@@ -170,6 +325,9 @@ class _VarMeta:
         "created_on",
         "updated_on",
         "per_configuration",
+        "source",
+        "created_by",
+        "updated_by",
         "tags",
         "required_capabilities",
         "query_doc",
@@ -193,6 +351,7 @@ class VariableStorageDB(object):
         # Made on first use: the service's robdefs (com.robotraconteur.datetime) are registered after the database
         # is opened
         self.__datetime_util = None
+        self.__source_info_codec = None
 
         self._engine = create_engine(connect_string)
         self._database_info = check_database(self._engine)
@@ -213,6 +372,8 @@ class VariableStorageDB(object):
         # with every change in _record_changes, which also sends the change notifications, so it can't drift from
         # the database
         self.__cache = None
+        # The same metadata by uid: uid -> _VarMeta. Kept with the cache (_cache_put, _cache_remove)
+        self.__by_uid = {}
 
     def _init_configurations(self):
         # A new database has one configuration, default, which is current. Exactly one is current
@@ -220,7 +381,7 @@ class VariableStorageDB(object):
             configs = self._session.query(models.Configuration).order_by(models.Configuration.name).all()
             if not configs:
                 c = models.Configuration(name=DEFAULT_CONFIGURATION, doc="The default configuration")
-                c.created_on = _iso_now()
+                c.created_on = self._now_ns()
                 c.is_current = True
                 self._session.add(c)
                 configs = [c]
@@ -241,7 +402,7 @@ class VariableStorageDB(object):
                 self._session,
                 tag_plugins.get_all_tag_categories(),
                 tag_plugins.get_all_tag_definitions(),
-                _iso_now(),
+                self._now_ns(),
             )
             self._session.commit()
         except:
@@ -256,11 +417,13 @@ class VariableStorageDB(object):
         # is opened
         if self.__cache is None:
             self.__cache = {}
+            self.__by_uid = {}
             try:
                 for var in self._session.query(models.Variable):
                     self._cache_put(var)
             except:
                 self.__cache = None
+                self.__by_uid = {}
                 raise
         return self.__cache
 
@@ -269,6 +432,26 @@ class VariableStorageDB(object):
         if self.__datetime_util is None:
             self.__datetime_util = rr_datetime_util.DateTimeUtil(self._node)
         return self.__datetime_util
+
+    @property
+    def _source_info_codec(self):
+        if self.__source_info_codec is None:
+            self.__source_info_codec = _SourceInfoCodec(self._node)
+        return self.__source_info_codec
+
+    def _now_ns(self) -> int:
+        # The time now, in nanoseconds since the Unix epoch, from the node's clock (as UtcNow). Usable before the
+        # robdefs are registered
+        d = self._node.NowUTC() - _EPOCH
+        return (d.days * 86400 + d.seconds) * _NS_PER_SECOND + d.microseconds * 1000
+
+    def _ns_datetime(self, ns: int):
+        # A time stored in the database (nanoseconds since the Unix epoch) as a DateTimeUTC, with the clock_info the
+        # service's own times have (the default clock)
+        dt = self._datetime_util.UtcNow()
+        dt[0]["seconds"] = ns // _NS_PER_SECOND
+        dt[0]["nanoseconds"] = ns % _NS_PER_SECOND
+        return dt
 
     @property
     def database_info(self):
@@ -303,25 +486,44 @@ class VariableStorageDB(object):
         # CALL LOCKED (or from __init__)! Cache var's metadata, from the database row
         m = _VarMeta()
         m.id = var.id
+        m.uid = var.uid
         m.device = var.device
         m.name = var.name
         m.datatype = var.datatype
         m.persistence = var.persistence
         m.default_protection = var.default_protection
         m.doc = var.doc if var.doc is not None else ""
-        m.created_on = _rr_varvalue_from_bytes(var.created_on, self._node).data
-        m.updated_on = _rr_varvalue_from_bytes(var.updated_on, self._node).data
+        m.created_on = self._ns_datetime(var.created_on)
+        m.updated_on = self._ns_datetime(var.updated_on)
+        m.created_by = (var.created_by_name, var.created_by_uuid)
+        m.updated_by = (var.updated_by_name, var.updated_by_uuid)
         m.per_configuration = bool(var.per_configuration)
+        # The source of the value clients see: for a per-configuration variable, the current configuration's
+        m.source = _SourceInfoCodec.columns_of(
+            self._value_row(var, self._current_configuration) if m.per_configuration else var
+        )
         m.tags = [vt.Tag(t.category, t.name, t.param) for t in var.tags]
         m.required_capabilities = var.required_capabilities or ""
         m.query_doc = self._query_doc(m)
         m.query_json = json.dumps(m.query_doc)
+        prev = self._cache.get((m.device, m.name))
+        if prev is not None:
+            self.__by_uid.pop(prev.uid, None)
         self._cache[(m.device, m.name)] = m
+        self.__by_uid[m.uid] = m
+        return m
+
+    def _cache_remove(self, device: str, name: str):
+        # CALL LOCKED! Remove a variable from the cache, and return its _VarMeta (or None)
+        m = self._cache.pop((device, name), None)
+        if m is not None:
+            self.__by_uid.pop(m.uid, None)
         return m
 
     def _query_doc(self, m: _VarMeta):
         # The document queries and change filters are tested against
         return {
+            "uid": m.uid,
             "device": m.device,
             "name": m.name,
             "datatype": m.datatype,
@@ -330,6 +532,9 @@ class VariableStorageDB(object):
             "created_on": _datetime_doc(m.created_on),
             "updated_on": _datetime_doc(m.updated_on),
             "per_configuration": m.per_configuration,
+            "source": _SourceInfoCodec.query_doc(m.source),
+            "created_by": _node_doc(*m.created_by),
+            "updated_by": _node_doc(*m.updated_by),
             "tags": m.tag_strings(),
             "tag": [
                 {
@@ -350,25 +555,41 @@ class VariableStorageDB(object):
 
     # Times and changes
 
+    def _writer(self):
+        # CALL in the request's thread! The node making the current change, as (NodeName or None, NodeID bytes): the
+        # calling client's node, or the service's own node outside a request (a change the service makes itself, or
+        # a call in this process). (None, None) when Robot Raconteur can't say: ServerEndpoint.GetCurrentRemoteNodeID
+        # and GetCurrentRemoteNodeName are newer than Robot Raconteur 1.3.2
+        try:
+            RR.ServerEndpoint.GetCurrentEndpoint()
+        except RR.InvalidOperationException:
+            return self._node.NodeName or None, uuid.UUID(self._node.NodeID.ToString("D")).bytes
+        get_nodeid = getattr(RR.ServerEndpoint, "GetCurrentRemoteNodeID", None)
+        get_nodename = getattr(RR.ServerEndpoint, "GetCurrentRemoteNodeName", None)
+        if get_nodeid is None or get_nodename is None:
+            return None, None
+        return get_nodename() or None, uuid.UUID(get_nodeid().ToString("D")).bytes
+
+    def _tag_source(self):
+        # CALL in the request's thread! The source of a tag a client adds: the node's name, or its NodeID
+        name, uuid_bytes = self._writer()
+        if name:
+            return name
+        return str(uuid.UUID(bytes=uuid_bytes)) if uuid_bytes else _CLIENT_SOURCE
+
     def _now_after(self, prev_updated_on):
-        # CALL LOCKED! The time now, but later than prev_updated_on (stored bytes, or None), so that a variable's
-        # updated_on increases with every change even within one tick of the clock
+        # CALL LOCKED! The time now (a DateTimeUTC), but later than prev_updated_on (as stored: nanoseconds, or None),
+        # so that a variable's updated_on increases with every change even within one tick of the clock
         now = self._datetime_util.UtcNow()
-        if prev_updated_on is None:
-            return now
-        prev = _rr_varvalue_from_bytes(prev_updated_on, self._node).data
-        prev_s, prev_ns = int(prev[0]["seconds"]), int(prev[0]["nanoseconds"])
-        if (int(now[0]["seconds"]), int(now[0]["nanoseconds"])) <= (prev_s, prev_ns):
-            now = prev.copy()
-            ns = prev_ns + 1
-            now[0]["seconds"] = prev_s + ns // 1000000000
-            now[0]["nanoseconds"] = ns % 1000000000
+        if prev_updated_on is not None and _datetime_ns(now) <= prev_updated_on:
+            now = self._ns_datetime(prev_updated_on + 1)
         return now
 
     def _touch(self, var: models.Variable):
         # CALL LOCKED! Set updated_on for a change to var, and return it
         now = self._now_after(var.updated_on)
-        var.updated_on = _rr_varvalue_to_bytes(RR.VarValue(now, "com.robotraconteur.datetime.DateTimeUTC"), self._node)
+        var.updated_on = _datetime_ns(now)
+        var.updated_by_name, var.updated_by_uuid = self._writer()
         return now
 
     def _record_change(self, change_type: str, var: models.Variable, updated_on):
@@ -376,20 +597,25 @@ class VariableStorageDB(object):
         self._record_changes([(change_type, var, updated_on)])
 
     def _record_changes(self, changes):
-        # CALL LOCKED, after the commit! changes: (change_type, var, updated_on[, configuration]). Updates the
-        # metadata cache, and adds the changes to the journal together. For "deleted", var is the deleted variable's
-        # _VarMeta. For "configuration", var is None. configuration defaults to the current one for a
-        # per-configuration variable's change
+        # CALL LOCKED, after the commit! changes: (change_type, var, updated_on[, configuration[, old_name]]). Updates
+        # the metadata cache, and adds the changes to the journal together. For "deleted", var is the deleted
+        # variable's _VarMeta. For "configuration", var is None. For "renamed", old_name is the old name.
+        # configuration defaults to the current one for a per-configuration variable's change
         now = self._datetime_util.UtcNow()
+        writer = self._writer_for_journal()
         entries = []
         for change in changes:
             change_type, var, updated_on = change[:3]
             configuration = change[3] if len(change) > 3 else None
+            old_name = change[4] if len(change) > 4 else ""
             if change_type == "configuration":
-                entries.append(("configuration", "", "", "", [], None, now, "", None, configuration or ""))
+                entries.append(("configuration", "", "", "", [], None, now, "", None, configuration or "", writer))
                 continue
             if change_type == "deleted":
-                m = self._cache.pop((var.device, var.name), var)
+                m = self._cache_remove(var.device, var.name) or var
+            elif change_type == "renamed":
+                self._cache_remove(var.device, old_name)
+                m = self._cache_put(var)
             else:
                 m = self._cache_put(var)
             if configuration is None:
@@ -406,9 +632,16 @@ class VariableStorageDB(object):
                     "",
                     m.query_doc,
                     configuration,
+                    writer,
+                    old_name,
                 )
             )
         self._journal.add_many(entries)
+
+    def _writer_for_journal(self):
+        # CALL LOCKED, in the request's thread! The writer of a change, for the journal: (query document, Identifier)
+        name, uuid_bytes = self._writer()
+        return _node_doc(name, uuid_bytes), self._source_info_codec.identifier(name, uuid_bytes)
 
     # Reading
 
@@ -423,6 +656,7 @@ class VariableStorageDB(object):
     def _make_variable_info(self, m: _VarMeta):
         # CALL LOCKED!
         res = self._variable_info()
+        res.uid = m.uid
         res.name = m.name
         res.device = m.device
         res.datatype = m.datatype
@@ -434,6 +668,9 @@ class VariableStorageDB(object):
         res.doc = m.doc
         res.per_configuration = m.per_configuration
         res.configuration = self._current_configuration if m.per_configuration else ""
+        res.source_info = self._source_info_codec.from_columns(m.source)
+        res.created_by = self._source_info_codec.identifier(*m.created_by)
+        res.updated_by = self._source_info_codec.identifier(*m.updated_by)
         res.user_permissions = []
         res.group_permissions = []
         res.extended = {}
@@ -483,30 +720,46 @@ class VariableStorageDB(object):
     def _set_value(self, var: models.Variable, value, configuration=None, reset=False):
         # CALL LOCKED! Set the value (or reset value) of a variable, and its updated_on; for a per-configuration
         # variable, configuration's (default the current one), adding the row if needed (its reset value is then the
-        # value). Returns updated_on
+        # value). Setting the value sets its source from the value's sensor data header (none if it has none);
+        # setting the reset value leaves the source. Returns updated_on
         self._check_capabilities(var)
         b = _rr_varvalue_to_bytes(value, self._node)
+        source = self._source_info_codec.value_columns(value)
         updated_on = self._touch(var)
         if var.per_configuration:
             configuration = configuration or self._current_configuration
             row = self._value_row(var, configuration)
             if row is None:
                 row = models.VariableValue(configuration=configuration, value=b, reset_value=b)
+                _SourceInfoCodec.set_columns(row, source)
                 var.configuration_values.append(row)
             elif reset:
                 row.reset_value = b
             else:
                 row.value = b
+                _SourceInfoCodec.set_columns(row, source)
             row.updated_on = var.updated_on
+            row.updated_by_name, row.updated_by_uuid = var.updated_by_name, var.updated_by_uuid
         elif reset:
             var.reset_value = b
         else:
             var.value = b
+            _SourceInfoCodec.set_columns(var, source)
         return updated_on
 
     def getf_variable_info(self, device: str, name: str) -> "tech.pyri.variable_storage.VariableInfo":  # noqa: F821 (a Robot Raconteur structure type)
         with self._lock:
             return self._make_variable_info(self._meta(device, name))
+
+    def getf_variable_info_by_uid(self, uid: str) -> "tech.pyri.variable_storage.VariableInfo":  # noqa: F821 (a Robot Raconteur structure type)
+        """The info (with device and name) of the variable with uid (uppercase and Crockford's aliases accepted, as in
+        VariableDefinition)"""
+        with self._lock:
+            self._cache
+            m = self.__by_uid.get(_normalize_uid(uid))
+            if m is None:
+                raise self._variable_not_found(f"No variable has the uid {uid!r}")
+            return self._make_variable_info(m)
 
     def getf_variable(self, device: str, name: str) -> "tech.pyri.variable_storage.VariableValueAndInfo":  # noqa: F821 (a Robot Raconteur structure type)
         # The value and info are read under one lock, so info.updated_on is the value's
@@ -531,21 +784,46 @@ class VariableStorageDB(object):
         if definitions is None or len(definitions) == 0:
             return
         seen = set()
+        seen_uids = set()
+        uids = []
         for d in definitions:
             self._check_definition(d)
             key = (d.device, d.name)
             if key in seen:
                 raise RR.InvalidArgumentException(f"Variable {d.device},{d.name} is defined twice")
             seen.add(key)
+            uid = check_variable_uid(d.uid) if d.uid else None
+            if uid is not None:
+                if uid in seen_uids:
+                    raise RR.InvalidArgumentException(f"The uid {uid} is given to more than one variable")
+                seen_uids.add(uid)
+            uids.append(uid)
 
         with self._lock:
             checked_tags = [self._check_tags(d.tags or []) for d in definitions]
             try:
                 changes = []
-                for d, tags in zip(definitions, checked_tags):
+                for d, tags, uid in zip(definitions, checked_tags, uids):
                     prev_var = self._find_variable(d.device, d.name)
                     if prev_var is not None and not overwrite:
                         raise RR.InvalidOperationException(f"Variable {d.name} already exists")
+                    # A variable's uid never changes, and belongs to one variable
+                    if uid is not None:
+                        if prev_var is not None and prev_var.uid != uid:
+                            raise RR.InvalidOperationException(
+                                f"Variable {d.device},{d.name} has the uid {prev_var.uid}, not {uid}: a variable's "
+                                "uid can't change"
+                            )
+                        if prev_var is None:
+                            holder = (
+                                self._session.query(models.Variable).filter(models.Variable.uid == uid).one_or_none()
+                            )
+                            if holder is not None:
+                                raise RR.InvalidOperationException(
+                                    f"The uid {uid} is already the uid of variable {holder.device},{holder.name}"
+                                )
+                    elif prev_var is not None:
+                        uid = prev_var.uid
                     # Overwriting a variable is a change to it, so its updated_on still increases
                     ts_now = RR.VarValue(
                         self._now_after(prev_var.updated_on if prev_var is not None else None),
@@ -554,7 +832,8 @@ class VariableStorageDB(object):
                     if prev_var is not None:
                         self._session.delete(prev_var)
                         self._session.flush()
-                    var = self._new_variable(d, tags, ts_now)
+                    # Overwriting keeps the variable's uid: it is still the same variable
+                    var = self._new_variable(d, tags, ts_now, uid)
                     self._session.add(var)
                     self._session.flush()
                     if prev_var is not None:
@@ -584,38 +863,54 @@ class VariableStorageDB(object):
         if not 0 <= int(d.default_protection) <= 2:
             raise RR.InvalidArgumentException(f"Variable {d.name}: invalid default_protection {d.default_protection}")
 
-    def _new_variable(self, d, tags, ts_now) -> models.Variable:
+    def _new_variable(self, d, tags, ts_now, uid=None) -> models.Variable:
         # CALL LOCKED!
         var = models.Variable()
+        var.uid = uid if uid is not None else self._unused_uid()
         var.name = d.name
         var.device = d.device
         var.datatype = d.datatype
         value = _rr_varvalue_to_bytes(d.value, self._node)
         reset_value = d.reset_value if d.reset_value is not None else d.value
         reset_value = _rr_varvalue_to_bytes(reset_value, self._node)
+        source = self._source_info_codec.value_columns(d.value, getattr(d, "source_info", None))
+        writer = self._writer()
         if d.per_configuration:
             # The value is the current configuration's
             var.per_configuration = True
-            var.configuration_values.append(
-                models.VariableValue(
-                    configuration=self._current_configuration,
-                    value=value,
-                    reset_value=reset_value,
-                    updated_on=_rr_varvalue_to_bytes(ts_now, self._node),
-                )
+            row = models.VariableValue(
+                configuration=self._current_configuration,
+                value=value,
+                reset_value=reset_value,
+                updated_on=_datetime_ns(ts_now.data),
+                updated_by_name=writer[0],
+                updated_by_uuid=writer[1],
             )
+            _SourceInfoCodec.set_columns(row, source)
+            var.configuration_values.append(row)
         else:
             var.per_configuration = False
             var.value = value
             var.reset_value = reset_value
+            _SourceInfoCodec.set_columns(var, source)
         self._apply_tags(var, [], tags, f"Variable {d.device},{d.name}")
         var.persistence = int(d.persistence)
         var.default_protection = int(d.default_protection)
         var.doc = d.doc or ""
         var.required_capabilities = ""
-        var.created_on = _rr_varvalue_to_bytes(ts_now, self._node)
-        var.updated_on = _rr_varvalue_to_bytes(ts_now, self._node)
+        var.created_on = _datetime_ns(ts_now.data)
+        var.updated_on = _datetime_ns(ts_now.data)
+        var.created_by_name, var.created_by_uuid = writer
+        var.updated_by_name, var.updated_by_uuid = writer
         return var
+
+    def _unused_uid(self):
+        # CALL LOCKED! A new uid. 80 random bits make a collision very unlikely, but check the database anyway (the
+        # column is unique, so a collision would otherwise fail the add)
+        while True:
+            uid = new_variable_uid()
+            if self._session.query(models.Variable.id).filter(models.Variable.uid == uid).first() is None:
+                return uid
 
     def _find_variable(self, device: str, name: str):
         # CALL LOCKED!
@@ -640,6 +935,7 @@ class VariableStorageDB(object):
             return self._value_of(var)
 
     def setf_variable_value(self, device: str, name: str, value: Any) -> None:
+        """Set the value. Its source (VariableInfo.source_info) is then its sensor data header's, or none"""
         with self._lock:
             var = self._query_variable(device, name)
             try:
@@ -678,6 +974,28 @@ class VariableStorageDB(object):
                 self._session.rollback()
                 raise
 
+    def rename_variable(self, device: str, name: str, new_name: str) -> None:
+        """Rename a variable within its device, keeping everything else (it is the same variable): one renamed
+        change"""
+        if not new_name:
+            raise RR.InvalidArgumentException("The variable's new name is empty")
+        if new_name == name:
+            with self._lock:
+                self._query_variable(device, name)
+            return
+        with self._lock:
+            var = self._query_variable(device, name)
+            if self._find_variable(device, new_name) is not None:
+                raise RR.InvalidOperationException(f"Variable {device},{new_name} already exists")
+            try:
+                var.name = new_name
+                updated_on = self._touch(var)
+                self._session.commit()
+                self._record_changes([("renamed", var, updated_on, "", name)])
+            except:
+                self._session.rollback()
+                raise
+
     def delete_device(self, device: str) -> None:
         with self._lock:
             try:
@@ -688,8 +1006,24 @@ class VariableStorageDB(object):
                 self._session.commit()
                 if count > 0:
                     for k in [k for k in self._cache if k[0] == device]:
-                        del self._cache[k]
-                    self._journal.add("reset", device, "", "", [], None, self._datetime_util.UtcNow())
+                        self._cache_remove(*k)
+                    self._journal.add_many(
+                        [
+                            (
+                                "reset",
+                                device,
+                                "",
+                                "",
+                                [],
+                                None,
+                                self._datetime_util.UtcNow(),
+                                "",
+                                None,
+                                "",
+                                self._writer_for_journal(),
+                            )
+                        ]
+                    )
             except:
                 self._session.rollback()
                 raise
@@ -717,7 +1051,7 @@ class VariableStorageDB(object):
             if (t.category, t.name) in remove_keys:
                 var.tags.remove(t)
                 changed = True
-        now = _iso_now()
+        now = self._now_ns()
         for t in add:
             existing = next((x for x in var.tags if x.category == t.category and x.name == t.name), None)
             if existing is not None:
@@ -735,7 +1069,7 @@ class VariableStorageDB(object):
                     )
             var.tags.append(
                 models.VariableTag(
-                    category=t.category, name=t.name, param=t.param, created_on=now, source=_CLIENT_SOURCE
+                    category=t.category, name=t.name, param=t.param, created_on=now, source=self._tag_source()
                 )
             )
             changed = True
@@ -929,7 +1263,7 @@ class VariableStorageDB(object):
                 r = self._configuration()
                 r.name = c.name
                 r.doc = c.doc or ""
-                r.created_on = self._rr_datetime_from_iso(c.created_on)
+                r.created_on = self._ns_datetime(c.created_on)
                 r.is_current = bool(c.is_current)
                 r.extended = {}
                 res.append(r)
@@ -944,7 +1278,7 @@ class VariableStorageDB(object):
             if self._find_configuration(name) is not None:
                 raise RR.InvalidOperationException(f"Configuration {name!r} already exists")
             try:
-                c = models.Configuration(name=name, doc=doc or "", created_on=_iso_now(), is_current=False)
+                c = models.Configuration(name=name, doc=doc or "", created_on=self._now_ns(), is_current=False)
                 self._session.add(c)
                 self._session.commit()
                 self._record_changes([("configuration", None, None, self._current_configuration)])
@@ -1012,16 +1346,19 @@ class VariableStorageDB(object):
                 self._check_capabilities(var)
                 current = self._current_configuration
                 if per_configuration:
-                    var.configuration_values.append(
-                        models.VariableValue(
-                            configuration=current,
-                            value=var.value,
-                            reset_value=var.reset_value,
-                            updated_on=var.updated_on,
-                        )
+                    row = models.VariableValue(
+                        configuration=current,
+                        value=var.value,
+                        reset_value=var.reset_value,
+                        updated_on=var.updated_on,
+                        updated_by_name=var.updated_by_name,
+                        updated_by_uuid=var.updated_by_uuid,
                     )
+                    _SourceInfoCodec.set_columns(row, _SourceInfoCodec.columns_of(var))
+                    var.configuration_values.append(row)
                     var.value = None
                     var.reset_value = None
+                    _SourceInfoCodec.set_columns(var, _SourceInfoCodec.columns_of(None))
                     var.per_configuration = True
                 else:
                     row = self._value_row(var, current)
@@ -1029,6 +1366,7 @@ class VariableStorageDB(object):
                         raise self._value_not_found(var, current)
                     var.value = row.value
                     var.reset_value = row.reset_value
+                    _SourceInfoCodec.set_columns(var, _SourceInfoCodec.columns_of(row))
                     var.configuration_values.clear()
                     var.per_configuration = False
                 updated_on = self._touch(var)
@@ -1087,19 +1425,6 @@ class VariableStorageDB(object):
 
     # Tag categories and definitions
 
-    def _rr_datetime_from_iso(self, iso):
-        res = self._datetime_util.UtcNow().copy()
-        try:
-            t = datetime.datetime.fromisoformat(iso)
-        except (TypeError, ValueError):
-            res[0]["seconds"] = 0
-            res[0]["nanoseconds"] = 0
-            return res
-        ts = t.timestamp()
-        res[0]["seconds"] = int(ts // 1)
-        res[0]["nanoseconds"] = int(round((ts % 1) * 1e9)) % 1000000000
-        return res
-
     def getf_tag_categories(self):
         with self._lock:
             res = []
@@ -1113,7 +1438,7 @@ class VariableStorageDB(object):
                 r.bundle_attribute = c.bundle_attribute
                 r.param_type = c.param_type
                 r.source = c.source
-                r.created_on = self._rr_datetime_from_iso(c.created_on)
+                r.created_on = self._ns_datetime(c.created_on)
                 r.extended = {}
                 res.append(r)
             return res
@@ -1129,7 +1454,7 @@ class VariableStorageDB(object):
                 r.color = d.color
                 r.param_type = d.param_type
                 r.source = d.source
-                r.created_on = self._rr_datetime_from_iso(d.created_on)
+                r.created_on = self._ns_datetime(d.created_on)
                 r.extended = {}
                 res.append(r)
             return res
@@ -1162,7 +1487,7 @@ class VariableStorageDB(object):
                     category.open_names,
                     category.bundle_attribute,
                     category.param_type or "none",
-                    _iso_now(),
+                    self._now_ns(),
                 )
             )
 
@@ -1176,7 +1501,7 @@ class VariableStorageDB(object):
                     definition.doc,
                     definition.color,
                     definition.param_type or "none",
-                    _iso_now(),
+                    self._now_ns(),
                 )
             )
 

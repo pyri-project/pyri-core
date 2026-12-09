@@ -427,3 +427,110 @@ def test_changes_rr(tmp_path, monkeypatch):
         client_node.Shutdown()
         node.Shutdown()
         db.close()
+
+
+def test_change_uid(db, change_type_names):
+    gen = db.getf_variable_changes("")
+    _add(db, "dev", "var1", _string("a"))
+    uid = db.getf_variable_info("dev", "var1").uid
+    db.setf_variable_value("dev", "var1", _string("b"))
+    db.delete_variable("dev", "var1")
+    _add(db, "dev", "var2", _string("c"))
+    db.delete_device("dev")
+    res = gen.Next()
+    assert [(change_type_names[c.change_type], c.name, c.uid) for c in res.changes][:3] == [
+        ("added", "var1", uid),
+        ("value", "var1", uid),
+        ("deleted", "var1", uid),
+    ]
+    added2, reset = res.changes[3:]
+    assert change_type_names[added2.change_type] == "added" and len(added2.uid) == 16 and added2.uid != uid
+    assert change_type_names[reset.change_type] == "reset" and reset.uid == ""
+
+    # Filters can use the uid
+    _add(db, "dev", "var3", _string("d"))
+    _add(db, "dev", "var4", _string("e"))
+    uid3 = db.getf_variable_info("dev", "var3").uid
+    gen = db.getf_variable_changes('{"uid": "%s"}' % uid3)
+    db.setf_variable_value("dev", "var4", _string("f"))
+    db.setf_variable_value("dev", "var3", _string("g"))
+    assert [(c.name, c.uid) for c in gen.Next().changes] == [("var3", uid3)]
+
+
+def test_rename_variable(db, node, change_type_names):
+    d = new_variable_definition(
+        node, None, "dev", "old", "string", _string("a"), ["display:quiet"], doc="d", reset_value=_string("r")
+    )
+    db.add_variable3(d, False)
+    _add(db, "dev", "other", _string("o"))
+    before = db.getf_variable_info("dev", "old")
+    gen = db.getf_variable_changes("")
+    db.rename_variable("dev", "old", "new")
+
+    # The same variable under the new name: uid, value, reset value, tags, doc and created_on kept
+    info = db.getf_variable_info("dev", "new")
+    assert info.uid == before.uid and info.name == "new"
+    assert db.getf_variable_value("dev", "new").data == "a"
+    assert db.getf_variable_reset_value("dev", "new").data == "r"
+    assert "display:quiet" in info.tags and info.doc == "d"
+    assert _seconds(info.created_on) == _seconds(before.created_on)
+    assert _seconds(info.updated_on) > _seconds(before.updated_on)
+    assert db.getf_variable_info_by_uid(before.uid).name == "new"
+    assert db.getf_variable_names("dev") == ["new", "other"]
+    with pytest.raises(Exception, match="not found"):
+        db.getf_variable_info("dev", "old")
+    assert [v.name for v in db.query_variables('{"name": "new"}')] == ["new"]
+    assert db.query_variables('{"name": "old"}') == []
+
+    # One renamed change, with the old name
+    c = gen.Next().changes
+    assert [(change_type_names[x.change_type], x.name, x.old_name, x.uid) for x in c] == [
+        ("renamed", "new", "old", before.uid)
+    ]
+    assert _seconds(c[0].updated_on) == _seconds(info.updated_on)
+    # Other changes have no old name, and filters can use it
+    gen = db.getf_variable_changes('{"old_name": "new"}')
+    db.setf_variable_value("dev", "new", _string("b"))
+    db.rename_variable("dev", "new", "newer")
+    assert [(change_type_names[x.change_type], x.name, x.old_name) for x in gen.Next().changes] == [
+        ("renamed", "newer", "new")
+    ]
+
+    # Refused: a name in use, a missing variable, an empty name. Renaming to the same name does nothing
+    with pytest.raises(RR.InvalidOperationException, match="already exists"):
+        db.rename_variable("dev", "newer", "other")
+    with pytest.raises(Exception, match="not found"):
+        db.rename_variable("dev", "missing", "x")
+    with pytest.raises(RR.InvalidArgumentException, match="empty"):
+        db.rename_variable("dev", "newer", "")
+    gen = db.getf_variable_changes("")
+    db.rename_variable("dev", "newer", "newer")
+    db.setf_variable_value("dev", "other", _string("p"))
+    assert [change_type_names[x.change_type] for x in gen.Next().changes] == ["value"]
+    assert db.getf_variable_value("dev", "newer").data == "b"
+
+
+def test_rename_per_configuration_variable(node, tmp_path):
+    url = f"sqlite:///{tmp_path / 'vars.db'}"
+    db = VariableStorageDB(url, node=node)
+    db.RRServiceObjectInit(None, "")
+    try:
+        _add(db, "dev", "old", _string("a"))
+        db.setf_variable_per_configuration("dev", "old", True)
+        db.add_configuration("c2", "")
+        db.setf_variable_value_for_configuration("dev", "old", "c2", _string("b"))
+        uid = db.getf_variable_info("dev", "old").uid
+        db.rename_variable("dev", "old", "new")
+    finally:
+        db.close()
+    # Kept in the database, with every configuration's value
+    db = VariableStorageDB(url, node=node)
+    db.RRServiceObjectInit(None, "")
+    try:
+        assert db.getf_variable_names("dev") == ["new"]
+        assert db.getf_variable_info_by_uid(uid).name == "new"
+        assert db.getf_variable_configurations("dev", "new") == ["c2", "default"]
+        assert db.getf_variable_value_for_configuration("dev", "new", "c2").data == "b"
+        assert db.getf_variable_value("dev", "new").data == "a"
+    finally:
+        db.close()

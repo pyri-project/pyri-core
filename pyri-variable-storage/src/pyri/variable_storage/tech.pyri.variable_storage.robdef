@@ -4,10 +4,14 @@ stdver 0.10
 
 import com.robotraconteur.datetime
 import com.robotraconteur.device
+import com.robotraconteur.identifier
+import com.robotraconteur.sensordata
 
 using com.robotraconteur.datetime.DateTimeUTC
 using com.robotraconteur.device.Device
 using com.robotraconteur.device.DeviceInfo
+using com.robotraconteur.identifier.Identifier
+using com.robotraconteur.sensordata.SensorDataSourceInfo
 
 enum VariablePersistence
     temporary = 0,
@@ -28,7 +32,9 @@ enum VariableChangeType
     info = 2,
     deleted = 3,
     reset = 4,
-    configuration = 5
+    configuration = 5,
+    # rename_variable: name is the new name, old_name the old one
+    renamed = 6
 end
 
 exception VariableNotFound
@@ -40,6 +46,9 @@ exception VariableCapabilityNotSupported
 exception VariableConfigurationValueNotFound
 
 struct VariableInfo
+    # A globally unique identifier, assigned when the variable is added and never changed (16 lowercase Crockford
+    # base32 characters). getf_variable_info_by_uid finds the variable
+    field string uid
     field string name
     field string device
     field string datatype
@@ -53,6 +62,18 @@ struct VariableInfo
     # getf_variable_value returns (the current one), or "" for a plain variable
     field bool per_configuration
     field string configuration
+    # Where the value (the current configuration's, for a per-configuration variable) came from, such as the camera
+    # that captured an image: the source of the source_info in the value's SensorDataHeader (data_header or
+    # sensor_data, or in the first *_info field, or in that field's first *_info field for a FreeformImage), or
+    # VariableDefinition.source_info for a value without one. Only source is kept: the value's header has the rest,
+    # and here the other fields are empty, with source_world_pose all zero (not a valid pose: read the pose from the
+    # value's header). source is empty (zero) when the value has no source
+    field SensorDataSourceInfo source_info
+    # The Robot Raconteur node (NodeName, NodeID) that added the variable, and that last changed it (its value, for
+    # any configuration, or its info). The service's own node for a change it made itself. Empty (zero) when unknown:
+    # with Robot Raconteur 1.3.2 or earlier, the service can't tell which client calls
+    field Identifier created_by
+    field Identifier updated_by
     field VariableUserPermission{list} user_permissions
     field VariableGroupPermission{list} group_permissions
     field varvalue{string} extended
@@ -129,8 +150,11 @@ struct VariableValueAndInfo
     field varvalue{string} extended
 end
 
-# A variable to add, with add_variable3 or add_variables
+# A variable to add, with add_variable3 or add_variables. uid is "" for a new random uid, or the uid to give the
+# variable (16 Crockford base32 characters), such as one derived from an external data source or kept from a
+# snapshot. It is refused if another variable has it, or if it differs from the uid of the variable overwritten
 struct VariableDefinition
+    field string uid
     field string device
     field string name
     field string datatype
@@ -141,6 +165,9 @@ struct VariableDefinition
     field VariableProtectionLevel default_protection
     field string doc
     field bool per_configuration
+    # Where the value came from, for a value without a sensor data header (such as data loaded from a file), or null.
+    # Only its source is kept: the other fields (pose, nonce, params) are ignored
+    field SensorDataSourceInfo source_info
     field varvalue{string} extended
 end
 
@@ -150,12 +177,17 @@ end
 # the whole value, or the field that changed (such as "pose.position.x"). configuration is the configuration whose value
 # changed, for a per-configuration variable, or "". A configuration change (device and name "") means that the
 # configurations, or the current one (configuration), changed: it is followed by a value change for each
-# per-configuration variable
+# per-configuration variable. uid is the variable's uid ("" for a reset or configuration change). A renamed change
+# (rename_variable) has the new name in name and the old one in old_name; old_name is "" for every other change
 struct VariableChange
     field uint64 change_number
     field VariableChangeType change_type
+    field string uid
+    # The node that made the change (as VariableInfo.updated_by), so that a client can tell its own changes
+    field Identifier updated_by
     field string device
     field string name
+    field string old_name
     field string datatype
     field string{list} tags
     field DateTimeUTC updated_on
@@ -182,16 +214,24 @@ object VariableStorage
     function string{list} getf_variable_names(string device)
     function VariableInfo getf_variable_info(string device, string name)
     function VariableValueAndInfo getf_variable(string device, string name)
+    # The info (with device and name) of the variable with a uid (uppercase and Crockford's aliases i, l and o
+    # accepted). Raises VariableNotFound if there is none
+    function VariableInfo getf_variable_info_by_uid(string uid)
 
     # Add a variable. With overwrite, an existing variable of the same device and name is replaced
     function void add_variable3(VariableDefinition definition, bool overwrite)
     # Add several variables in one transaction: all or none. Their changes are sent together
     function void add_variables(VariableDefinition{list} definitions, bool overwrite)
     function varvalue getf_variable_value(string device, string name)
+    # Set the value. Its source (VariableInfo.source_info) is then its sensor data header's, or none
     function void setf_variable_value(string device, string name, varvalue value)
     function varvalue getf_variable_reset_value(string device, string name)
     function void setf_variable_reset_value(string device, string name, varvalue value)
     function void delete_variable(string device, string name)
+    # Rename a variable within its device. It stays the same variable: its uid, values (every configuration's), tags,
+    # doc and created_on are kept. Sends one renamed change. Raises VariableNotFound, or InvalidOperationException if
+    # new_name is in use. Renaming to the same name does nothing
+    function void rename_variable(string device, string name, string new_name)
 
     function void delete_device(string device)
 

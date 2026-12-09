@@ -26,7 +26,7 @@ class CategoryInfo:
     bundle_attribute: bool
     param_type: str
     source: str
-    created_on: str
+    created_on: int  # Nanoseconds since the Unix epoch, UTC
 
 
 @dataclasses.dataclass
@@ -37,7 +37,7 @@ class DefinitionInfo:
     color: str  # "" for the category's
     param_type: str
     source: str
-    created_on: str
+    created_on: int  # Nanoseconds since the Unix epoch, UTC
 
 
 def _category_info(r: models.TagCategory) -> CategoryInfo:
@@ -50,7 +50,7 @@ def _category_info(r: models.TagCategory) -> CategoryInfo:
         bool(r.bundle_attribute),
         r.param_type,
         r.source,
-        r.created_on or "",
+        r.created_on or 0,
     )
 
 
@@ -62,7 +62,7 @@ def _definition_info(r: models.TagDefinition) -> DefinitionInfo:
         r.user_color if r.user_color is not None else (r.color or ""),
         r.param_type,
         r.source,
-        r.created_on or "",
+        r.created_on or 0,
     )
 
 
@@ -133,7 +133,7 @@ class TagRegistry:
 
     # Plugins
 
-    def sync_plugins(self, session, plugin_categories, plugin_definitions, now_iso):
+    def sync_plugins(self, session, plugin_categories, plugin_definitions, now_ns):
         """Write the plugins' categories and definitions into the database: insert or update. A user's edits of doc
         and color are kept. Nothing is deleted. Call load() after the commit"""
         for plugin_name, c in plugin_categories:
@@ -142,7 +142,7 @@ class TagRegistry:
             color = vt.check_color(c.color)
             r = session.get(models.TagCategory, c.category)
             if r is None:
-                r = models.TagCategory(category=c.category, created_on=now_iso)
+                r = models.TagCategory(category=c.category, created_on=now_ns)
                 session.add(r)
             elif r.source == USER_SOURCE:
                 # A plugin now defines a user's category: the user's doc and color become their edits
@@ -168,7 +168,7 @@ class TagRegistry:
                 raise vt.TagError(f"Plugin {source!r} defines tag {d.category}:{d.name} of an unknown category")
             r = session.get(models.TagDefinition, (d.category, d.name))
             if r is None:
-                r = models.TagDefinition(category=d.category, name=d.name, created_on=now_iso)
+                r = models.TagDefinition(category=d.category, name=d.name, created_on=now_ns)
                 session.add(r)
             elif r.source == USER_SOURCE:
                 if r.user_doc is None:
@@ -184,7 +184,7 @@ class TagRegistry:
     # Users
 
     def add_category(
-        self, session, category, doc, color, cardinality, open_names, bundle_attribute, param_type, now_iso
+        self, session, category, doc, color, cardinality, open_names, bundle_attribute, param_type, now_ns
     ):
         _check_category_fields(category, cardinality, param_type)
         if category in self._categories:
@@ -200,11 +200,11 @@ class TagRegistry:
                 bundle_attribute=bool(bundle_attribute),
                 param_type=param_type,
                 source=USER_SOURCE,
-                created_on=now_iso,
+                created_on=now_ns,
             )
         )
 
-    def add_definition(self, session, category, name, doc, color, param_type, now_iso):
+    def add_definition(self, session, category, name, doc, color, param_type, now_ns):
         c = self._categories.get(category)
         if c is None:
             raise TagNotDefinedError(f"The tag category {category!r} is not defined")
@@ -222,7 +222,7 @@ class TagRegistry:
                 color=vt.check_color(color) if color else None,
                 param_type=param_type,
                 source=USER_SOURCE,
-                created_on=now_iso,
+                created_on=now_ns,
             )
         )
 

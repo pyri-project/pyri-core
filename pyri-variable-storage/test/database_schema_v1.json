@@ -14,8 +14,8 @@
         },
         {
           "name": "created_on",
-          "type": "VARCHAR(64)",
-          "nullable": true
+          "type": "BIGINT",
+          "nullable": false
         },
         {
           "name": "is_current",
@@ -139,8 +139,8 @@
         },
         {
           "name": "created_on",
-          "type": "VARCHAR(64)",
-          "nullable": true
+          "type": "BIGINT",
+          "nullable": false
         }
       ],
       "primary_key": [
@@ -194,8 +194,8 @@
         },
         {
           "name": "created_on",
-          "type": "VARCHAR(64)",
-          "nullable": true
+          "type": "BIGINT",
+          "nullable": false
         }
       ],
       "primary_key": [
@@ -235,6 +235,26 @@
         },
         {
           "name": "updated_on",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "source_name",
+          "type": "TEXT",
+          "nullable": true
+        },
+        {
+          "name": "source_uuid",
+          "type": "BLOB",
+          "nullable": true
+        },
+        {
+          "name": "updated_by_name",
+          "type": "TEXT",
+          "nullable": true
+        },
+        {
+          "name": "updated_by_uuid",
           "type": "BLOB",
           "nullable": true
         }
@@ -291,6 +311,11 @@
           "nullable": false
         },
         {
+          "name": "uid",
+          "type": "VARCHAR(16)",
+          "nullable": false
+        },
+        {
           "name": "name",
           "type": "VARCHAR(512)",
           "nullable": true
@@ -332,11 +357,21 @@
         },
         {
           "name": "created_on",
-          "type": "BLOB",
-          "nullable": true
+          "type": "BIGINT",
+          "nullable": false
         },
         {
           "name": "updated_on",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "created_by_name",
+          "type": "TEXT",
+          "nullable": true
+        },
+        {
+          "name": "created_by_uuid",
           "type": "BLOB",
           "nullable": true
         },
@@ -349,6 +384,26 @@
           "name": "per_configuration",
           "type": "BOOLEAN",
           "nullable": false
+        },
+        {
+          "name": "source_name",
+          "type": "TEXT",
+          "nullable": true
+        },
+        {
+          "name": "source_uuid",
+          "type": "BLOB",
+          "nullable": true
+        },
+        {
+          "name": "updated_by_name",
+          "type": "TEXT",
+          "nullable": true
+        },
+        {
+          "name": "updated_by_uuid",
+          "type": "BLOB",
+          "nullable": true
         }
       ],
       "primary_key": [
@@ -370,6 +425,13 @@
             "name"
           ],
           "unique": false
+        },
+        {
+          "name": "ix_pyri_variables_uid",
+          "columns": [
+            "uid"
+          ],
+          "unique": true
         }
       ],
       "foreign_keys": []
@@ -452,8 +514,8 @@
         },
         {
           "name": "created_on",
-          "type": "VARCHAR(64)",
-          "nullable": true
+          "type": "BIGINT",
+          "nullable": false
         },
         {
           "name": "source",

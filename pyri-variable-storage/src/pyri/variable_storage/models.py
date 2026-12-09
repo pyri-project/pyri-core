@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, Column, Index, Integer, String, LargeBinary, ForeignKey, Text
+from sqlalchemy import BigInteger, Boolean, Column, Index, Integer, String, LargeBinary, ForeignKey, Text
 from sqlalchemy.orm import declarative_base, relationship, backref
 from enum import IntEnum
 
@@ -42,10 +42,31 @@ class DatabaseCapability(Base):
     database_required = Column(Boolean(), nullable=False, default=False)
 
 
-class Variable(Base):
+class _SourceInfoColumns:
+    """Where a value came from: the source (an Identifier) of its com.robotraconteur.sensordata.SensorDataSourceInfo,
+    from the value's sensor data header or VariableDefinition.source_info (see storage._SourceInfoCodec). NULL for a
+    value with no source, and each NULL when empty"""
+
+    source_name = Column(Text())  # source.name
+    source_uuid = Column(LargeBinary())  # source.uuid, the 16 bytes
+
+
+class _UpdatedByColumns:
+    """Who last changed the row: the Robot Raconteur node of the client that made the change (the service's own node
+    for a change it made itself). NULL when unknown: Robot Raconteur before ServerEndpoint.GetCurrentRemoteNodeID
+    can't say which client calls"""
+
+    updated_by_name = Column(Text())  # The node's NodeName, NULL when it has none
+    updated_by_uuid = Column(LargeBinary())  # The node's NodeID, the 16 bytes
+
+
+class Variable(_SourceInfoColumns, _UpdatedByColumns, Base):
     __tablename__ = "pyri_variables"
     __table_args__ = (UniqueConstraint("name", "device", name="_unique_var"),)
     id = Column(Integer(), primary_key=True)
+    # A globally unique identifier: 16 lowercase Crockford base32 characters (80 random bits), assigned when the
+    # variable is added and never changed (overwriting the variable keeps it). See storage.new_variable_uid
+    uid = Column(String(16), nullable=False, unique=True, index=True)
     name = Column(String(512), index=True)
     device = Column(String(128))
     datatype = Column(String(128))
@@ -54,13 +75,17 @@ class Variable(Base):
     persistence = Column(Integer(), default=VariablePersistence.TEMPORARY)
     default_protection = Column(Integer(), default=VariableProtectionLevel.READ_WRITE)
     doc = Column(Text())
-    created_on = Column(LargeBinary())  # com.robotraconteur.datetime.TimeSpec2
-    updated_on = Column(LargeBinary())  # com.robotraconteur.datetime.TimeSpec2
+    # Nanoseconds since the Unix epoch, UTC (returned as com.robotraconteur.datetime.DateTimeUTC)
+    created_on = Column(BigInteger(), nullable=False)
+    updated_on = Column(BigInteger(), nullable=False)
+    # The node that added the variable (see _UpdatedByColumns)
+    created_by_name = Column(Text())
+    created_by_uuid = Column(LargeBinary())
     # Comma-separated names of the capabilities (pyri_database_capabilities) a reader must support to read the value.
     # Empty for a plain packed value
     required_capabilities = Column(Text(), nullable=False, default="")
-    # A per-configuration variable keeps its values in pyri_variable_values, one per configuration; value and
-    # reset_value are then unused (None)
+    # A per-configuration variable keeps its values in pyri_variable_values, one per configuration; value,
+    # reset_value and the source_* columns are then unused (None)
     per_configuration = Column(Boolean(), nullable=False, default=False)
 
 
@@ -71,11 +96,11 @@ class Configuration(Base):
     __tablename__ = "pyri_configurations"
     name = Column(String(128), primary_key=True)
     doc = Column(Text())
-    created_on = Column(String(64))  # ISO 8601, UTC
+    created_on = Column(BigInteger(), nullable=False)  # Nanoseconds since the Unix epoch, UTC
     is_current = Column(Boolean(), nullable=False, default=False)
 
 
-class VariableValue(Base):
+class VariableValue(_SourceInfoColumns, _UpdatedByColumns, Base):
     """The value of a per-configuration variable in one configuration"""
 
     __tablename__ = "pyri_variable_values"
@@ -88,7 +113,7 @@ class VariableValue(Base):
     configuration = Column(String(128), ForeignKey("pyri_configurations.name"), nullable=False, index=True)
     value = Column(LargeBinary())
     reset_value = Column(LargeBinary())
-    updated_on = Column(LargeBinary())  # com.robotraconteur.datetime.TimeSpec2
+    updated_on = Column(BigInteger(), nullable=False)  # Nanoseconds since the Unix epoch, UTC
 
 
 class TagCategory(Base):
@@ -107,7 +132,7 @@ class TagCategory(Base):
     bundle_attribute = Column(Boolean(), nullable=False, default=False)
     param_type = Column(String(16), nullable=False, default="none")  # for open names
     source = Column(String(128), nullable=False)  # the plugin name, or "user"
-    created_on = Column(String(64))  # ISO 8601, UTC
+    created_on = Column(BigInteger(), nullable=False)  # Nanoseconds since the Unix epoch, UTC
 
 
 class TagDefinition(Base):
@@ -122,7 +147,7 @@ class TagDefinition(Base):
     user_color = Column(String(16))
     param_type = Column(String(16), nullable=False, default="none")
     source = Column(String(128), nullable=False)
-    created_on = Column(String(64))
+    created_on = Column(BigInteger(), nullable=False)  # Nanoseconds since the Unix epoch, UTC
 
 
 class VariableTag(Base):
@@ -141,7 +166,7 @@ class VariableTag(Base):
     name = Column(String(128), nullable=False)
     param = Column(Text())
     # Hidden metadata: when, and by whom (the client's node name, or the service) the tag was added
-    created_on = Column(String(64))
+    created_on = Column(BigInteger(), nullable=False)  # Nanoseconds since the Unix epoch, UTC
     source = Column(String(256))
 
 

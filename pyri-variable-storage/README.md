@@ -56,6 +56,21 @@ refuses to open a database:
 * that is not a PyRI variable database (another magic, another `application_id`, or other tables), or has another
   format version.
 
+### Storage
+
+* A value (and a reset value) is a `varvalue` packed as a Robot Raconteur message element, message format version 2
+  (`MessageElementToBytes`), unless the variable's `required_capabilities` names another encoding. A later version
+  can add an encoding as a capability, with a nullable column on the value rows saying which encoding each uses.
+* Every time (`created_on` and `updated_on` of variables and values, and `created_on` of configurations, tag
+  categories, tag definitions and variable tags) is an integer: nanoseconds since the Unix epoch, UTC. The service
+  returns them as `DateTimeUTC` with the default clock. The one exception is the `created_on` row of
+  `pyri_database_info`, a text table read before anything else: ISO 8601.
+* A value's source (`VariableInfo.source_info`, see Adding variables) is in the `source_name` (text) and
+  `source_uuid` (the 16 bytes) columns of the value's row, NULL when it has none.
+* `created_by_name`, `created_by_uuid` (on variables), `updated_by_name` and `updated_by_uuid` (on variables and
+  values) are the nodes that added and last changed them: the NodeName (NULL when the node has none) and the NodeID's
+  16 bytes, both NULL when unknown.
+
 ### Capabilities
 
 Later versions may store values in new ways (compressed, kept outside the row, encrypted) without a new format
@@ -75,9 +90,52 @@ copy is written again with `tools/update_database_schema.py`.
 
 `add_variable3(VariableDefinition definition, bool overwrite)` adds one variable, and
 `add_variables(VariableDefinition{list} definitions, bool overwrite)` adds several in one transaction: all or none,
-with their changes sent together. A `VariableDefinition` has the device, name, datatype, value, reset value, tags,
-persistence, default protection, doc, `per_configuration` and `extended`. Clients build one with
-`pyri.util.variable_storage.new_variable_definition` (pyri-common).
+with their changes sent together. A `VariableDefinition` has the uid, device, name, datatype, value, reset value,
+tags, persistence, default protection, doc, `per_configuration`, `source_info` and `extended`. Clients build one
+with `pyri.util.variable_storage.new_variable_definition` (pyri-common).
+
+Each variable has a `uid`, a globally unique identifier: 16 lowercase Crockford base32 characters (80 random bits,
+such as `3k7q0z9mxv2a8hfd`), assigned when it is added. Changing its value, tags or doc, or overwriting it with
+`overwrite`, or renaming it, keeps it; deleting the variable and adding it again gives a new one. `VariableInfo.uid` and
+`VariableChange.uid` return it. `getf_variable_info_by_uid(uid)` finds the variable (from the in-memory index,
+without a query; written as for `VariableDefinition.uid`), and queries can use `{"uid": "..."}` (the stored form:
+queries compare exactly). The uid identifies the variable, not the database row: copying a variable into another
+database as the same variable (a snapshot or restore) should keep it, and a duplicate gets a new one.
+
+`rename_variable(device, name, new_name)` renames a variable within its device, in one transaction. It stays the same
+variable: its uid, values (every configuration's), tags, doc and `created_on` are kept, and `updated_on` changes. It
+sends one `renamed` change (see Change notifications). A name in use is refused, and renaming to the same name does
+nothing.
+
+A value says where it came from: `VariableInfo.source_info` (for a per-configuration variable, the current
+configuration's value's) has the source (an `Identifier`) of the `source_info` in the value's own
+`com.robotraconteur.sensordata.SensorDataHeader`, such as the camera that captured an image. The service finds the
+header in the value's `data_header` or `sensor_data` field, or, if it has neither, in those of its first field whose
+name contains `_info`: `image_info` (images), `scan_info` (laser scans), `octree_info`, and the `*SensorData` types
+(robot, tool, servo, joystick states, fiducials, recognized objects, generic sensors, point clouds). A freeform
+image's header is one level further, in `image_info.image_info`. `ImuState` has no header. A list of values is not
+searched. A value
+without a header can be given a source when it is added, with `VariableDefinition.source_info` (such as the file it
+was loaded from). The source follows the value: setting a value takes the new value's header's source, or none;
+setting the reset value leaves it. Only the source is kept: the rest of the source info (pose, nonce, params) is in
+the value's header, and `VariableInfo.source_info` returns those empty: its `source_world_pose` is all zero, which
+is not a valid pose, so read the pose from the value's header. Those fields of `VariableDefinition.source_info` are
+ignored. Queries can use `source.name` and `source.uuid`.
+
+`VariableInfo.created_by` and `updated_by` are the Robot Raconteur nodes (an `Identifier`: NodeName and NodeID)
+that added the variable and that last changed it, and `VariableChange.updated_by` is the node that made each change,
+so that a client can tell its own changes from others'. A change the service makes itself, or a call in the
+service's process, is its own node's. The service finds the calling node with `ServerEndpoint.GetCurrentRemoteNodeID`
+and `GetCurrentRemoteNodeName`, which are newer than Robot Raconteur 1.3.2: with 1.3.2, a client's changes have an
+empty (unknown) `updated_by`. Both are reported by the client node, not verified, so they say which node made a
+change, not which user. Queries can use `created_by.name`, `created_by.uuid`, `updated_by.name` and
+`updated_by.uuid`. A tag's hidden `source` is the node's name (or NodeID) too.
+
+`VariableDefinition.uid` is `""` for a new random uid, or the uid to give the variable: one kept from a snapshot, or
+derived from an external data source, so that loading the same item again finds the same variable. The service
+refuses a uid another variable has, or one that differs from the uid of the variable being overwritten (a variable's
+uid never changes). Uppercase is accepted, and so are Crockford's aliases (`i` and `l` for `1`, `o` for `0`): the
+uid is stored lowercase with the aliases replaced.
 
 The `extended` fields of the robdef structs are for later versions: this version returns them empty and ignores
 what clients send. They are not stored.
@@ -157,9 +215,12 @@ a document for each variable:
 
 ```json
 {
-  "device": "globals", "name": "seq1_capture_01_image", "datatype": "com.robotraconteur.image.CompressedImage",
+  "uid": "3k7q0z9mxv2a8hfd", "device": "globals", "name": "seq1_capture_01_image",
+  "datatype": "com.robotraconteur.image.CompressedImage",
   "persistence": "normal", "doc": "...", "created_on": {"seconds": 0, "nanoseconds": 0},
   "updated_on": {"seconds": 0, "nanoseconds": 0}, "per_configuration": false,
+  "source": {"name": "camera1", "uuid": "6f1c2a7e-3b4d-4c5e-8f90-a1b2c3d4e5f6"},
+  "created_by": {"name": "pyri-webui", "uuid": "..."}, "updated_by": {"name": "pyri-webui", "uuid": "..."},
   "tags": ["kind:image", "bundle:seq1=1", "image_sequence:seq1"],
   "tag": [{"category": "kind", "name": "image", "param": null}, {"category": "bundle", "name": "seq1", "param": [1]}]
 }
@@ -184,12 +245,12 @@ Filters must be JSON objects of at most 64 KiB. A filter that does not parse is 
 keep its copy up to date without polling. Each `Next()` returns a `VariableChangeList` of the changes since the
 previous `Next()`, waiting up to 10 seconds for one, and otherwise returns an empty list. A change names the
 variable (`device`, `name`, `datatype`, `tags`), what changed (`change_type`: `added`, `value`, `info`, `deleted`,
-or `reset`), and the variable's `updated_on` after the change, the same as `getf_variable_info` returns. It does
+`renamed`, `reset` or `configuration`), and the variable's `updated_on` after the change, the same as `getf_variable_info` returns. It does
 not carry the value.
 
 `filter` is a MongoDB query, in JSON, on the change: the variable's query document (see Queries), with the change's
-`change_number`, `change_type` (by name), `updated_on`, `time` and `subpath`. An empty string matches every
-change. For example, the changes to Python and Blockly procedures:
+`change_number`, `change_type` (by name), `updated_on`, `time`, `subpath`, `old_name` and `updated_by` (the node that
+made the change). An empty string matches every change. For example, the changes to Python and Blockly procedures:
 
 ```json
 {"device": "procedure", "tags": {"$in": ["procedure:pyri", "procedure:blockly"]}}
@@ -207,7 +268,9 @@ To keep a copy of variables up to date:
 1. Start the generator, then read the variables with `getf_variable`, which returns a variable's value, info, and
    doc together, so `info.updated_on` is the value's.
 2. Call `Next()` in a loop. For each change, read the variable again if the change's `updated_on` is newer than the
-   one read, or remove it if it was deleted. A change seen twice is harmless.
+   one read, or remove it if it was deleted. A `renamed` change has the new name in `name` and the old one in
+   `old_name` (`""` for other changes): move the variable, then treat it as a change to it. A change seen twice is
+   harmless.
 3. Reload every variable of `device` (every variable, if `device` is empty) on a `reset` change, which
    `delete_device` sends whatever the filter, and reload everything if `complete` is false: the client fell more
    than 10000 changes behind and missed some.

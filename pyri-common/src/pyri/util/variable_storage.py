@@ -26,11 +26,16 @@ def new_variable_definition(
     doc: str = "",
     per_configuration: bool = False,
     extended: Optional[dict] = None,
+    uid: str = "",
+    source_info=None,
 ):
     """A tech.pyri.variable_storage.VariableDefinition, for add_variable3 and add_variables.
 
     value and reset_value are RR.VarValue, or plain data that is wrapped with datatype. reset_value defaults to
-    value. persistence and default_protection are names ("normal", "read_write", ...) or numbers."""
+    value. persistence and default_protection are names ("normal", "read_write", ...) or numbers. uid is "" for a new
+    random uid, or the uid to give the variable (see VariableDefinition in tech.pyri.variable_storage). source_info is
+    where the value came from (com.robotraconteur.sensordata.SensorDataSourceInfo), or None, for a value without a
+    sensor data header: the service takes a header's source from the value itself."""
     d = node.NewStructure("tech.pyri.variable_storage.VariableDefinition", client)
     d.device = device
     d.name = name
@@ -45,6 +50,8 @@ def new_variable_definition(
     d.doc = doc or ""
     d.per_configuration = bool(per_configuration)
     d.extended = dict(extended) if extended else {}
+    d.uid = uid or ""
+    d.source_info = source_info
     return d
 
 

@@ -33,7 +33,7 @@ _FILTER_MEMORY_LIMIT_BYTES = 64 * 1024 * 1024
 
 _FILTER_JS = ["mingo.min.js", "pyri_variable_filter.js"]
 
-CHANGE_TYPES = ("added", "value", "info", "deleted", "reset", "configuration")
+CHANGE_TYPES = ("added", "value", "info", "deleted", "reset", "configuration", "renamed")
 
 
 # The largest filter accepted, in characters
@@ -140,14 +140,17 @@ class _Change:
     __slots__ = (
         "change_number",
         "change_type",
+        "uid",
         "device",
         "name",
+        "old_name",
         "datatype",
         "tags",
         "updated_on",
         "time",
         "subpath",
         "configuration",
+        "updated_by",
         "doc",
     )
 
@@ -164,9 +167,12 @@ class _Change:
         subpath="",
         var_doc=None,
         configuration="",
+        updated_by=None,
+        old_name="",
     ):
         self.change_number = change_number
         self.change_type = change_type
+        self.old_name = old_name
         self.device = device
         self.name = name
         self.datatype = datatype
@@ -175,6 +181,10 @@ class _Change:
         self.time = time
         self.subpath = subpath
         self.configuration = configuration
+        # The variable's uid comes from its query document; "" for a reset or configuration change
+        self.uid = var_doc.get("uid", "") if var_doc is not None else ""
+        # The node that made the change: (query document, com.robotraconteur.identifier.Identifier), or None
+        self.updated_by = updated_by[1] if updated_by is not None else None
         # The document filters are tested against: the variable's document (the same as for queries), with the
         # change's fields. change_type by name, and times as seconds and nanoseconds
         self.doc = dict(var_doc) if var_doc is not None else {"device": device, "name": name, "datatype": datatype}
@@ -184,6 +194,7 @@ class _Change:
                 "change_type": change_type,
                 "device": device,
                 "name": name,
+                "old_name": old_name,
                 "datatype": datatype,
                 "tags": tags,
                 "updated_on": _datetime_doc(updated_on),
@@ -192,6 +203,9 @@ class _Change:
                 "configuration": configuration,
             }
         )
+        if updated_by is not None:
+            # The change's writer, which for a deleted variable is not the variable's last updated_by
+            self.doc["updated_by"] = updated_by[0]
 
 
 class VariableChangeJournal:
@@ -219,8 +233,9 @@ class VariableChangeJournal:
 
     def add_many(self, changes):
         """Add changes together, so that a Next sees all of them or none. Each change is (change_type, device, name,
-        datatype, tags, updated_on, time[, subpath[, var_doc[, configuration]]]): var_doc is the variable's query
-        document. Returns the last change number"""
+        datatype, tags, updated_on, time[, subpath[, var_doc[, configuration[, updated_by[, old_name]]]]]): var_doc is
+        the variable's query document, updated_by the node that made the change, as (query document, Identifier), and
+        old_name the old name of a renamed variable. Returns the last change number"""
         if len(changes) == 0:
             return self.last_number
         with self._cond:
@@ -229,6 +244,8 @@ class VariableChangeJournal:
                 subpath = c[7] if len(c) > 7 else ""
                 var_doc = c[8] if len(c) > 8 else None
                 configuration = c[9] if len(c) > 9 else ""
+                updated_by = c[10] if len(c) > 10 else None
+                old_name = c[11] if len(c) > 11 else ""
                 assert change_type in CHANGE_TYPES
                 self._last_number += 1
                 self._changes.append(
@@ -244,6 +261,8 @@ class VariableChangeJournal:
                         subpath,
                         var_doc,
                         configuration,
+                        updated_by,
+                        old_name,
                     )
                 )
             self._cond.notify_all()
@@ -414,14 +433,17 @@ class VariableChangesGenerator:
         res = self._change_type()
         res.change_number = c.change_number
         res.change_type = self._change_type_codes[c.change_type]
+        res.uid = c.uid
         res.device = c.device
         res.name = c.name
+        res.old_name = c.old_name
         res.datatype = c.datatype
         res.tags = list(c.tags)
         res.updated_on = c.updated_on if c.updated_on is not None else _zero_like(c.time)
         res.time = c.time
         res.subpath = c.subpath
         res.configuration = c.configuration
+        res.updated_by = c.updated_by
         res.extended = {}
         return res
 
