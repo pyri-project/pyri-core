@@ -112,8 +112,9 @@ searched. A value
 without a header can be given a source when it is added, with `VariableDefinition.source_info` (such as the file it
 was loaded from). The source follows the value: setting a value takes the new value's header's source, or none;
 setting the reset value leaves it. Only the source is kept: the rest of the source info (pose, nonce, params) is in
-the value's header, and `VariableInfo.source_info` returns those empty. Queries can use `source.name` and
-`source.uuid`.
+the value's header, and `VariableInfo.source_info` returns those empty: its `source_world_pose` is all zero, which
+is not a valid pose, so read the pose from the value's header. Those fields of `VariableDefinition.source_info` are
+ignored. Queries can use `source.name` and `source.uuid`.
 
 `VariableInfo.created_by` and `updated_by` are the Robot Raconteur nodes (an `Identifier`: NodeName and NodeID)
 that added the variable and that last changed it, and `VariableChange.updated_by` is the node that made each change,

@@ -63,8 +63,9 @@ struct VariableInfo
     # Where the value (the current configuration's, for a per-configuration variable) came from, such as the camera
     # that captured an image: the source of the source_info in the value's SensorDataHeader (data_header or
     # sensor_data, or in the first *_info field, or in that field's first *_info field for a FreeformImage), or
-    # VariableDefinition.source_info for a value without one. Only
-    # source is kept: the value's header has the rest. All empty (zero) when it has none
+    # VariableDefinition.source_info for a value without one. Only source is kept: the value's header has the rest,
+    # and here the other fields are empty, with source_world_pose all zero (not a valid pose: read the pose from the
+    # value's header). source is empty (zero) when the value has no source
     field SensorDataSourceInfo source_info
     # The Robot Raconteur node (NodeName, NodeID) that added the variable, and that last changed it (its value, for
     # any configuration, or its info). The service's own node for a change it made itself. Empty (zero) when unknown:
@@ -163,7 +164,7 @@ struct VariableDefinition
     field string doc
     field bool per_configuration
     # Where the value came from, for a value without a sensor data header (such as data loaded from a file), or null.
-    # Only its source is kept
+    # Only its source is kept: the other fields (pose, nonce, params) are ignored
     field SensorDataSourceInfo source_info
     field varvalue{string} extended
 end
