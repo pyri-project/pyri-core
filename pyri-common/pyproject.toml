@@ -46,6 +46,9 @@ pyri-common-variable-tags = "pyri.variable_tags:get_variable_tags_factory"
 [project.entry-points."pyri.plugins.blockly"]
 pyri-common-plugin-blockly="pyri.blockly.blockly:get_blockly_factory"
 
+[tool.setuptools.package-data]
+'pyri.blockly' = ['*.json']
+
 [build-system]
 build-backend = 'setuptools.build_meta'
 requires = [

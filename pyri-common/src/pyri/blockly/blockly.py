@@ -743,6 +743,20 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
         sandbox_function=(sandbox_functions.proc_result_set, "VALUE"),
     )
 
+    add_blockly_block(
+        blocks,
+        category="Util",
+        blockly_json={
+            "type": "proc_last_result_get",
+            "message0": "last procedure result",
+            "output": None,
+            "colour": 330,
+            "tooltip": "Get the result code of the last procedure this procedure called",
+            "helpUrl": "",
+        },
+        sandbox_function=(sandbox_functions.proc_last_result_get,),
+    )
+
     return blocks
 
 

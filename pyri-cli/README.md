@@ -17,17 +17,19 @@ python -m pip install pyri-cli
 ## Usage
 
 ```
-usage: pyri-cli [-h] {webui-install,dev} ...
+usage: pyri-cli [-h] {webui-install,dev,export,import} ...
 
 PyRI Open Source Teach Pendant Command Line Interface
 
 positional arguments:
-  {webui-install,dev}
-    webui-install      Install the WebUI's browser files (the same as pyri-webui-install)
-    dev                Development utility commands
+  {webui-install,dev,export,import}
+    webui-install       Install the WebUI's browser files (the same as pyri-webui-install)
+    dev                 Development utility commands
+    export              Export procedures and user modules to a folder of files
+    import              Import procedures and user modules from a folder of files
 
 options:
-  -h, --help           show this help message and exit
+  -h, --help            show this help message and exit
 ```
 
 ### pyri-cli webui-install
@@ -57,6 +59,44 @@ The static data directory is `%LOCALAPPDATA%\pyri-project\pyri-webui-server` on 
 environment variable to use another directory; the environment variable must also be set when PyRI runs. See the
 [pyri-webui-resources README](https://github.com/pyri-project/pyri-core/tree/master/pyri-webui-resources) for the details, and for
 installing on a computer without internet access (`--offline`).
+
+### pyri-cli export and pyri-cli import
+
+`export` writes the procedures and user modules of a running PyRI to a folder, one file each, so they can be kept in
+git, reviewed, edited and copied to another PyRI. `import` stores them back.
+
+```
+pyri-cli export my_cell
+pyri-cli import my_cell
+```
+
+The folder has:
+
+```
+my_cell/
+  pyri_export.json                 the manifest: each item's kind, language, tags and description
+  procedures/pick.py               a PyRI (Python) procedure
+  procedures/place.blockly.json    a Blockly procedure
+  user_modules/cell_utils.py       a user module
+```
+
+`import` works without `pyri_export.json` too: the items then come from the file names, with no extra tags. A PyRI
+procedure file must define a function with the procedure's name, a Blockly file must have a procedure block with
+that name, and a user module must be valid Python with a valid module name. Files that fail these checks are reported
+and not imported, and the exit code is then 1.
+
+Options (for both commands):
+
+* `--name NAME`: only this procedure or user module. Repeat it for several.
+* `--procedures` or `--user-modules`: only one kind.
+* `--device-manager-url URL`: the device manager to connect to, by default
+  `rr+tcp://localhost:59902?service=device_manager`.
+* `--timeout SECONDS`: the connection timeout, by default 10.
+
+`export` refuses a folder that isn't empty, unless `--force` is given. `import` skips the procedures and modules that
+exist, unless `--overwrite` is given (they keep their identity, so references to them still work). `--dry-run` checks
+the files and shows what would be imported, without storing anything. A tag that the target PyRI doesn't define is
+left out with a warning.
 
 ### pyri-cli dev
 

@@ -10,6 +10,24 @@ from . import guards
 from pyri.sandbox_context import PyriSandboxContext, PyriSandboxContextScope, PyriSandboxActionRunner
 from pyri.plugins.sandbox_functions import get_all_plugin_sandbox_functions
 from pyri.plugins.blockly import get_all_blockly_blocks
+from pyri.sandbox_context import call_procedure  # noqa: F401  (re-exported for plugins)
+from pyri import user_module as um
+from pyri.plugins.blockly import get_all_blockly_categories, blockly_block_to_json, build_blockly_toolbox
+from pyri.plugins.sandbox_functions import sandbox_functions_info
+from .user_modules import (
+    UserModuleRegistry,
+    StoredProcedureProxy,
+    query_names,
+    PROCEDURE_DEVICE,
+    PROCEDURE_TAGS,
+    USER_MODULE_DEVICE,
+    stored_procedure_info,
+    module_procedure_info,
+    procedure_call_block,
+    procedures_toolbox_category,
+    format_print,
+)
+import json
 
 import copy
 import sys
@@ -18,7 +36,8 @@ import time
 
 from RobotRaconteurCompanion.Util.DateTimeUtil import DateTimeUtil
 
-_valid_name_re = re.compile("[a-zA-Z][a-zA-Z0-9_]*")
+# A stored procedure, or "module.procedure" for a procedure in a user module
+_valid_name_re = re.compile(r"[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)?")
 _policy = PyriRestrictingNodeTransformer
 
 # safe_builtins = copy.deepcopy(safe_builtins_zope)
@@ -36,9 +55,11 @@ class PrintCollector:
         self.printed.append(str(text))
         self.print_event.fire(str(text))
 
-    def _call_print(self, text):
-        self.printed.append(str(text))
-        self.print_event.fire(str(text))
+    def _call_print(self, *objects, sep=" ", end="\n", file=None, flush=False):
+        """print() in procedures: print(a, b, sep=..., end=...) makes one output entry"""
+        if file is not None:
+            raise TypeError("print(file=...) is not allowed in procedures")
+        self.write(format_print(objects, sep, end))
 
 
 class PyriSandbox:
@@ -73,50 +94,34 @@ class PyriSandbox:
         self._procedure_output_type = self._node.GetStructureType("tech.pyri.sandbox.ProcedureOutput")
         self._procedure_output_list_type = self._node.GetStructureType("tech.pyri.sandbox.ProcedureOutputList")
 
+        self._lists_lock = threading.Lock()
+        self._lists = None
+        # The user modules of the running procedure, once loaded
+        self._active_registry = None
+        self._lists_key_value = None
+
     def execute_procedure(self, procedure_name, params):
         try:
-            if _valid_name_re.match(procedure_name) is None:
+            if _valid_name_re.fullmatch(procedure_name) is None:
                 raise RR.InvalidArgumentException("Procedure name is invalid")
 
             variable_manager = self._device_manager.get_device_client("variable_storage", 1)
 
-            procedure_src = variable_manager.getf_variable_value("procedure", procedure_name)
-            procedure_tags = variable_manager.getf_variable_tags("procedure", procedure_name)
-
-            assert isinstance(procedure_src.data, str), "Procedure variable must be string"
-
-            if "procedure:pyri" in procedure_tags:
-                pyri_src = procedure_src.data
-            elif "procedure:blockly" in procedure_tags:
-                blockly_blocks = get_all_blockly_blocks()
-                pyri_src = self._blockly_compiler.compile(procedure_name, procedure_src.data, blockly_blocks)
-            else:
-                assert False, "Invalid procedure type (must be pyri or blockly)"
-
-            plugin_sandbox_functions = get_all_plugin_sandbox_functions()
-
-            loc = {}
-
-            byte_code = compile_restricted(pyri_src, "<pyri_sandbox>", "exec", policy=_policy)
-            sandbox_builtins = guards.get_pyri_builtins_with_name_guard(plugin_sandbox_functions.keys())
-            sandbox_globals = {"__builtins__": sandbox_builtins}
-            sandbox_globals.update(plugin_sandbox_functions)
-
-            def send_local_print(text):
-                self._send_print(text, procedure_name, self._output_codes["output"])
+            if "." not in procedure_name:
+                # Stored procedure: fail early if it doesn't exist. It is compiled when the run starts, after the
+                # user modules load, so Blockly procedures can use blocks from user modules.
+                procedure_tags = variable_manager.getf_variable_tags("procedure", procedure_name)
+                assert any(t in procedure_tags for t in PROCEDURE_TAGS), (
+                    "Invalid procedure type (must be pyri or blockly)"
+                )
 
             print_collector = PrintCollector()
-            print_collector.print_event += send_local_print
-            sandbox_globals["_print_"] = print_collector
             self._run_number += 1
             run_number = self._run_number
             executor = ExecuteProcedureGenerator(
                 self,
                 procedure_name,
-                byte_code,
-                sandbox_builtins,
-                sandbox_globals,
-                loc,
+                variable_manager,
                 params,
                 print_collector,
                 self._node,
@@ -137,6 +142,77 @@ class PyriSandbox:
                 self._output_codes["error"],
             )
             raise
+
+    # The lists of blocks, functions and procedures that editors use. They include the user modules and the generated
+    # procedure call blocks, so they are built here and cached until a procedure or user module changes.
+
+    def _lists_key(self, var_storage):
+        infos = var_storage.query_variables_info(
+            json.dumps({"device": {"$in": [PROCEDURE_DEVICE, USER_MODULE_DEVICE]}})
+        )
+        key = []
+        for i in infos:
+            t = i.updated_on
+            key.append((i.device, i.name, i.uid, int(t[0]["seconds"]), int(t[0]["nanoseconds"]), tuple(sorted(i.tags))))
+        return tuple(sorted(key))
+
+    def _get_lists(self, registry=None):
+        """The editor lists. registry: the user modules of the running procedure, already loaded"""
+        var_storage = self._device_manager.get_device_client("variable_storage", 1)
+        key = self._lists_key(var_storage)
+        with self._lists_lock:
+            if self._lists is not None and self._lists_key_value == key:
+                return self._lists
+        if registry is not None:
+            lists = _SandboxLists(var_storage, registry)
+        else:
+            reg = UserModuleRegistry.from_variable_storage(var_storage)
+            if reg.enter(blocking=False):
+                try:
+                    reg.load_all(reserved_names=self._reserved_names(var_storage))
+                    lists = _SandboxLists(var_storage, reg)
+                finally:
+                    reg.__exit__(None, None, None)
+            else:
+                # A procedure is running with its own modules loaded: list them, as the run loaded them
+                with self._lists_lock:
+                    active = self._active_registry
+                if active is not None:
+                    # Not cached: the run's modules may be older than the variables
+                    return _SandboxLists(var_storage, active)
+                else:
+                    with self._lists_lock:
+                        if self._lists is not None:
+                            return self._lists
+                    lists = _SandboxLists(var_storage, UserModuleRegistry({}, wheel_modules={}))
+                    lists.diagnostics.append(
+                        "User modules are not listed while a procedure runs: refresh the lists after it finishes"
+                    )
+                    return lists
+        with self._lists_lock:
+            self._lists = lists
+            self._lists_key_value = key
+        return lists
+
+    def _reserved_names(self, var_storage):
+        return list(get_all_plugin_sandbox_functions().keys()) + query_names(
+            var_storage, PROCEDURE_DEVICE, PROCEDURE_TAGS
+        )
+
+    def getf_blockly_blocks(self):
+        return self._get_lists().blocks_json
+
+    def getf_blockly_toolbox(self):
+        return self._get_lists().toolbox_json
+
+    def getf_sandbox_functions(self):
+        return self._get_lists().functions_json
+
+    def getf_procedures(self):
+        return self._get_lists().procedures_json
+
+    def getf_user_module_diagnostics(self):
+        return json.dumps(self._get_lists().diagnostics)
 
     def stop_all(self):
         with self._lock:
@@ -160,7 +236,7 @@ class PyriSandbox:
                 self._stopped = False
                 self._running = False
 
-    def _send_print(self, text, procedure_name, status):
+    def _send_print(self, text, procedure_name, status, call_path=None):
         with self._output_evt:
             o = self._procedure_output_type()
             o.output_number = 1
@@ -171,6 +247,7 @@ class PyriSandbox:
             o.procedure_name = procedure_name
             o.procedure_run_number = 0
             o.output = text
+            o.call_path = list(call_path) if call_path else [procedure_name]
 
             self._output.append(o)
             while len(self._output) > 10000:
@@ -245,15 +322,135 @@ class PyriSandboxStoppedError(BaseException):
     pass
 
 
+class _SandboxLists:
+    """Blocks, toolbox, sandbox functions and procedures, with the user modules of a loaded registry"""
+
+    def __init__(self, var_storage, registry):
+        plugin_functions = get_all_plugin_sandbox_functions()
+        self.diagnostics = list(registry.diagnostics)
+
+        procedures = []
+        for name in query_names(var_storage, PROCEDURE_DEVICE, PROCEDURE_TAGS):
+            try:
+                tags = var_storage.getf_variable_tags(PROCEDURE_DEVICE, name)
+                kind = "pyri" if "procedure:pyri" in tags else "blockly"
+                src = var_storage.getf_variable_value(PROCEDURE_DEVICE, name).data
+                info = stored_procedure_info(name, kind, src)
+            except Exception as e:
+                info = {"name": name, "kind": "unknown", "module": None, "parameters": [], "doc": "", "error": str(e)}
+            if "error" in info:
+                self.diagnostics.append(f'Procedure "{name}": {info["error"]}')
+            procedures.append(info)
+        for module_name in sorted(registry.procedures):
+            for p_name in sorted(registry.procedures[module_name]):
+                procedures.append(module_procedure_info(module_name, registry.procedures[module_name][p_name]))
+        self.procedures = procedures
+
+        self.call_blocks = {}
+        for info in procedures:
+            b = procedure_call_block(info)
+            self.call_blocks[b.name] = b
+
+        module_blocks = registry.blockly_blocks()
+        self.diagnostics.extend(d for d in registry.diagnostics if d not in self.diagnostics)
+        blocks = dict(get_all_blockly_blocks())
+        for n, b in module_blocks.items():
+            if n in blocks:
+                self.diagnostics.append(f'Blockly block "{n}" of a user module conflicts with a plugin block')
+                continue
+            blocks[n] = b
+        categories = dict(get_all_blockly_categories())
+        for n, c in registry.blockly_category_objects().items():
+            categories.setdefault(n, c)
+        toolbox = build_blockly_toolbox(blocks, categories, [procedures_toolbox_category(self.call_blocks, procedures)])
+
+        self.blocks = dict(blocks)
+        self.blocks.update(self.call_blocks)
+        functions = dict(registry.sandbox_functions)
+        functions.update(plugin_functions)
+
+        self.blocks_json = json.dumps([blockly_block_to_json(b) for b in self.blocks.values()])
+        self.toolbox_json = json.dumps(toolbox)
+        functions_info = sandbox_functions_info(functions)
+        for f in functions_info:
+            # The user module of a function, or None for a plugin's
+            f["module"] = (
+                registry.sandbox_function_modules.get(f["name"]) if f["name"] not in plugin_functions else None
+            )
+        self.functions_json = json.dumps({"all_functions": functions_info})
+        self.procedures_json = json.dumps(procedures)
+
+
+class _ProcedureRun:
+    """The names one run's procedures can use, and the stored procedures it has compiled"""
+
+    def __init__(self, sandbox, var_storage, registry, print_collector):
+        self._sandbox = sandbox
+        self._var_storage = var_storage
+        self._registry = registry
+        self._compiled = {}
+
+        plugin_functions = get_all_plugin_sandbox_functions()
+        stored_names = query_names(var_storage, PROCEDURE_DEVICE, PROCEDURE_TAGS)
+        registry.load_all(reserved_names=list(plugin_functions.keys()) + list(stored_names))
+        self.diagnostics = registry.diagnostics
+
+        module_proxies = registry.module_proxies()
+        protected = list(plugin_functions.keys()) + list(registry.sandbox_functions.keys()) + list(module_proxies)
+        sandbox_builtins = guards.get_pyri_builtins_with_name_guard(protected)
+
+        g = {"__builtins__": sandbox_builtins}
+        for n in stored_names:
+            g[n] = StoredProcedureProxy(self.load_stored, n)
+        g.update(module_proxies)
+        g.update(registry.sandbox_functions)
+        g.update(plugin_functions)
+        g["_print_"] = print_collector
+        self._globals = g
+
+    def blockly_blocks(self):
+        return self._sandbox._get_lists(self._registry).blocks
+
+    def load_stored(self, name):
+        """Compile a stored procedure in its own globals and return its function"""
+        fn = self._compiled.get(name)
+        if fn is not None:
+            return fn
+        src = self._var_storage.getf_variable_value(PROCEDURE_DEVICE, name)
+        tags = self._var_storage.getf_variable_tags(PROCEDURE_DEVICE, name)
+        assert isinstance(src.data, str), "Procedure variable must be string"
+        if "procedure:pyri" in tags:
+            pyri_src = src.data
+        elif "procedure:blockly" in tags:
+            pyri_src = self._sandbox._blockly_compiler.compile(name, src.data, self.blockly_blocks())
+        else:
+            raise AssertionError("Invalid procedure type (must be pyri or blockly)")
+        byte_code = compile_restricted(pyri_src, f"<procedure {name}>", "exec", policy=_policy)
+        g = dict(self._globals)
+        exec(byte_code, g)
+        fn = g.get(name)
+        if not callable(fn) or isinstance(fn, StoredProcedureProxy):
+            raise NameError(f'Procedure "{name}" must define a function named "{name}"')
+        self._compiled[name] = fn
+        return fn
+
+    def resolve(self, procedure_name, params):
+        """The function and arguments of the procedure a run starts with"""
+        if "." in procedure_name:
+            try:
+                info = self._registry.get_procedure(procedure_name)
+            except KeyError as e:
+                raise RR.InvalidArgumentException(str(e.args[0])) from None
+            return info.func.__wrapped__, um.convert_procedure_args(info, params)
+        return self.load_stored(procedure_name), list(params or [])
+
+
 class ExecuteProcedureGenerator:
     def __init__(
         self,
         parent,
         procedure_name,
-        byte_code,
-        builtins,
-        sandbox_globals,
-        loc,
+        var_storage,
         params,
         print_collector,
         node,
@@ -263,10 +460,7 @@ class ExecuteProcedureGenerator:
     ):
         self._parent = parent
         self._procedure_name = procedure_name
-        self._byte_code = byte_code
-        self._bultins = builtins
-        self._globals = sandbox_globals
-        self._loc = loc
+        self._var_storage = var_storage
         self._params = params
         self._status_type = status_type
         self._print_collector = print_collector
@@ -285,7 +479,13 @@ class ExecuteProcedureGenerator:
     def run_number(self):
         return self._run_number
 
+    def _local_print(self, text):
+        stack = PyriSandboxContext.call_stack
+        name = stack[-1] if stack else self._procedure_name
+        self._parent._send_print(text, name, self._parent._output_codes["output"], stack)
+
     def Next(self):
+        error_path = None
         try:
             with self._parent._lock:
                 if self._run:
@@ -301,18 +501,30 @@ class ExecuteProcedureGenerator:
                     raise RR.InvalidOperationException("Sandbox already running a procedure")
                 self._parent._running = True
             try:
+                self._print_collector.print_event += self._local_print
                 with PyriSandboxContextScope(
-                    self._node, self._device_manager, self._print_collector.write, self._action_runner
+                    self._node,
+                    self._device_manager,
+                    self._print_collector.write,
+                    self._action_runner,
+                    procedure_name=self._procedure_name,
                 ):
-                    sys.settrace(self._pyri_sandbox_trace)
-                    # TODO: Execute in different thread
-                    exec(self._byte_code, self._globals, self._loc)
-                    if self._params is None:
-                        self._loc[self._procedure_name]()
-                    else:
-                        self._loc[self._procedure_name](*self._params)
+                    try:
+                        sys.settrace(self._pyri_sandbox_trace)
+                        # TODO: Execute in different thread
+                        with UserModuleRegistry.from_variable_storage(self._var_storage) as registry:
+                            run = _ProcedureRun(self._parent, self._var_storage, registry, self._print_collector)
+                            with self._parent._lists_lock:
+                                self._parent._active_registry = registry
+                            for d in run.diagnostics:
+                                self._parent._send_print(d, self._procedure_name, self._parent._output_codes["error"])
+                            fn, args = run.resolve(self._procedure_name, self._params)
+                            fn(*args)
 
-                    res = PyriSandboxContext.proc_result
+                        res = PyriSandboxContext.proc_result
+                    except BaseException:
+                        error_path = PyriSandboxContext.error_call_path
+                        raise
 
                     assert isinstance(res, str) or res is None, "Result of procedure must be string"
 
@@ -332,13 +544,19 @@ class ExecuteProcedureGenerator:
                 raise RR.OperationAbortedException("Procedure has been stopped")
             finally:
                 sys.settrace(old_trace)
+                with self._parent._lists_lock:
+                    self._parent._active_registry = None
                 self._parent._execution_complete(self)
         except BaseException as exp:
             if not isinstance(exp, RR.StopIterationException):
+                where = ""
+                if error_path and len(error_path) > 1:
+                    where = f" in {' > '.join(error_path)}"
                 self._parent._send_print(
-                    f'Execute procedure "{self._procedure_name}" failed:\n\n{traceback.format_exc()}',
+                    f'Execute procedure "{self._procedure_name}" failed{where}:\n\n{traceback.format_exc()}',
                     self._procedure_name,
                     self._parent._output_codes["error"],
+                    error_path,
                 )
             raise
 
@@ -363,3 +581,13 @@ class ExecuteProcedureGenerator:
     def _pyri_sandbox_trace(self, frame, event, arg):
         if self._is_stopped:
             raise PyriSandboxStoppedError()
+        # Procedure and user module code is also traced line by line, so a loop that calls no function can be
+        # stopped. Other code (plugins, libraries) is only checked when it calls a function, which is cheaper.
+        if event == "call" and frame.f_code.co_filename.startswith(("<procedure ", "<user_module ")):
+            return self._pyri_sandbox_local_trace
+        return None
+
+    def _pyri_sandbox_local_trace(self, frame, event, arg):
+        if self._is_stopped:
+            raise PyriSandboxStoppedError()
+        return self._pyri_sandbox_local_trace

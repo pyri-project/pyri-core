@@ -25,3 +25,13 @@ by the main program state machine to determine the next step.
 Parameters:
 
 * result (str): The new procedure result
+
+## proc_last_result_get
+
+    proc_last_result_get()
+
+Return the result code of the last procedure this procedure called, like a process return code.
+A called procedure's result is "SUCCESS" unless it set another one with proc_result_set.
+See [user_modules.md](user_modules.md#procedures-calling-procedures).
+
+Return (str): The result code, or None if this procedure hasn't called a procedure yet

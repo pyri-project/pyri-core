@@ -35,6 +35,8 @@ struct ProcedureOutput
     field string procedure_name
     field uint32 procedure_run_number
     field string output
+    # The procedures that were running, outermost first, when the output was made
+    field string{list} call_path
 end
 
 struct ProcedureOutputList
@@ -53,5 +55,19 @@ object PyriSandbox
     function void stop_all()
 
     function ProcedureOutputList{generator} getf_output()
+
+    # What editors list, as JSON text. Built from the plugins, the user modules (variable storage device
+    # user_module) and the stored procedures, and cached until a procedure or user module changes.
+    # The Blockly block definitions (a list of PyriBlocklyBlock), including a generated call block for each procedure
+    function string getf_blockly_blocks()
+    # The Blockly toolbox, with a Procedures category of the procedure call blocks
+    function string getf_blockly_toolbox()
+    # {"all_functions": [{name, full_signature, docstring}]}: the plugin and user module sandbox functions
+    function string getf_sandbox_functions()
+    # [{name, kind (pyri, blockly or module), module, parameters: [{name, type}], doc}]: the procedures that
+    # execute_procedure runs and that procedures call. A module procedure is named module.procedure
+    function string getf_procedures()
+    # A list of messages: user modules that failed to load, name conflicts, procedures that can't be read
+    function string getf_user_module_diagnostics()
 
 end

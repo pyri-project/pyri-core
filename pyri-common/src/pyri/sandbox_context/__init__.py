@@ -10,14 +10,58 @@ class PyriSandboxContext(threading.local):
     action_runner = None
     context_vars = dict()
     proc_result = None
+    proc_last_result = None
+    call_stack = []
+    error_call_path = None
+
+
+MAX_PROCEDURE_CALL_DEPTH = 64
+"""How deeply procedures may call other procedures in one run"""
+
+
+def call_procedure(name, fn, args=()):
+    """Call a procedure from inside a running procedure.
+
+    Shared with the caller: the run's services (node, device_manager, print_func, action_runner) and context_vars.
+    Per call: proc_result. The called procedure starts with no result, the caller's result is restored on return, and
+    the called procedure's result code (default "SUCCESS") becomes the caller's proc_last_result. Procedures don't
+    return data, so the return value is always None.
+    """
+    ctx = PyriSandboxContext
+    stack = ctx.call_stack
+    if len(stack) >= MAX_PROCEDURE_CALL_DEPTH:
+        raise RecursionError(
+            f"Procedure calls are nested more than {MAX_PROCEDURE_CALL_DEPTH} deep: {' > '.join(stack[:3])} > ..."
+        )
+    saved_result = ctx.proc_result
+    saved_last_result = ctx.proc_last_result
+    stack.append(name)
+    ctx.proc_result = None
+    ctx.proc_last_result = None
+    try:
+        fn(*args)
+        callee_result = ctx.proc_result
+        if callee_result is not None and not isinstance(callee_result, str):
+            raise TypeError(f'The result of procedure "{name}" must be a string')
+    except BaseException:
+        if ctx.error_call_path is None:
+            ctx.error_call_path = list(stack)
+        raise
+    finally:
+        stack.pop()
+        ctx.proc_result = saved_result
+        ctx.proc_last_result = saved_last_result
+    ctx.proc_last_result = callee_result if callee_result is not None else "SUCCESS"
+    return None
 
 
 class PyriSandboxContextScope:
-    def __init__(self, node, device_manager, print_func, action_runner):
+    def __init__(self, node, device_manager, print_func, action_runner, procedure_name=None):
         self._node = node
         self._device_manager = device_manager
         self._print_func = print_func
         self._action_runner = action_runner
+        self._procedure_name = procedure_name
 
     def __enter__(self):
         PyriSandboxContext.node = self._node
@@ -26,6 +70,9 @@ class PyriSandboxContextScope:
         PyriSandboxContext.action_runner = self._action_runner
         PyriSandboxContext.context_vars = dict()
         PyriSandboxContext.proc_result = None
+        PyriSandboxContext.proc_last_result = None
+        PyriSandboxContext.call_stack = [self._procedure_name] if self._procedure_name is not None else []
+        PyriSandboxContext.error_call_path = None
 
     def __exit__(self, type_, value, traceback):
         PyriSandboxContext.node = None
@@ -34,6 +81,9 @@ class PyriSandboxContextScope:
         PyriSandboxContext.action_runner = None
         PyriSandboxContext.context_vars = dict()
         PyriSandboxContext.proc_result = None
+        PyriSandboxContext.proc_last_result = None
+        PyriSandboxContext.call_stack = []
+        PyriSandboxContext.error_call_path = None
 
 
 class PyriSandboxActionRunner:

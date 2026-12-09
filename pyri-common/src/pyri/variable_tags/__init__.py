@@ -11,6 +11,7 @@ class PyriCommonVariableTagsPluginFactory(PyriVariableTagsPluginFactory):
         return [
             TagCategoryInfo("kind", "What the variable's data is, such as a joint pose or an image", "#4e79a7"),
             TagCategoryInfo("procedure", "The language of a procedure", "#59a14f", cardinality="one"),
+            TagCategoryInfo("user_module", "The language of a user module", "#59a14f", cardinality="one"),
             TagCategoryInfo(
                 "bundle",
                 "Groups related variables. The param is an optional key that orders the members, such as a sample "
@@ -27,6 +28,9 @@ class PyriCommonVariableTagsPluginFactory(PyriVariableTagsPluginFactory):
         return [
             TagDefinitionInfo("procedure", "pyri", "A PyRI (Python) procedure"),
             TagDefinitionInfo("procedure", "blockly", "A Blockly procedure"),
+            TagDefinitionInfo(
+                "user_module", "python", "A user module: a Python file of sandbox functions and procedures"
+            ),
             TagDefinitionInfo(
                 "display",
                 "quiet",

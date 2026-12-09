@@ -3,6 +3,7 @@ from sanic import response as res
 from .webui_resource_router import PyriWebUIResourceRouteHandler
 from .blockly_router import PryiWebUIBlocklyBlocksRouteHandler
 from .sandbox_functions_router import PryiWebUISandboxFunctionsRouteHandler
+from .sandbox_lists_client import SandboxListsClient
 from pyri.plugins.webui_server import get_webui_server_plugin_factories
 from pyri.webui_resources import get_static_data_dir, read_install_manifest
 from pyri.webui_resources.plugins import changed_declarations
@@ -64,11 +65,13 @@ class PyriWebUIServer:
         mimetypes.add_type("application/wasm", ".wasm")
         mimetypes.add_type("text/javascript", ".mjs")
 
-        blockly_block_handler = PryiWebUIBlocklyBlocksRouteHandler()
+        self._sandbox_lists = SandboxListsClient(device_manager_url)
+
+        blockly_block_handler = PryiWebUIBlocklyBlocksRouteHandler(self._sandbox_lists)
         self._app.add_route(blockly_block_handler.handler, "/blockly_blocks/<path:path>", name="blockly_blocks")
         self._blockly_block_names = blockly_block_handler.get_block_names()
 
-        sandbox_function_handler = PryiWebUISandboxFunctionsRouteHandler()
+        sandbox_function_handler = PryiWebUISandboxFunctionsRouteHandler(self._sandbox_lists)
         self._app.add_route(
             sandbox_function_handler.handler, "/sandbox_functions/<path:path>", name="sandbox_functions"
         )
@@ -132,7 +135,10 @@ class PyriWebUIServer:
         return self._socket.getsockname()[1]
 
     def run(self):
-        self._loop.run_until_complete(self._run_server())
+        try:
+            self._loop.run_until_complete(self._run_server())
+        finally:
+            self._sandbox_lists.close()
 
     def stop(self):
         self._loop.call_soon_threadsafe(lambda: self._stop_event.set())

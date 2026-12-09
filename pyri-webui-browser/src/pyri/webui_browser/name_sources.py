@@ -48,7 +48,12 @@ async def procedure_items(core):
     infos = await _db(core).async_query_variables_info(
         '{"device": "procedure", "tags": {"$in": ["procedure:pyri", "procedure:blockly"]}}', None
     )
-    return name_items.procedure_items(infos)
+    from .components.procedure_util import get_module_procedures
+
+    items = name_items.procedure_items(infos)
+    for p in await get_module_procedures(core.device_manager):
+        items.append({"name": p["name"], "detail": "User module"})
+    return items
 
 
 def _device_type_text(core, nickname):

@@ -8,7 +8,13 @@ import traceback
 
 from ..pyri_vue import PyriVue, VueComponent, vue_register_component, vue_data, vue_method
 from ..variable_changes import VariableChangeWatcher
-from .procedure_util import run_procedure, stop_all_procedure, new_blockly_procedure, do_stop_all
+from .procedure_util import (
+    run_procedure,
+    stop_all_procedure,
+    new_blockly_procedure,
+    do_stop_all,
+    get_module_procedures,
+)
 import json
 from pyri.util.procedures import check_procedure_name, rename_procedure_function
 from pyri.util.variable_storage import new_variable_definition
@@ -48,6 +54,8 @@ class PyriProcedureListComponent(PyriVue):
                 "formatter": lambda a, row, c, d: (
                     BUNDLE_ACTIONS_HTML
                     if row.row_kind == "bundle"
+                    else """<a class="procedure_list_play" title="Run Procedure"><i class="fas fa-2x fa-play"></i></a>"""
+                    if row.row_kind == "module"
                     else (
                         """<a class="procedure_list_play" title="Run Procedure"><i class="fas fa-2x fa-play"></i></a>&nbsp;
                                                 <a class="procedure_list_open" title="Open Procedure"><i class="fas fa-2x fa-folder-open"></i></a>&nbsp;
@@ -113,6 +121,7 @@ class PyriProcedureListComponent(PyriVue):
         super().__init__()
         self._variable_changes = None
         self._infos = []
+        self._module_procedures = []
         self._styles = None
         self._expanded = set()
 
@@ -121,7 +130,8 @@ class PyriProcedureListComponent(PyriVue):
         # Keep the table up to date with changes from anywhere, such as another WebUI or the VS Code extension
         self._variable_changes = VariableChangeWatcher(
             self.core,
-            '{"device": "procedure", "tags": {"$in": ["procedure:pyri", "procedure:blockly"]}}',
+            '{"$or": [{"device": "procedure", "tags": {"$in": ["procedure:pyri", "procedure:blockly"]}}, '
+            '{"device": "user_module"}]}',
             self.refresh_procedure_table,
         )
         self._variable_changes.start()
@@ -221,7 +231,7 @@ class PyriProcedureListComponent(PyriVue):
         count = len(selections)
         for i in range(count):
             t = selections[i]
-            if t.row_kind == "bundle":
+            if t.row_kind in ("bundle", "module"):
                 continue
             if t.procedure_name not in names:
                 names.append(t.procedure_name)
@@ -251,6 +261,7 @@ class PyriProcedureListComponent(PyriVue):
                     '{"device": "procedure", "tags": {"$in": ["procedure:pyri", "procedure:blockly"]}}', None
                 )
             )
+            self._module_procedures = await get_module_procedures(self.core.device_manager)
             self.show_rows()
         except:
             traceback.print_exc()
@@ -283,6 +294,19 @@ class PyriProcedureListComponent(PyriVue):
             elif "procedure:pyri" in tags:
                 procedure_info["procedure_type"] = "PyRI"
             procedures.append(procedure_info)
+        # User module procedures: run here, edited in VS Code
+        for p in self._module_procedures:
+            procedures.append(
+                {
+                    "row_kind": "module",
+                    "procedure_name": p["name"],
+                    "bundle": "",
+                    "docstring": (p.get("doc") or "").split("\n")[0],
+                    "tags": "",
+                    "modified": "",
+                    "procedure_type": "User module",
+                }
+            )
         self.procedures = to_js2(procedures)
 
     @vue_method
