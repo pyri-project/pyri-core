@@ -29,6 +29,7 @@ and plain JSON without "$type" when the user gives the datatype.
 import datetime
 import importlib.metadata
 import json
+from decimal import Decimal
 
 from pyri.plugins.variable_format import ImportedVariable, VariableFormatError, VariableFormatInfo
 from pyri.util.variable_files import FILE_IS_MAP, FILE_NEEDS_DATATYPE
@@ -197,7 +198,7 @@ def import_variables(format, ctx, data, filename, datatype, name):
     import robotraconteur_json as rj
 
     try:
-        doc = json.loads(bytes(data).decode("utf-8-sig"))
+        doc = loads_document(bytes(data).decode("utf-8-sig"))
     except (UnicodeDecodeError, ValueError) as e:
         raise VariableFormatError(f"not a JSON file: {e}") from None
     if not isinstance(doc, dict) or "$type" not in doc:
@@ -231,6 +232,25 @@ def import_variables(format, ctx, data, filename, datatype, name):
             raise VariableFormatError("$value must be an object of variables")
         return [_decode_variable(ctx, env, k, k) for k, env in values.items()]
     return [_decode_variable(ctx, doc, None, "the variable")]
+
+
+def _no_duplicates(pairs):
+    d = {}
+    for k, v in pairs:
+        if k in d:
+            raise ValueError(f"the property {k!r} is given twice")
+        d[k] = v
+    return d
+
+
+def loads_document(text: str):
+    """Parse a JSON document as robotraconteur_json.loads does, keeping the document (for the $pyri- metadata):
+    duplicate property names are rejected, and decimals are kept exact, so that single values are rounded once.
+    Raises ValueError"""
+    try:
+        return json.loads(text, object_pairs_hook=_no_duplicates, parse_float=Decimal)
+    except RecursionError:
+        raise ValueError("the JSON is nested too deeply") from None
 
 
 def _plain_value(v, datatype):
