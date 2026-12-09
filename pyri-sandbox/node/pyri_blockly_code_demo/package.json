@@ -1,5 +1,5 @@
 {
   "dependencies": {
-    "blockly": "^8.0.4"
+    "blockly": "^13.5.0"
   }
 }
