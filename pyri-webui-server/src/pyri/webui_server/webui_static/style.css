@@ -554,8 +554,24 @@
 	min-height: 0;
 }
 
+/* Bootstrap caps toasts at 350px, which cuts off procedure output and tracebacks. style.css loads before the
+   bootstrap stylesheets, so these selectors must be more specific than bootstrap-vue's to win. */
+body .b-toaster.b-toaster-bottom-center .b-toaster-slot,
+body .b-toaster.b-toaster-top-center .b-toaster-slot {
+  max-width: min(900px, 100%);
+}
+
+.b-toaster .b-toast,
+.b-toaster .toast {
+  max-width: 100%;
+  flex-basis: auto;
+}
+
 .toast-body {
-  white-space: pre-line
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 60vh;
+  overflow-y: auto;
 }
 
 .program_main_step_op_stop::before {
