@@ -243,7 +243,7 @@ class VariableExchange:
                 now = time.monotonic()
                 for g in list(self._uploads):
                     if now - g.last_activity > IDLE_UPLOAD_SECONDS:
-                        g._discard()
+                        g._asm = None  # dropped: its Next fails
                         self._uploads.discard(g)
             if len(self._uploads) >= MAX_ACTIVE_UPLOADS:
                 raise RR.InvalidOperationException("Too many imports in progress: try again later")
