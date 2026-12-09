@@ -96,6 +96,8 @@ class PyriSandbox:
 
         self._lists_lock = threading.Lock()
         self._lists = None
+        # The user modules of the running procedure, once loaded
+        self._active_registry = None
         self._lists_key_value = None
 
     def execute_procedure(self, procedure_name, params):
@@ -172,15 +174,21 @@ class PyriSandbox:
                 finally:
                     reg.__exit__(None, None, None)
             else:
-                # A procedure is running with its own modules loaded: use the lists it made, or list without modules
+                # A procedure is running with its own modules loaded: list them, as the run loaded them
                 with self._lists_lock:
-                    if self._lists is not None:
-                        return self._lists
-                lists = _SandboxLists(var_storage, UserModuleRegistry({}))
-                lists.diagnostics.append(
-                    "User modules are not listed while a procedure runs: refresh the lists after it finishes"
-                )
-                return lists
+                    active = self._active_registry
+                if active is not None:
+                    # Not cached: the run's modules may be older than the variables
+                    return _SandboxLists(var_storage, active)
+                else:
+                    with self._lists_lock:
+                        if self._lists is not None:
+                            return self._lists
+                    lists = _SandboxLists(var_storage, UserModuleRegistry({}, wheel_modules={}))
+                    lists.diagnostics.append(
+                        "User modules are not listed while a procedure runs: refresh the lists after it finishes"
+                    )
+                    return lists
         with self._lists_lock:
             self._lists = lists
             self._lists_key_value = key
@@ -500,6 +508,8 @@ class ExecuteProcedureGenerator:
                         # TODO: Execute in different thread
                         with UserModuleRegistry.from_variable_storage(self._var_storage) as registry:
                             run = _ProcedureRun(self._parent, self._var_storage, registry, self._print_collector)
+                            with self._parent._lists_lock:
+                                self._parent._active_registry = registry
                             for d in run.diagnostics:
                                 self._parent._send_print(d, self._procedure_name, self._parent._output_codes["error"])
                             fn, args = run.resolve(self._procedure_name, self._params)
@@ -528,6 +538,8 @@ class ExecuteProcedureGenerator:
                 raise RR.OperationAbortedException("Procedure has been stopped")
             finally:
                 sys.settrace(old_trace)
+                with self._parent._lists_lock:
+                    self._parent._active_registry = None
                 self._parent._execution_complete(self)
         except BaseException as exp:
             if not isinstance(exp, RR.StopIterationException):

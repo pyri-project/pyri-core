@@ -13,6 +13,7 @@ User modules import each other with ``from pyri_user_modules import other`` or `
 import functools
 import importlib
 import inspect
+import re
 import sys
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -26,6 +27,13 @@ _CATEGORIES_ATTR = "_pyri_user_module_blockly_categories"
 _QUALIFIED_NAME_ATTR = "_pyri_user_module_qualified_name"
 
 PROCEDURE_PARAMETER_TYPES = (str, int, float, bool)
+
+_MODULE_NAME_RE = re.compile(r"[a-z][a-z0-9_]*")
+
+
+def is_valid_module_name(name: str) -> bool:
+    """User module names: lowercase letters, digits and _, starting with a letter, not ending with _"""
+    return isinstance(name, str) and _MODULE_NAME_RE.fullmatch(name) is not None and not name.endswith("_")
 
 
 class SandboxFunctionInfo:

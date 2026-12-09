@@ -24,14 +24,12 @@ USER_MODULE_TAG = "user_module:python"
 PROCEDURE_DEVICE = "procedure"
 PROCEDURE_TAGS = ("procedure:pyri", "procedure:blockly")
 
-_module_name_re = re.compile(r"[a-z][a-z0-9_]*")
 
 # One run loads user modules at a time: the finder and sys.modules are process-wide
 _load_lock = threading.Lock()
 
 
-def is_valid_module_name(name):
-    return _module_name_re.fullmatch(name) is not None and not name.endswith("_")
+is_valid_module_name = um.is_valid_module_name
 
 
 def format_print(objects, sep=" ", end="\n"):
