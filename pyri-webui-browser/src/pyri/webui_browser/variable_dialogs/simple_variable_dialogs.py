@@ -53,7 +53,7 @@ def _value_field(datatype: str, value):
         f.update(type="textarea", rows=6, help="One row per line, the values separated by commas or spaces")
     elif datatype.endswith("[]"):
         # A textarea wraps a long list; a new line separates values too
-        f.update(type="textarea", rows=2, help="Values separated by commas or spaces, such as 1, 2.5, 3")
+        f.update(type="textarea", rows=3, help="Values separated by commas or spaces, such as 1, 2.5, 3")
     elif base in SIMPLE_NUMERIC:
         integer = SIMPLE_NUMERIC[base].startswith(("int", "uint"))
         f.update(type="number", step="1" if integer else "any")
