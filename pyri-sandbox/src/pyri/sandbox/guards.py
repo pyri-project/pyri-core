@@ -5,6 +5,7 @@ import builtins
 import math
 import random
 import string
+from . import numpy_guards
 
 # TODO: Do implicit conversions and iterators need to be guarded? Currently unguarded
 
@@ -58,6 +59,7 @@ class PyriGuards:
         self.safe_builtins["_check_compare_allowed_"] = self.check_compare_allowed
         self.safe_builtins["_iter_unpack_sequence_"] = guarded_iter_unpack_sequence
         del self.safe_builtins["__build_class__"]
+        self.safe_builtins["np"] = numpy_guards.SandboxNumpy()
 
         self.safetypes = {
             dict,
@@ -80,7 +82,14 @@ class PyriGuards:
     def _is_safe(self, ob):
         # Don't bother wrapping simple types, or objects that claim to
         # handle their own write security.
-        return ob is None or type(ob) in self.safetypes or ob in self.safetypes or hasattr(ob, "_pyri_object")
+        # Use identity for the type/module check: "ob in safetypes" hashes ob, which fails for unhashable objects
+        # and calls untrusted __eq__/__hash__ implementations.
+        return (
+            ob is None
+            or type(ob) in self.safetypes
+            or any(ob is t for t in self.safetypes)
+            or hasattr(ob, "_pyri_object")
+        )
 
     # Taken from RestrictedPython _full_write_guard, modified for use here
     def _write_wrapper(self):
@@ -110,25 +119,56 @@ class PyriGuards:
 
         return Wrapper
 
+    def _numpy_write_wrapper(self):
+        # numpy arrays allow item assignment only. numpy enforces bounds, read-only views and dtype casting.
+        # Attribute assignment (strides, shape, dtype, ...) and item deletion are denied.
+        def _deny(error_msg):
+            def handler(self1, *args):
+                raise TypeError(error_msg)
+
+            return handler
+
+        class NumpyWrapper(object):
+            def __init__(self, ob):
+                self.__dict__["ob"] = ob
+
+            def __setitem__(self, index, value):
+                self.__dict__["ob"][index] = value
+
+            __delitem__ = _deny("numpy arrays do not support item deletion")
+
+            __setattr__ = _deny("numpy array attributes may not be assigned")
+
+            __delattr__ = _deny("numpy array attributes may not be deleted")
+
+        return NumpyWrapper
+
     # Taken from RestrictedPython _full_write_guard, modified for use here
     def full_write_guard(self):
         # Nested scope abuse!
         # safetypes and Wrapper variables are used by guard()
         Wrapper = self._write_wrapper()
+        NumpyWrapper = self._numpy_write_wrapper()
 
         def guard(ob):
             if self._is_safe(ob):
                 return ob
+            if numpy_guards.is_numpy_array(ob):
+                return NumpyWrapper(ob)
             # Hand the object to the Wrapper instance, then return the instance.
             return Wrapper(ob)
 
         return guard
 
     def guarded_setattr(self, object, name, value):
-        setattr(self, self.full_write_guard(object), name, value)
+        if name.startswith("_"):
+            raise AttributeError('"{name}" is an invalid attribute name because it starts with "_"'.format(name=name))
+        setattr(self.full_write_guard()(object), name, value)
 
     def guarded_delattr(self, object, name):
-        delattr(self.full_write_guard(object), name)
+        if name.startswith("_"):
+            raise AttributeError('"{name}" is an invalid attribute name because it starts with "_"'.format(name=name))
+        delattr(self.full_write_guard()(object), name)
 
     def guarded_hasattr(self, ob, name, hasattr=hasattr):
         """Getattr implementation which prevents using format on string objects.
@@ -142,6 +182,9 @@ class PyriGuards:
 
         if self._is_safe(ob):
             return hasattr(ob, name)
+
+        if numpy_guards.is_numpy_value(ob):
+            return numpy_guards.numpy_hasattr(ob, name)
 
         try:
             f = getattr(ob, "_pyri_getattr_")
@@ -166,6 +209,9 @@ class PyriGuards:
         if self._is_safe(ob):
             return getattr(ob, name, default)
 
+        if numpy_guards.is_numpy_value(ob):
+            return numpy_guards.numpy_getattr(ob, name, default)
+
         try:
             f = getattr(ob, "_pyri_getattr_")
         except AttributeError:
@@ -174,7 +220,7 @@ class PyriGuards:
         return f(name, default)
 
     def guarded_getitem(self, ob, index):
-        if self._is_safe(ob):
+        if self._is_safe(ob) or numpy_guards.is_numpy_value(ob):
             return ob[index]
 
         try:
@@ -192,28 +238,28 @@ class PyriGuards:
         return val
 
     def check_unary_op_allowed(self, ob):
-        if self._is_safe(ob):
+        if self._is_safe(ob) or numpy_guards.is_numpy_value(ob):
             return ob
         if hasattr(ob, "_pyri_compare_op_"):
             return ob
         raise TypeError("object does not support compare operators")
 
     def check_binary_op_allowed(self, ob):
-        if self._is_safe(ob):
+        if self._is_safe(ob) or numpy_guards.is_numpy_value(ob):
             return ob
         if hasattr(ob, "_pyri_binary_op_"):
             return ob
         raise TypeError("object does not support binary operators")
 
     def check_bool_op_allowed(self, ob):
-        if self._is_safe(ob):
+        if self._is_safe(ob) or numpy_guards.is_numpy_value(ob):
             return ob
         if hasattr(ob, "_pyri_bool_op_"):
             return ob
         raise TypeError("object does not support boolean operators")
 
     def check_compare_allowed(self, ob):
-        if self._is_safe(ob):
+        if self._is_safe(ob) or numpy_guards.is_numpy_value(ob):
             return ob
         if hasattr(ob, "_pyri_compare_op_"):
             return ob

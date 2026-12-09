@@ -1,0 +1,289 @@
+"""
+numpy policy for the PyRI sandbox
+
+Sandbox code may use numpy arrays, scalars and dtypes for normal math and indexing, and may call a curated set of
+numpy functions through the ``np`` global. Everything that exposes raw memory is blocked: buffer and pointer
+attributes (``data``, ``ctypes``, ``base``, ``flags``), memory reinterpretation (``view``, ``getfield``,
+``as_strided``, ``frombuffer``, ``ndarray(buffer=...)``), layout assignment (``strides``, ``shape``, ``dtype``),
+uninitialized memory (``empty``), file I/O and global numpy state.
+
+All checks are allowlists. A name that is not listed here is not available in the sandbox.
+"""
+
+import numpy as np
+
+ARRAY_ATTRS = frozenset(["shape", "ndim", "size", "dtype", "T", "real", "imag", "itemsize", "nbytes"])
+
+ARRAY_METHODS = frozenset(
+    [
+        "all",
+        "any",
+        "argmax",
+        "argmin",
+        "argsort",
+        "astype",
+        "clip",
+        "conj",
+        "conjugate",
+        "copy",
+        "cumprod",
+        "cumsum",
+        "diagonal",
+        "dot",
+        "fill",
+        "flatten",
+        "item",
+        "max",
+        "mean",
+        "min",
+        "nonzero",
+        "prod",
+        "ravel",
+        "repeat",
+        "reshape",
+        "round",
+        "searchsorted",
+        "sort",
+        "squeeze",
+        "std",
+        "sum",
+        "swapaxes",
+        "take",
+        "tolist",
+        "trace",
+        "transpose",
+        "var",
+    ]
+)
+
+SCALAR_ATTRS = frozenset(["real", "imag", "dtype", "item", "tolist", "conjugate", "round"])
+
+DTYPE_ATTRS = frozenset(["name", "kind", "itemsize", "char"])
+
+NUMPY_NAMES = frozenset(
+    [
+        # Creation
+        "array",
+        "asarray",
+        "zeros",
+        "ones",
+        "full",
+        "eye",
+        "identity",
+        "arange",
+        "linspace",
+        "zeros_like",
+        "ones_like",
+        "full_like",
+        "copy",
+        "meshgrid",
+        # Shape manipulation
+        "concatenate",
+        "stack",
+        "hstack",
+        "vstack",
+        "column_stack",
+        "reshape",
+        "transpose",
+        "squeeze",
+        "expand_dims",
+        "flip",
+        "roll",
+        "tile",
+        "repeat",
+        "broadcast_to",
+        # Math
+        "abs",
+        "absolute",
+        "sign",
+        "sqrt",
+        "square",
+        "exp",
+        "log",
+        "log10",
+        "log2",
+        "sin",
+        "cos",
+        "tan",
+        "arcsin",
+        "arccos",
+        "arctan",
+        "arctan2",
+        "sinh",
+        "cosh",
+        "tanh",
+        "deg2rad",
+        "rad2deg",
+        "degrees",
+        "radians",
+        "hypot",
+        "floor",
+        "ceil",
+        "round",
+        "rint",
+        "mod",
+        "minimum",
+        "maximum",
+        "add",
+        "subtract",
+        "multiply",
+        "divide",
+        "power",
+        "dot",
+        "vdot",
+        "inner",
+        "outer",
+        "cross",
+        "matmul",
+        "tensordot",
+        "where",
+        "clip",
+        "interp",
+        "polyval",
+        "diff",
+        # Reductions and tests
+        "sum",
+        "prod",
+        "mean",
+        "median",
+        "std",
+        "var",
+        "min",
+        "max",
+        "amin",
+        "amax",
+        "argmin",
+        "argmax",
+        "argsort",
+        "sort",
+        "cumsum",
+        "cumprod",
+        "all",
+        "any",
+        "allclose",
+        "isclose",
+        "isnan",
+        "isinf",
+        "isfinite",
+        "array_equal",
+        "nonzero",
+        "count_nonzero",
+        "unique",
+        "diag",
+        "trace",
+        "unravel_index",
+        # Constants and dtypes
+        "pi",
+        "e",
+        "inf",
+        "nan",
+        "newaxis",
+        "float64",
+        "float32",
+        "int64",
+        "int32",
+        "uint8",
+        "bool_",
+        "complex128",
+    ]
+)
+
+LINALG_NAMES = frozenset(
+    [
+        "norm",
+        "inv",
+        "pinv",
+        "det",
+        "solve",
+        "lstsq",
+        "eig",
+        "eigh",
+        "eigvals",
+        "svd",
+        "qr",
+        "cholesky",
+        "matrix_rank",
+        "matrix_power",
+    ]
+)
+
+
+def is_numpy_array(ob):
+    """Plain ndarray (no subclasses) without object elements"""
+    return type(ob) is np.ndarray and not ob.dtype.hasobject
+
+
+def is_numpy_value(ob):
+    """True for numpy values the sandbox may operate on directly"""
+    if type(ob) is np.ndarray:
+        return not ob.dtype.hasobject
+    return isinstance(ob, (np.number, np.bool_, np.dtype))
+
+
+def _not_allowed(ob, name):
+    return AttributeError(
+        '"{name}" is not allowed on {type_name} in the PyRI sandbox'.format(name=name, type_name=type(ob).__name__)
+    )
+
+
+def _allowed_names(ob):
+    if type(ob) is np.ndarray:
+        return ARRAY_ATTRS | ARRAY_METHODS
+    if isinstance(ob, np.dtype):
+        return DTYPE_ATTRS
+    return SCALAR_ATTRS
+
+
+def numpy_hasattr(ob, name):
+    return name in _allowed_names(ob) and hasattr(ob, name)
+
+
+def numpy_getattr(ob, name, default=None):
+    if name not in _allowed_names(ob):
+        raise _not_allowed(ob, name)
+    return getattr(ob, name, default)
+
+
+def _plain_tuple_result(f):
+    # numpy 2 returns namedtuples (EigResult, SVDResult, ...) from linalg. Convert them to plain tuples so the
+    # sandbox can index them.
+    def wrapper(*args, **kwargs):
+        res = f(*args, **kwargs)
+        if isinstance(res, tuple) and type(res) is not tuple:
+            return tuple(res)
+        return res
+
+    wrapper.__name__ = getattr(f, "__name__", "wrapper")
+    wrapper.__doc__ = getattr(f, "__doc__", None)
+    return wrapper
+
+
+class _SandboxNamespace:
+    """Read-only proxy that exposes only allowlisted names of a module"""
+
+    def __init__(self, module, names, wrap=None, extra=None):
+        self.__module = module
+        self.__names = names
+        self.__wrap = wrap
+        self.__extra = dict(extra or {})
+
+    def _pyri_getattr_(self, name, default=None):
+        if name in self.__extra:
+            return self.__extra[name]
+        if name not in self.__names:
+            raise AttributeError('"np.{name}" is not allowed in the PyRI sandbox'.format(name=name))
+        val = getattr(self.__module, name)
+        if self.__wrap is not None:
+            val = self.__wrap(val)
+        return val
+
+    def __repr__(self):
+        return "<PyRI sandbox numpy namespace>"
+
+
+class SandboxNumpy(_SandboxNamespace):
+    """The ``np`` global available to sandbox code"""
+
+    def __init__(self):
+        linalg = _SandboxNamespace(np.linalg, LINALG_NAMES, wrap=_plain_tuple_result)
+        super().__init__(np, NUMPY_NAMES, extra={"linalg": linalg})
