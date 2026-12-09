@@ -104,11 +104,30 @@ class StoredProcedureProxy:
         return f"<procedure {self.__name}>"
 
 
-class UserModuleRegistry:
-    """The user modules of one run. Use it as a context manager: modules are importable only inside it."""
+USER_MODULES_ENTRY_POINT_GROUP = "pyri.user_modules"
 
-    def __init__(self, sources: Dict[str, str]):
+
+def get_wheel_user_modules() -> Dict[str, str]:
+    """The user modules that installed packages declare: entry point group pyri.user_modules, the entry point's name
+    is the module name and its value the module to import, such as my_package.cell_utils"""
+    from importlib.metadata import entry_points
+
+    ret = {}
+    for ep in entry_points(group=USER_MODULES_ENTRY_POINT_GROUP):
+        ret.setdefault(ep.name, ep.value)
+    return ret
+
+
+class UserModuleRegistry:
+    """The user modules of one run. Use it as a context manager: modules are importable only inside it.
+
+    sources: the stored modules' source, by name. wheel_modules: the modules of installed packages, {name: module
+    path}; by default, found with the pyri.user_modules entry points. Wheel modules are ordinary imports, cached by
+    Python like plugins; they are also importable as pyri_user_modules.<name>."""
+
+    def __init__(self, sources: Dict[str, str], wheel_modules: Dict[str, str] = None):
         self.sources = dict(sources)
+        self.wheel_modules = dict(get_wheel_user_modules() if wheel_modules is None else wheel_modules)
         self.modules = {}
         self.diagnostics: List[str] = []
         self.sandbox_functions: Dict[str, Callable] = {}
@@ -172,7 +191,31 @@ class UserModuleRegistry:
     def load_all(self, reserved_names=()):
         """Import every module and collect its decorated functions. Errors become diagnostics, not exceptions."""
         reserved = set(reserved_names)
+        package = None
+        for name in sorted(self.wheel_modules):
+            if not is_valid_module_name(name):
+                self.diagnostics.append(f'User module "{name}" (package): invalid name')
+                continue
+            try:
+                module = importlib.import_module(self.wheel_modules[name])
+            except Exception:
+                self.diagnostics.append(
+                    f'User module "{name}" ({self.wheel_modules[name]}) failed to load:\n{traceback.format_exc()}'
+                )
+                continue
+            # print() goes to the procedure output, as in stored modules (after the import: the module is cached)
+            module.__dict__.setdefault("print", _module_print)
+            if package is None:
+                package = importlib.import_module(um.USER_MODULES_PACKAGE)
+            sys.modules[f"{um.USER_MODULES_PACKAGE}.{name}"] = module
+            setattr(package, name, module)
+            self.modules[name] = module
         for name in sorted(self.sources):
+            if name in self.wheel_modules:
+                self.diagnostics.append(
+                    f'User module "{name}": an installed package has a user module with this name, not loaded'
+                )
+                continue
             if not is_valid_module_name(name):
                 self.diagnostics.append(f'User module "{name}": invalid name, use lowercase letters, digits and _')
                 continue
@@ -187,7 +230,7 @@ class UserModuleRegistry:
             if name in reserved:
                 self.diagnostics.append(f'User module "{name}": the name is already used by a procedure or function')
                 continue
-            self.procedures[name] = {p.name: p for p in um.get_procedures(module)}
+            self.procedures[name] = {p.name: p for p in um.get_procedures(module, name)}
             for c_name, c_colour in um.get_blockly_categories(module):
                 self.blockly_categories[c_name] = c_colour
             for f in um.get_sandbox_functions(module):
@@ -207,7 +250,7 @@ class UserModuleRegistry:
 
     def get_procedure(self, qualified_name) -> um.ProcedureInfo:
         module_name, _, proc_name = qualified_name.partition(".")
-        if module_name not in self.sources:
+        if module_name not in self.sources and module_name not in self.wheel_modules:
             raise KeyError(f'User module "{module_name}" not found')
         if module_name not in self.procedures:
             raise KeyError(f'User module "{module_name}" did not load')

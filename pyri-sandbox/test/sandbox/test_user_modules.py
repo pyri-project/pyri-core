@@ -293,3 +293,35 @@ def test_procedure_call_blocks_compile():
         compiler.close()
     assert "other(1, 2)" in py
     assert "cell_utils.pick(3, True)" in py
+
+
+def test_wheel_user_modules(tmp_path, monkeypatch):
+    """A package's user module (entry point group pyri.user_modules) loads like a stored one, under its entry point's
+    name, is importable as pyri_user_modules.<name>, and wins over a stored module with the same name"""
+    pkg = tmp_path / "um_test_pkg"
+    pkg.mkdir()
+    (pkg / "__init__.py").write_text("")
+    (pkg / "cell.py").write_text(
+        "from pyri.user_module import procedure, sandbox_function\n"
+        "from pyri.sandbox_context import PyriSandboxContext\n"
+        "@sandbox_function\ndef wheel_fn():\n    return 'wheel'\n"
+        "@procedure\ndef proc():\n    PyriSandboxContext.print_func(str(PyriSandboxContext.call_stack))\n"
+    )
+    monkeypatch.syspath_prepend(str(tmp_path))
+    stored = {
+        "wheel_cell": "X = 1\n",
+        "user": "from pyri_user_modules import wheel_cell\n"
+        "from pyri.user_module import procedure\n"
+        "@procedure\ndef go():\n    wheel_cell.proc()\n",
+    }
+    printed = []
+    with UserModuleRegistry(stored, wheel_modules={"wheel_cell": "um_test_pkg.cell"}) as reg:
+        reg.load_all()
+        assert any("an installed package has a user module" in d for d in reg.diagnostics)
+        assert reg.sandbox_functions["wheel_fn"]() == "wheel"
+        assert reg.get_procedure("wheel_cell.proc").name == "proc"
+        with _scope(printed):
+            reg.procedures["user"]["go"].func()
+    assert printed == ["['main', 'user.go', 'wheel_cell.proc']"]
+    assert "pyri_user_modules.wheel_cell" not in sys.modules
+    assert "um_test_pkg.cell" in sys.modules

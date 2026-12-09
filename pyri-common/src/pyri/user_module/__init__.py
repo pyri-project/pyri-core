@@ -23,6 +23,7 @@ USER_MODULES_PACKAGE = "pyri_user_modules"
 _SANDBOX_FUNCTION_ATTR = "_pyri_user_module_sandbox_function"
 _PROCEDURE_ATTR = "_pyri_user_module_procedure"
 _CATEGORIES_ATTR = "_pyri_user_module_blockly_categories"
+_QUALIFIED_NAME_ATTR = "_pyri_user_module_qualified_name"
 
 PROCEDURE_PARAMETER_TYPES = (str, int, float, bool)
 
@@ -94,8 +95,10 @@ def procedure(func: Callable):
 
     @functools.wraps(func)
     def wrapper(*args):
-        return call_procedure(qualified_name, func, args)
+        return call_procedure(getattr(wrapper, _QUALIFIED_NAME_ATTR), func, args)
 
+    # The loader sets the name the module is loaded as (a wheel module's name is its entry point's)
+    setattr(wrapper, _QUALIFIED_NAME_ATTR, qualified_name)
     setattr(wrapper, _PROCEDURE_ATTR, ProcedureInfo(wrapper, func.__name__, parameters))
     return wrapper
 
@@ -121,12 +124,15 @@ def get_sandbox_functions(module) -> List[SandboxFunctionInfo]:
     return ret
 
 
-def get_procedures(module) -> List[ProcedureInfo]:
-    """The @procedure functions defined in a module (not ones it imported)"""
+def get_procedures(module, module_name: Optional[str] = None) -> List[ProcedureInfo]:
+    """The @procedure functions defined in a module (not ones it imported). module_name: the user module name the
+    module is loaded as; its procedures are then called module_name.procedure"""
     ret = []
     for v in vars(module).values():
         info = getattr(v, _PROCEDURE_ATTR, None)
         if isinstance(info, ProcedureInfo) and getattr(v, "__module__", None) == module.__name__:
+            if module_name is not None:
+                setattr(v, _QUALIFIED_NAME_ATTR, f"{module_name}.{info.name}")
             ret.append(info)
     return ret
 
