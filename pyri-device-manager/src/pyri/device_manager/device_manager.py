@@ -125,7 +125,7 @@ def check_url_syntax(url):
     return u, query
 
 
-def url_warnings(parsed_url, query, node_name):
+def url_warnings(parsed_url, query):
     """The warnings of a service added by URL (it is still added)"""
     warnings = []
     pins_node = bool(query.get("nodeid", [""])[0] or query.get("nodename", [""])[0])
@@ -133,11 +133,6 @@ def url_warnings(parsed_url, query, node_name):
         warnings.append(
             "The URL has no nodeid or nodename: it connects to whatever node is at "
             f"{parsed_url.hostname}:{parsed_url.port or ''}".rstrip(":")
-        )
-    if not node_name and query.get("nodeid", [""])[0]:
-        warnings.append(
-            "The service's node has no name: its NodeID may change when it restarts, and then this URL no "
-            "longer connects. Remove nodeid from the URL to connect by host and port"
         )
     host = parsed_url.hostname or ""
     if host == "localhost" or host.startswith("127.") or host == "::1":
@@ -482,7 +477,7 @@ class DeviceManager(object):
             except Exception:
                 pass
 
-        return info, url_warnings(parsed, query, node_name)
+        return info, url_warnings(parsed, query)
 
     def _discovered_device(self, info):
         """The detected device of a service added by URL, or None if discovery does not see it"""

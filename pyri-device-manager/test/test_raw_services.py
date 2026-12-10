@@ -47,22 +47,21 @@ def test_check_url_syntax_invalid(url, reason):
         check_url_syntax(url)
 
 
-def _warnings(url, node_name):
+def _warnings(url):
     parsed, query = check_url_syntax(url)
-    return url_warnings(parsed, query, node_name)
+    return url_warnings(parsed, query)
 
 
 def test_url_warnings():
     # Pinned by node name, on another machine: nothing to say
-    assert _warnings("rr+tcp://10.0.0.5:52511?nodename=cell&service=raw", "cell") == []
+    assert _warnings("rr+tcp://10.0.0.5:52511?nodename=cell&service=raw") == []
     # No node in the URL
-    w = _warnings("rr+tcp://10.0.0.5:52511?service=raw", "cell")
+    w = _warnings("rr+tcp://10.0.0.5:52511?service=raw")
     assert len(w) == 1 and "no nodeid or nodename" in w[0] and "10.0.0.5:52511" in w[0]
-    # An anonymous node pinned by its NodeID
-    w = _warnings("rr+tcp://10.0.0.5:52511?nodeid=0d2e6a3c-5f1b-4b8e-9d3a-6a3b1f0c2d4e&service=raw", "")
-    assert len(w) == 1 and "no name" in w[0]
+    # Pinned by NodeID
+    assert _warnings("rr+tcp://10.0.0.5:52511?nodeid=0d2e6a3c-5f1b-4b8e-9d3a-6a3b1f0c2d4e&service=raw") == []
     # localhost
-    w = _warnings("rr+tcp://localhost:52511?nodename=cell&service=raw", "cell")
+    w = _warnings("rr+tcp://localhost:52511?nodename=cell&service=raw")
     assert len(w) == 1 and "localhost" in w[0]
-    w = _warnings("rr+tcp://127.0.0.1:52511?service=raw", "")
+    w = _warnings("rr+tcp://127.0.0.1:52511?service=raw")
     assert len(w) == 2

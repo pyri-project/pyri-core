@@ -152,7 +152,7 @@ class PyriDevicesComponent(PyriVue):
                     "click .device_panel_add_service": js.Function.new(
                         "vue_this",
                         "return (function (e, value, row, d) "
-                        "{ vue_this.add_service_selected(row.node, row.service_name, row.anonymous_node); })",
+                        "{ vue_this.add_service_selected(row.node, row.service_name); })",
                     )(vue)
                 },
             },
@@ -246,15 +246,11 @@ class PyriDevicesComponent(PyriVue):
                 tags = list(getattr(d, "tags", None) or [])
                 implements = list(d.root_object_implements or [])
                 is_device = DEVICE_TYPE in implements or d.root_object_type == DEVICE_TYPE
-                anonymous_node = d.node is None or not d.node.name
                 notes = []
                 if is_device:
                     notes.append("device")
-                if anonymous_node:
-                    notes.append("anonymous node")
                 d2 = {
                     "node": ident_util.IdentifierToString(d.node),
-                    "anonymous_node": anonymous_node,
                     "notes": ", ".join(notes),
                     "quiet": is_quiet_device_tags(tags),
                     "tags": ", ".join(tags),
@@ -367,18 +363,9 @@ class PyriDevicesComponent(PyriVue):
         return nickname.strip()
 
     @vue_method
-    async def add_service_selected(self, node, service_name, anonymous_node=False):
+    async def add_service_selected(self, node, service_name):
         try:
             self.bv_modal.hide("add-device-modal")
-            if anonymous_node:
-                ok = await dialogs.confirm(
-                    f"The node of the service {service_name} has no name: its NodeID may change when it restarts, "
-                    "and then PyRI can no longer connect to it.\n\nTo connect by host and port instead, use Add by "
-                    "URL with a URL without nodeid (such as rr+tcp://host:port?service=name).\n\nAdd it anyway?",
-                    ok_text="Add anyway",
-                )
-                if not ok:
-                    return
             nickname = await self._prompt_nickname()
             if nickname is None:
                 return

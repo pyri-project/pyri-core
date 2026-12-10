@@ -51,9 +51,6 @@ A device is always added as a device: `add_service` and `add_service_url` on a d
 with the URLs of discovery. A device added by URL that discovery does not see is stored with its URL. A raw service
 is stored with no device identifier, with the URLs of discovery, or the URL given to `add_service_url`.
 
-A raw service on a node with no name gets a new NodeID each time it starts, so discovery URLs (which have the NodeID)
-stop working after a restart. Add such a service by URL, without `nodeid` in the URL, to connect by host and port.
-
 The WebUI's Add Device dialog switches between the Devices and Services lists, and has an Add by URL button.
 
 ## Device tags and quiet devices
