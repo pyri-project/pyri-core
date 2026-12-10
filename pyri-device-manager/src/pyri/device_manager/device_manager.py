@@ -424,11 +424,11 @@ class DeviceManager(object):
 
         self._node.AsyncConnectService(url, None, None, None, handler, int(timeout * 1000))
         if not done.wait(timeout + 1):
-            raise RR.ConnectionException(f"Could not connect to {url}: timed out after {timeout} s")
+            raise RR.OperationFailedException(f"Could not connect to {url}: timed out after {timeout} s")
         if result["err"] is not None:
             err = result["err"]
             msg = getattr(err, "message", None) or str(err)
-            raise RR.ConnectionException(
+            raise RR.OperationFailedException(
                 f"Could not connect to {url}: {msg} (services that need a user name and password are not supported)"
             )
         return result["obj"]
