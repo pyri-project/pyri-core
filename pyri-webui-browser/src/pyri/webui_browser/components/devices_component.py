@@ -13,6 +13,8 @@ from ..util import to_js2
 from ..pyri_vue import PyriVue, VueComponent, vue_register_component, vue_data, vue_method
 from ..variable_changes import VariableChangeWatcher
 from .. import configuration_ui
+from ..variable_tags_ui import load_tag_styles, edit_variable_tags
+from pyri.util.device_tags import device_visible, is_quiet_device_tags
 
 import asyncio
 
@@ -33,6 +35,11 @@ class PyriDevicesComponent(PyriVue):
     configurations = vue_data(lambda: [])
     configuration = vue_data(lambda: "")
     detected_devices = vue_data(lambda: [])
+    # Show the quiet devices (display:quiet, such as PyRI's own services) in the devices list. A quiet device that
+    # is not ready always shows
+    show_quiet = vue_data(lambda: False)
+    # Show the quiet devices (tagged pyri.quiet by their services) in the Add Device list
+    add_show_quiet = vue_data(lambda: False)
     selected_device_info = vue_data(lambda: [])
     device_list_columns = vue_data(
         lambda vue: [
@@ -49,17 +56,22 @@ class PyriDevicesComponent(PyriVue):
                 "formatter": lambda value, row, index, field: f'<span class="{"device_status_text_" + value}"></span>',
             },
             {"title": "State Flags", "field": "state_flags"},
+            {"title": "Tags", "field": "tags", "escape": False},
             {
                 "title": "Action",
                 "field": "actions",
                 "searchable": False,
                 "formatter": lambda a, b, c, d: (
                     """<a class="device_list_info" title="Device Info" @click=""><i class="fas fa-2x fa-info-circle"></i></a>&nbsp;
+                                                <a class="device_list_tags" title="Edit Tags"><i class="fas fa-2x fa-tags"></i></a>&nbsp;
                                                 <a class="device_list_remove" title="Remove Device" @click="device_remove(nickname)"><i class="fas fa-2x fa-trash"></i></a>"""
                 ),
                 "events": {
                     "click .device_list_info": js.Function.new(
                         "vue_this", "return (function (e, value, row, d) { vue_this.device_info(row.nickname); })"
+                    )(vue),
+                    "click .device_list_tags": js.Function.new(
+                        "vue_this", "return (function (e, value, row, d) { vue_this.device_tags(row.nickname); })"
                     )(vue),
                     "click .device_list_remove": js.Function.new(
                         "vue_this", "return (function (e, value, row, d) { vue_this.device_remove(row.nickname); })"
@@ -97,6 +109,7 @@ class PyriDevicesComponent(PyriVue):
             {"title": "URLs", "field": "urls"},
             {"title": "Root Object Type", "field": "root_object_type"},
             {"title": "Root Object Implements", "field": "root_object_implements"},
+            {"title": "Tags", "field": "tags"},
             {
                 "title": "Action",
                 "field": "action",
@@ -127,6 +140,7 @@ class PyriDevicesComponent(PyriVue):
             {"title": "URLs", "field": "urls"},
             {"title": "Root Object Type", "field": "root_object_type"},
             {"title": "Root Object Implements", "field": "root_object_implements"},
+            {"title": "Tags", "field": "tags"},
         ]
     )
 
@@ -156,6 +170,13 @@ class PyriDevicesComponent(PyriVue):
     def __init__(self):
         super().__init__()
         self._variable_changes = None
+        self._styles = None
+        # The variable tags of the devices (of their device_manager variables): nickname -> tags
+        self._device_tags = {}
+        # Rebuild the devices table on the next update (the tags or Show quiet changed)
+        self._rebuild = True
+        # The Add Device rows (with "quiet"), before the Show quiet filter
+        self._detected_rows = []
 
     async def refresh_configurations(self):
         configs, current = await configuration_ui.load_configurations(self.core)
@@ -182,7 +203,10 @@ class PyriDevicesComponent(PyriVue):
             vue_devs = []
             ident_util = IdentifierUtil(client_obj=dev_manager)
             for d in detected_devices:
+                tags = list(getattr(d, "tags", None) or [])
                 d2 = {
+                    "quiet": is_quiet_device_tags(tags),
+                    "tags": ", ".join(tags),
                     "device": ident_util.IdentifierToString(d.device),
                     "parent_device": ident_util.IdentifierToString(d.parent_device),
                     "manufacturer": ident_util.IdentifierToString(d.manufacturer),
@@ -196,32 +220,76 @@ class PyriDevicesComponent(PyriVue):
                 }
                 vue_devs.append(d2)
 
-            self.detected_devices = to_js2(vue_devs)
+            self._detected_rows = vue_devs
+            self.show_add_rows()
         except:
             traceback.print_exc()
             dialogs.alert(f"Refresh add device failed:\n\n{traceback.format_exc()}")
+
+    @vue_method
+    def show_add_rows(self, *args):
+        """Fill the Add Device table from the devices last detected, without the quiet ones unless Show quiet"""
+        show_quiet = bool(self.add_show_quiet)
+        self.detected_devices = to_js2([d for d in self._detected_rows if show_quiet or not d["quiet"]])
+
+    @vue_method
+    def toggle_add_show_quiet(self, *args):
+        self.add_show_quiet = not bool(self.add_show_quiet)
+        self.show_add_rows()
+
+    @vue_method
+    def toggle_show_quiet(self, *args):
+        self.show_quiet = not bool(self.show_quiet)
+        self._rebuild = True
+
+    async def refresh_device_tags(self, retries=0):
+        """Read the tags of the devices' variables, and rebuild the devices table. Right after loading, the variable
+        storage may not be connected yet: retry (once a second) up to retries times"""
+        for attempt in range(retries + 1):
+            try:
+                db = self.core.device_manager.get_device_subscription("variable_storage").GetDefaultClient()
+                self._styles = await load_tag_styles(self.core, db)
+                infos = await db.async_query_variables_info('{"device": "device_manager"}', None)
+                self._device_tags = {i.name: list(i.tags or []) for i in infos}
+                self._rebuild = True
+                return
+            except Exception:
+                if attempt == retries:
+                    traceback.print_exc()
+                    return
+            await asyncio.sleep(1)
+
+    async def device_manager_changed(self):
+        await self.refresh_configurations()
+        await self.refresh_device_tags()
+
+    @vue_method
+    async def device_tags(self, nickname):
+        try:
+            if await edit_variable_tags(self.core, "device_manager", nickname):
+                await self.refresh_device_tags()
+        except Exception:
+            traceback.print_exc()
+
+    def _tags_html(self, nickname):
+        tags = self._device_tags.get(nickname, [])
+        if self._styles is None:
+            return " ".join(tags)
+        return self._styles.tags_html(tags)
 
     @vue_method
     def device_add(self, evt):
         self.bv_modal.show("add-device-modal")
         self.core.create_task(self.refresh_device_add())
 
-    async def do_add_device_selected(self, selected_device, nickname):
-        try:
-            dev_manager = self.core.device_manager.device_manager.GetDefaultClient()
-            ident_util = IdentifierUtil(client_obj=dev_manager)
-            dev = ident_util.StringToIdentifier(selected_device)
-            await dev_manager.async_add_device(dev, nickname, [], None)
-
-        except:
-            traceback.print_exc()
-            dialogs.alert(f"Add device failed:\n\n{traceback.format_exc()}")
-
     @vue_method
     async def add_device_selected(self, selected_device):
         try:
             self.bv_modal.hide("add-device-modal")
             nickname = await dialogs.prompt("Enter a nickname for the device")
+            if nickname is None or not nickname.strip():
+                return
+            nickname = nickname.strip()
             dev_manager = self.core.device_manager.device_manager.GetDefaultClient()
             ident_util = IdentifierUtil(client_obj=dev_manager)
             dev = ident_util.StringToIdentifier(selected_device)
@@ -248,7 +316,8 @@ class PyriDevicesComponent(PyriVue):
                 "service_name": d.service_name,
                 "urls": "<br>".join(d.urls),
                 "root_object_type": d.root_object_type,
-                "root_object_implements": "<br>".join(d.root_object_implements),
+                "root_object_implements": "<br>".join(d.root_object_implements or []),
+                "tags": ", ".join(getattr(d, "tags", None) or []),
             }
             vue_devs.append(d2)
 
@@ -320,9 +389,11 @@ class PyriDevicesComponent(PyriVue):
         super().core_ready()
 
         self.core.create_task(self.run())
+        self.core.create_task(self.refresh_device_tags(retries=60))
         # Configuration changes pass any filter
+        # And device changes, such as their tags
         self._variable_changes = VariableChangeWatcher(
-            self.core, '{"device": "device_manager"}', self.refresh_configurations
+            self.core, '{"device": "device_manager"}', self.device_manager_changed
         )
         self._variable_changes.start()
 
@@ -342,9 +413,19 @@ class PyriDevicesComponent(PyriVue):
         while True:
             try:
                 devices_states = self.core.devices_states
-                new_devices = self.core.active_device_names
+                show_quiet = bool(self.show_quiet)
+                # The devices the table shows: a quiet device only while it is not ready, unless Show quiet
+                new_devices = set()
+                for d in self.core.active_device_names:
+                    try:
+                        status = util.device_status_name(devices_states, d)
+                    except Exception:
+                        status = "disconnected"
+                    if device_visible(self._device_tags.get(d), status, show_quiet):
+                        new_devices.add(d)
                 table_updated = False
-                if set(new_devices) != last_devices:
+                if new_devices != last_devices or self._rebuild:
+                    self._rebuild = False
                     # TODO: Remove old code
                     # getattr(self.vue,"$data").active_device_names = to_js2(new_devices)
                     # last_devices = set(new_devices)
@@ -356,13 +437,14 @@ class PyriDevicesComponent(PyriVue):
                     #         pass
                     last_devices = set(new_devices)
                     new_table = []
-                    for d in last_devices:
+                    for d in sorted(last_devices):
                         d1 = {
                             "nickname": d,
                             "device_name": "",
                             "types": "",
                             "status": "disconnected",
                             "state_flags": "",
+                            "tags": self._tags_html(d),
                             "select": False,
                         }
 

@@ -517,10 +517,6 @@
 	/*text-align: left !important;*/
 }
 
-#device_list_table {
-  height: calc(100vh - 4rem)
-}
-
 /* Workaround for weird table sizing */
 
 #device-info-modal .bootstrap-table .fixed-table-container .fixed-table-body {

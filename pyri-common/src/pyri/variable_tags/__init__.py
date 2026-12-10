@@ -34,7 +34,8 @@ class PyriCommonVariableTagsPluginFactory(PyriVariableTagsPluginFactory):
             TagDefinitionInfo(
                 "display",
                 "quiet",
-                "Hidden in the flat lists: the variable shows under its bundles. Use Show quiet to see it",
+                "Hidden in the flat lists: the variable shows under its bundles. Use Show quiet to see it. A device with "
+                "the tag is hidden in the devices list while it is ready",
             ),
             TagDefinitionInfo(
                 "display",

@@ -17,3 +17,6 @@ device_classes:
 implemented_types:
   - com.robotraconteur.device.Device
   - tech.pyri.devices_states.PyriDevicesStatesService
+tags:
+  # An internal PyRI service: the devices lists hide it unless "Show quiet" is on
+  - pyri.quiet
