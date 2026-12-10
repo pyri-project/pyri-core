@@ -407,7 +407,7 @@ class PyriDevicesComponent(PyriVue):
         try:
             check = await dev_manager.async_check_service_url(url, None)
         except Exception as e:
-            traceback.print_exc()
+            # The device manager's message says what is wrong (an expected error: no traceback)
             await dialogs.alert(f"Could not add {url}:\n\n{getattr(e, 'message', None) or e}")
             return
         finally:
