@@ -242,16 +242,22 @@ class PyriDevicesComponent(PyriVue):
         self.show_quiet = not bool(self.show_quiet)
         self._rebuild = True
 
-    async def refresh_device_tags(self):
-        """Read the tags of the devices' variables, and rebuild the devices table"""
-        try:
-            db = self.core.device_manager.get_device_subscription("variable_storage").GetDefaultClient()
-            self._styles = await load_tag_styles(self.core, db)
-            infos = await db.async_query_variables_info('{"device": "device_manager"}', None)
-            self._device_tags = {i.name: list(i.tags or []) for i in infos}
-            self._rebuild = True
-        except Exception:
-            traceback.print_exc()
+    async def refresh_device_tags(self, retries=0):
+        """Read the tags of the devices' variables, and rebuild the devices table. Right after loading, the variable
+        storage may not be connected yet: retry (once a second) up to retries times"""
+        for attempt in range(retries + 1):
+            try:
+                db = self.core.device_manager.get_device_subscription("variable_storage").GetDefaultClient()
+                self._styles = await load_tag_styles(self.core, db)
+                infos = await db.async_query_variables_info('{"device": "device_manager"}', None)
+                self._device_tags = {i.name: list(i.tags or []) for i in infos}
+                self._rebuild = True
+                return
+            except Exception:
+                if attempt == retries:
+                    traceback.print_exc()
+                    return
+            await asyncio.sleep(1)
 
     async def device_manager_changed(self):
         await self.refresh_configurations()
@@ -383,7 +389,7 @@ class PyriDevicesComponent(PyriVue):
         super().core_ready()
 
         self.core.create_task(self.run())
-        self.core.create_task(self.refresh_device_tags())
+        self.core.create_task(self.refresh_device_tags(retries=60))
         # Configuration changes pass any filter
         # And device changes, such as their tags
         self._variable_changes = VariableChangeWatcher(
