@@ -34,6 +34,26 @@ The device manager needs to connect to the variable storage service. This can be
 
 This service adds the `-variable-storage-url=` and `-variable-storage-identifier=` options to `pyri-core`.
 
+## Device tags and quiet devices
+
+The device manager reports the device tags of each detected service in `PyriDeviceInfo.tags`. A service lists its
+tags in its `DeviceInfo` YAML file, as a top-level `tags` list:
+
+```yaml
+tags:
+  - pyri.quiet
+```
+
+Robot Raconteur Companion advertises them in the `tags` service attribute (see `DeviceConnector` in
+`RobotRaconteurCompanion.Util`).
+
+A device tagged `pyri.quiet` is a quiet device. PyRI's own services (variable storage, device manager, devices
+states, sandbox, program master, and the robotics and vision services) are quiet. The Add Device list hides quiet
+devices unless its "Show quiet" button is on. When a quiet device is added, its device manager variable gets the
+variable tag `display:quiet`. The devices list hides a device with `display:quiet` while it is ready, unless its "Show
+quiet" button is on. A quiet device that is connecting or has an error is always shown. The devices list's "Edit Tags"
+action changes the tags of a device's variable, such as adding or removing `display:quiet`.
+
 ## Acknowledgment
 
 This work was supported in part by Subaward No. ARM-TEC-19-01-F-24 from the Advanced Robotics for Manufacturing ("ARM") Institute under Agreement Number W911NF-17-3-0004 sponsored by the Office of the Secretary of Defense. ARM Project Management was provided by Christopher Adams. The views and conclusions contained in this document are those of the authors and should not be interpreted as representing the official policies, either expressed or implied, of either ARM or the Office of the Secretary of Defense of the U.S. Government. The U.S. Government is authorized to reproduce and distribute reprints for Government purposes, notwithstanding any copyright notation herein.

@@ -1,12 +1,12 @@
 <div id="active_devices_table" class="bg-white h-100">
     <div class="pyri-table-panel h-100">
         <caption>Active Devices</caption>
-        <div id="device_list_toolbar"><b-button variant="danger" @click="device_remove_selected"><i class="fa fa-trash"></i> Remove Selected Devices</b-button> <b-button variant="success" @click="device_add"><i class="fa fa-plus-circle"></i> Add Device</b-button> <!-- CONFIGURATION_DROPDOWN --></div>
+        <div id="device_list_toolbar"><b-button variant="danger" @click="device_remove_selected"><i class="fa fa-trash"></i> Remove Selected Devices</b-button> <b-button variant="success" @click="device_add"><i class="fa fa-plus-circle"></i> Add Device</b-button> <b-button :pressed="show_quiet" variant="outline-secondary" class="pyri-show-quiet" title="Show the quiet devices (such as PyRI's own services) too. A quiet device that is not ready always shows" @click="toggle_show_quiet"><i class="fa fa-eye"></i> Show quiet</b-button> <!-- CONFIGURATION_DROPDOWN --></div>
         <bootstrap-table id="device_list_table" ref="device_list" :columns="device_list_columns" :data="device_list" :options="device_list_options"></bootstrap-table>
     </div>
     <b-modal id="add-device-modal" title="Add Device" ok-only ok-title="Close" hide-header-close modal-class="modal-fullscreen2">
         <div style="height: calc(100vh - 10rem)">
-        <div id="add_device_toolbar"><b-button @click="refresh_device_add"><i class="fa fa-sync"></i> Refresh</b-button></div>
+        <div id="add_device_toolbar"><b-button @click="refresh_device_add"><i class="fa fa-sync"></i> Refresh</b-button> <b-button :pressed="add_show_quiet" variant="outline-secondary" class="pyri-add-device-show-quiet" title="Show the quiet devices (such as PyRI's own services) too" @click="toggle_add_show_quiet"><i class="fa fa-eye"></i> Show quiet</b-button></div>
         <bootstrap-table ref="add_device_table" :columns="add_device_columns" :data="detected_devices" :options="add_device_options" ></bootstrap-table>
         </div>
     </b-modal>
