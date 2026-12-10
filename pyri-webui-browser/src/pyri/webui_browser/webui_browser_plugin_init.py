@@ -21,6 +21,10 @@ async def plugin_init(core: "PyriWebUIBrowser"):
     await core.js_loader.load_js_src("/deps/bootstrap-vue/dist/bootstrap-vue.js")
     await core.js_loader.load_js_src("/deps/bootstrap-table/dist/bootstrap-table.js")
     await core.js_loader.load_js_src("/deps/bootstrap-table/dist/bootstrap-table-vue.js")
+    # bootstrap-table picks its icons from the Bootstrap JavaScript version. The WebUI loads Bootstrap 4's CSS with
+    # bootstrap-vue, not Bootstrap's JavaScript, so it guesses Bootstrap 5 and its icons (bi-*), which aren't loaded:
+    # the toolbar buttons (search, toggle) were blank. Use Font Awesome, which is
+    js.window.jQuery.fn.bootstrapTable.defaults.iconsPrefix = "fa"
 
     # The in-page dialogs (dialogs.py) can open over a b-modal: let them take the focus
     bv_config = js.JSON.parse('{"BModal": {"ignoreEnforceFocusSelector": ".pyri-dialog"}}')
