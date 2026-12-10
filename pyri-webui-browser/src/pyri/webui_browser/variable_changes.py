@@ -44,7 +44,13 @@ class VariableChangeWatcher:
 
     async def _run(self):
         while not self._stopped:
-            sub = self._core.device_manager.get_device_subscription("variable_storage")
+            try:
+                sub = self._core.device_manager.get_device_subscription("variable_storage")
+            except Exception:
+                # Right after the page loads, the device manager client may not have its list of devices yet:
+                # wait for it, rather than stop following changes for good
+                await asyncio.sleep(1)
+                continue
             res, db = sub.TryGetDefaultClient()
             if not res:
                 await asyncio.sleep(1)
