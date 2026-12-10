@@ -3,6 +3,7 @@ import RobotRaconteur as RR
 from RobotRaconteurCompanion.Util import DateTimeUtil as rr_datetime_util
 from RobotRaconteurCompanion.Util import IdentifierUtil as rr_ident_util
 import json
+import urllib.parse
 import threading
 import time
 from pyri.device_manager_client import _DeviceManagerConnectFilter
@@ -27,6 +28,62 @@ def _get_all_candidate_urls(service_info, node):
     return ret
 
 
+DEVICE_TYPE = "com.robotraconteur.device.Device"
+"""The Robot Raconteur type of a device: a service whose root object implements it is a device"""
+
+_SERVICE_INDEX_TYPE = "RobotRaconteurServiceIndex.ServiceIndex"
+
+# The URL schemes a service added by URL may use: the device manager, devices states and clients on other machines
+# connect to it. rr+local, rr+intra and rr+hardware only work on the machine (or in the process) of the service
+_URL_SCHEMES = ("rr+tcp", "rrs+tcp", "rr+ws", "rrs+ws", "rr+wss", "rrs+wss")
+
+# How long to wait to connect to a service added by URL, in seconds
+_URL_CONNECT_TIMEOUT = 5
+
+
+def is_device_type(root_object_type, root_object_implements):
+    """True if a service's root object is a device (implements com.robotraconteur.device.Device)"""
+    return root_object_type == DEVICE_TYPE or DEVICE_TYPE in (root_object_implements or [])
+
+
+def _fill_from_attributes(ret, attributes, ident_util: rr_ident_util.IdentifierUtil):
+    """Fill the device fields of a PyriDeviceInfo from the service attributes of a service (as Robot Raconteur
+    Companion's AttributesUtil sets them for a device): a dict of VarValues"""
+    ret.tags = []
+    if attributes is None:
+        return
+    a = attributes
+    if "device" in a:
+        try:
+            ret.device = ident_util.StringToIdentifier(a["device"].data)
+        except Exception:
+            pass
+    if "parent_device" in a:
+        try:
+            ret.parent_device = ident_util.StringToIdentifier(a["parent_device"].data)
+        except Exception:
+            pass
+    if "manufacturer" in a:
+        try:
+            ret.manufacturer = ident_util.StringToIdentifier(a["manufacturer"].data)
+        except Exception:
+            pass
+    if "model" in a:
+        try:
+            ret.model = ident_util.StringToIdentifier(a["model"].data)
+        except Exception:
+            pass
+    if "serial_number" in a:
+        ret.serial_number = a["serial_number"].data
+    if "user_description" in a:
+        ret.user_description = a["user_description"].data
+    if "tags" in a:
+        try:
+            ret.tags = parse_device_tags(a["tags"].data)
+        except Exception:
+            pass
+
+
 def _service_info_to_pyri_device_info(
     service_info, pyri_device_info_type, ident_util: rr_ident_util.IdentifierUtil, node
 ):
@@ -39,34 +96,53 @@ def _service_info_to_pyri_device_info(
     ret.root_object_type = service_info.RootObjectType
     if service_info.RootObjectImplements is not None:
         ret.root_object_implements = list(service_info.RootObjectImplements)
-    ret.tags = []
-    if service_info.Attributes is not None:
-        a = service_info.Attributes
-        if "device" in a:
-            ret.device = ident_util.StringToIdentifier(a["device"].data)
-        if "parent_device" in a:
-            ret.parent_device = ident_util.StringToIdentifier(a["parent_device"].data)
-        if "manufacturer" in a:
-            try:
-                ret.manufacturer = ident_util.StringToIdentifier(a["manufacturer"].data)
-            except:
-                pass
-        if "model" in a:
-            try:
-                ret.model = ident_util.StringToIdentifier(a["model"].data)
-            except:
-                pass
-        if "serial_number" in a:
-            ret.serial_number = a["serial_number"].data
-        if "user_description" in a:
-            ret.user_description = a["user_description"].data
-        if "tags" in a:
-            try:
-                ret.tags = parse_device_tags(a["tags"].data)
-            except Exception:
-                pass
+    else:
+        ret.root_object_implements = []
+    _fill_from_attributes(ret, service_info.Attributes, ident_util)
 
     return ret
+
+
+def check_url_syntax(url):
+    """Check the URL of a service added by URL, before connecting. Returns the parsed URL and its query parameters;
+    raises ValueError with the reason"""
+    url = (url or "").strip()
+    if not url:
+        raise ValueError("the URL is empty")
+    u = urllib.parse.urlparse(url)
+    if u.scheme in ("rr+local", "rr+intra", "rr+hardware"):
+        raise ValueError(f"{u.scheme} URLs only work on the machine of the service: use a network URL (such as rr+tcp)")
+    if u.scheme not in _URL_SCHEMES:
+        raise ValueError(
+            f"unknown URL scheme '{u.scheme}': expected one of {', '.join(_URL_SCHEMES)} (such as "
+            "rr+tcp://host:port?service=name)"
+        )
+    if not u.hostname:
+        raise ValueError("the URL has no host")
+    query = urllib.parse.parse_qs(u.query)
+    if not query.get("service", [""])[0]:
+        raise ValueError("the URL has no service parameter (such as ?service=name)")
+    return u, query
+
+
+def url_warnings(parsed_url, query, node_name):
+    """The warnings of a service added by URL (it is still added)"""
+    warnings = []
+    pins_node = bool(query.get("nodeid", [""])[0] or query.get("nodename", [""])[0])
+    if not pins_node:
+        warnings.append(
+            "The URL has no nodeid or nodename: it connects to whatever node is at "
+            f"{parsed_url.hostname}:{parsed_url.port or ''}".rstrip(":")
+        )
+    if not node_name and query.get("nodeid", [""])[0]:
+        warnings.append(
+            "The service's node has no name: its NodeID may change when it restarts, and then this URL no "
+            "longer connects. Remove nodeid from the URL to connect by host and port"
+        )
+    host = parsed_url.hostname or ""
+    if host == "localhost" or host.startswith("127.") or host == "::1":
+        warnings.append("The URL uses localhost: only PyRI services on the same machine as the service can connect")
+    return warnings
 
 
 class DeviceManager(object):
@@ -87,7 +163,9 @@ class DeviceManager(object):
 
         filter_ = RR.ServiceSubscriptionFilter()
         filter_.TransportSchemes = ["rr+tcp"]
-        self._discovery = self._node.SubscribeServiceInfo2("com.robotraconteur.device.Device", filter_)
+        self._pyri_url_service_check_type = self._node.GetStructureType("tech.pyri.device_manager.PyriUrlServiceCheck")
+        # All the services (an empty list of types): the devices, and the raw services (that are not devices)
+        self._discovery = self._node.SubscribeServiceInfo2([], filter_)
 
         self._discovery.ServiceDetected += self._service_detected
         self._discovery.ServiceLost += self._service_lost
@@ -113,6 +191,8 @@ class DeviceManager(object):
         self._watch_thread.start()
 
     def _service_detected(self, sub, sub_id, service_info2):
+        if not is_device_type(service_info2.RootObjectType, service_info2.RootObjectImplements):
+            return
         dev_info = _service_info_to_pyri_device_info(
             service_info2, self._pyri_device_info_type, self._ident_util, self._node
         )
@@ -120,21 +200,28 @@ class DeviceManager(object):
             self.device_detected.fire(dev_info.device)
 
     def _service_lost(self, sub, sub_id, service_info2):
+        if not is_device_type(service_info2.RootObjectType, service_info2.RootObjectImplements):
+            return
         dev_info = _service_info_to_pyri_device_info(
             service_info2, self._pyri_device_info_type, self._ident_util, self._node
         )
         if dev_info.device is not None:
             self.device_lost.fire(dev_info.device)
 
-    def getf_detected_devices(self):
+    def _detected_infos(self, only_devices):
+        """The detected services (only the devices if only_devices), the local ones first"""
         with self._lock:
             ret_local = []
             ret_other = []
-            devices = self._discovery.GetDetectedServiceInfo2()
+            services = self._discovery.GetDetectedServiceInfo2()
 
             local_prefix = ["rr+local", "rr+hardware", "rr+intra"]
 
-            for d in devices.values():
+            for d in services.values():
+                if d.RootObjectType == _SERVICE_INDEX_TYPE:
+                    continue
+                if only_devices and not is_device_type(d.RootObjectType, d.RootObjectImplements):
+                    continue
                 d2 = _service_info_to_pyri_device_info(d, self._pyri_device_info_type, self._ident_util, self._node)
                 # Check if device is local by checking if any url has rr+local, rr+hardware, or rr+intra prefix.
                 if any(any(u.startswith(p) for p in local_prefix) for u in d2.urls):
@@ -143,6 +230,31 @@ class DeviceManager(object):
                     ret_other.append(d2)
 
             return ret_local + ret_other
+
+    def getf_detected_devices(self):
+        return self._detected_infos(True)
+
+    def getf_detected_services(self):
+        """All the detected services: the devices and the raw services (that are not devices)"""
+        return self._detected_infos(False)
+
+    def getf_detected_service_info(self, node_ident, service_name):
+        for d in self._detected_infos(False):
+            if d.service_name != service_name:
+                continue
+            if self._ident_util.IsIdentifierMatch(node_ident, d.node):
+                return d
+        raise self._device_not_found(
+            f"Service {service_name} of node {self._ident_util.IdentifierToString(node_ident)} not found"
+        )
+
+    def _is_addable_device(self, info):
+        """True if the service is a device that has a device identifier: it is added as a device"""
+        return (
+            is_device_type(info.root_object_type, info.root_object_implements)
+            and info.device is not None
+            and not self._ident_util.IsIdentifierAny(info.device)
+        )
 
     def getf_active_devices(self):
         """The active devices of the current configuration. An active device is a per-configuration variable of the
@@ -223,11 +335,11 @@ class DeviceManager(object):
             device_info = var_storage.getf_variable_value("device_manager", nickname).data
             return device_info
 
-    def _add_device_variable(self, device_ident, nickname, associated_devices, replace):
+    def _add_info_variable(self, device_info, nickname, associated_devices, replace):
+        """Add (or replace) the device manager variable of a device or service, from its info"""
         var_storage = self._variable_storage.GetDefaultClient()
         var_consts = self._node.GetConstants("tech.pyri.variable_storage", var_storage)
         variable_persistence = var_consts["VariablePersistence"]
-        device_info = self.getf_detected_device_info(device_ident)
         device_info.nickname = nickname
         device_info.associated_devices = associated_devices or []
         value = RR.VarValue(device_info, "tech.pyri.device_manager.PyriDeviceInfo")
@@ -270,16 +382,136 @@ class DeviceManager(object):
             replace,
         )
 
+    def _add_info(self, device_info, nickname, associated_devices, replace):
+        with self._lock:
+            self._add_info_variable(device_info, nickname, associated_devices, replace)
+            if replace:
+                self._node.PostToThreadPool(lambda: self.device_updated.fire(nickname))
+            else:
+                device = device_info.device
+                self._node.PostToThreadPool(lambda: self.device_added.fire(device, nickname))
+
     def add_device(self, device_ident, nickname, associated_devices):
         # TODO: check device name format
-        with self._lock:
-            self._add_device_variable(device_ident, nickname, associated_devices, False)
-            self._node.PostToThreadPool(lambda: self.device_added.fire(device_ident, nickname))
+        self._add_info(self.getf_detected_device_info(device_ident), nickname, associated_devices, False)
 
     def replace_device(self, device_ident, nickname, associated_devices):
-        with self._lock:
-            self._add_device_variable(device_ident, nickname, associated_devices, True)
-            self._node.PostToThreadPool(lambda: self.device_updated.fire(nickname))
+        self._add_info(self.getf_detected_device_info(device_ident), nickname, associated_devices, True)
+
+    def _add_service(self, node_ident, service_name, nickname, associated_devices, replace):
+        info = self.getf_detected_service_info(node_ident, service_name)
+        if self._is_addable_device(info):
+            # A device is added as a device, whichever list it was picked from
+            info = self.getf_detected_device_info(info.device)
+        self._add_info(info, nickname, associated_devices, replace)
+
+    def add_service(self, node_ident, service_name, nickname, associated_devices):
+        """Add a detected service by its node and service name. A device is added as a device (as add_device)"""
+        self._add_service(node_ident, service_name, nickname, associated_devices, False)
+
+    def replace_service(self, node_ident, service_name, nickname, associated_devices):
+        self._add_service(node_ident, service_name, nickname, associated_devices, True)
+
+    def _connect_url(self, url, timeout):
+        """Connect to the service at a URL, waiting up to timeout seconds"""
+        done = threading.Event()
+        result = {}
+
+        def handler(obj, err):
+            result["obj"] = obj
+            result["err"] = err
+            done.set()
+
+        self._node.AsyncConnectService(url, None, None, None, handler, int(timeout * 1000))
+        if not done.wait(timeout + 1):
+            raise RR.ConnectionException(f"Could not connect to {url}: timed out after {timeout} s")
+        if result["err"] is not None:
+            err = result["err"]
+            msg = getattr(err, "message", None) or str(err)
+            raise RR.ConnectionException(
+                f"Could not connect to {url}: {msg} (services that need a user name and password are not supported)"
+            )
+        return result["obj"]
+
+    def _url_service_info(self, url):
+        """Connect to the service at a URL and describe it: (PyriDeviceInfo, warnings). The info has urls=[url]"""
+        try:
+            parsed, query = check_url_syntax(url)
+        except ValueError as e:
+            raise RR.InvalidArgumentException(f"Invalid URL: {e}")
+        url = url.strip()
+        obj = self._connect_url(url, _URL_CONNECT_TIMEOUT)
+        try:
+            obj_type = obj.rrinnerstub.RR_objecttype
+            service_def_name = obj_type.GetServiceDefinition().Name
+            implements = []
+            for imp in obj_type.Implements:
+                implements.append(imp if "." in imp else f"{service_def_name}.{imp}")
+
+            info = self._pyri_device_info_type()
+            info.root_object_type = f"{service_def_name}.{obj_type.Name}"
+            info.root_object_implements = implements
+            info.service_name = query["service"][0]
+            info.urls = [url]
+            node_name = self._node.GetServiceNodeName(obj) or ""
+            info.node = self._ident_util.CreateIdentifier(node_name, str(self._node.GetServiceNodeID(obj)))
+            try:
+                attributes = self._node.GetServiceAttributes(obj)
+            except Exception:
+                attributes = None
+            _fill_from_attributes(info, attributes, self._ident_util)
+
+            if is_device_type(info.root_object_type, info.root_object_implements):
+                # A device without the service attributes (not set up with Robot Raconteur Companion): its device
+                # info has the identifier
+                if info.device is None or self._ident_util.IsIdentifierAny(info.device):
+                    try:
+                        d = obj.device_info
+                        for f in ("device", "parent_device", "manufacturer", "model"):
+                            if getattr(info, f) is None and getattr(d, f) is not None:
+                                setattr(info, f, getattr(d, f))
+                        if not info.serial_number and d.serial_number:
+                            info.serial_number = d.serial_number
+                        if not info.user_description and d.user_description:
+                            info.user_description = d.user_description
+                    except Exception:
+                        pass
+        finally:
+            try:
+                self._node.DisconnectService(obj)
+            except Exception:
+                pass
+
+        return info, url_warnings(parsed, query, node_name)
+
+    def _discovered_device(self, info):
+        """The detected device of a service added by URL, or None if discovery does not see it"""
+        try:
+            return self.getf_detected_device_info(info.device)
+        except Exception:
+            return None
+
+    def check_service_url(self, url):
+        """Connect to the service at a URL and describe it, without adding it"""
+        info, warnings = self._url_service_info(url)
+        ret = self._pyri_url_service_check_type()
+        ret.info = info
+        ret.is_device = self._is_addable_device(info)
+        ret.discovered = ret.is_device and self._discovered_device(info) is not None
+        if ret.is_device and not ret.discovered:
+            warnings.append("The device is not discovered: it is added with this URL")
+        ret.warnings = warnings
+        return ret
+
+    def add_service_url(self, url, nickname, associated_devices):
+        """Add the service at a URL (after checking it again). A device that discovery sees is added as a device (as
+        add_device); any other service is added with the URL"""
+        info, _ = self._url_service_info(url)
+        if self._is_addable_device(info):
+            discovered = self._discovered_device(info)
+            if discovered is not None:
+                info = discovered
+        self._add_info(info, nickname, associated_devices, False)
 
     def remove_device(self, nickname):
         """Remove the device from the current configuration (from every configuration for a plain variable)"""

@@ -31,6 +31,16 @@ struct PyriDeviceInfo
     field string{list} tags
 end
 
+# A service checked by its URL (check_service_url), before it is added
+struct PyriUrlServiceCheck
+    field PyriDeviceInfo info
+    # The service is a device (implements Device and has a device identifier): it is added as a device
+    field bool is_device
+    # The device is discovered: add_service_url adds it as add_device does, with the URLs of discovery
+    field bool discovered
+    field string{list} warnings
+end
+
 object DeviceManager
 
     implements Device
@@ -41,12 +51,25 @@ object DeviceManager
 
     function PyriDeviceInfo{list} getf_active_devices()
 
+    # All the detected services: the devices, and the raw services (that do not implement Device)
+    function PyriDeviceInfo{list} getf_detected_services()
+    function PyriDeviceInfo getf_detected_service_info(Identifier node, string service_name)
+
     function PyriDeviceInfo getf_detected_device_info(Identifier device)
     function PyriDeviceInfo getf_device_info(string nickname)
 
     function void add_device(Identifier device, string nickname, string{list} associated_devices)
     function void replace_device(Identifier device, string nickname, string{list} associated_devices)
     function void remove_device(string nickname)
+
+    # Add a detected service by its node and name. A device is added as a device (as add_device)
+    function void add_service(Identifier node, string service_name, string nickname, string{list} associated_devices)
+    function void replace_service(Identifier node, string service_name, string nickname, string{list} associated_devices)
+
+    # Connect to the service at a URL and describe it, without adding it
+    function PyriUrlServiceCheck check_service_url(string url)
+    # Add the service at a URL. A discovered device is added as a device (as add_device)
+    function void add_service_url(string url, string nickname, string{list} associated_devices)
 
     event device_added(Identifier device, string nickname)
     event device_removed(string nickname)
