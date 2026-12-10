@@ -18,6 +18,9 @@ from pyri.util.device_tags import device_visible, is_quiet_device_tags
 
 import asyncio
 
+# A service whose root object implements it is a device
+DEVICE_TYPE = "com.robotraconteur.device.Device"
+
 
 @VueComponent
 class PyriDevicesComponent(PyriVue):
@@ -40,6 +43,10 @@ class PyriDevicesComponent(PyriVue):
     show_quiet = vue_data(lambda: False)
     # Show the quiet devices (tagged pyri.quiet by their services) in the Add Device list
     add_show_quiet = vue_data(lambda: False)
+    # The Add Device list: "devices" (the services that implement Device) or "services" (all the services)
+    add_mode = vue_data(lambda: "devices")
+    # Add by URL is checking the URL
+    add_url_busy = vue_data(lambda: False)
     selected_device_info = vue_data(lambda: [])
     device_list_columns = vue_data(
         lambda vue: [
@@ -125,6 +132,33 @@ class PyriDevicesComponent(PyriVue):
         ]
     )
 
+    add_service_columns = vue_data(
+        lambda vue: [
+            {"title": "Service Name", "field": "service_name"},
+            {"title": "Node", "field": "node"},
+            {"title": "Root Object Type", "field": "root_object_type"},
+            {"title": "Root Object Implements", "field": "root_object_implements"},
+            {"title": "Device", "field": "device"},
+            {"title": "Notes", "field": "notes"},
+            {"title": "URLs", "field": "urls"},
+            {"title": "Tags", "field": "tags"},
+            {
+                "title": "Action",
+                "field": "action",
+                "formatter": lambda a, b, c, d: (
+                    '<a href="javascript:" class="device_panel_add_service"><i class="fas fs-4x fa-plus-circle"></i></a>'
+                ),
+                "events": {
+                    "click .device_panel_add_service": js.Function.new(
+                        "vue_this",
+                        "return (function (e, value, row, d) "
+                        "{ vue_this.add_service_selected(row.node, row.service_name, row.anonymous_node); })",
+                    )(vue)
+                },
+            },
+        ]
+    )
+
     selected_device_info_columns = vue_data(
         lambda: [
             {"title": "Device", "field": "device"},
@@ -152,7 +186,7 @@ class PyriDevicesComponent(PyriVue):
             "showColumns": False,
             "cardView": True,
             "showRefresh": False,
-            "toolbar": "#add_device_toolbar",
+            # No toolbar option: the toolbar stays above the table, which the Devices/Services switch replaces
         }
     )
 
@@ -177,6 +211,8 @@ class PyriDevicesComponent(PyriVue):
         self._rebuild = True
         # The Add Device rows (with "quiet"), before the Show quiet filter
         self._detected_rows = []
+        # The last URL of Add by URL
+        self._last_url = ""
 
     async def refresh_configurations(self):
         configs, current = await configuration_ui.load_configurations(self.core)
@@ -199,12 +235,27 @@ class PyriDevicesComponent(PyriVue):
     async def refresh_device_add(self, *args):
         try:
             dev_manager = self.core.device_manager.device_manager.GetDefaultClient()
-            detected_devices = await dev_manager.async_getf_detected_devices(None)
+            mode = str(self.add_mode)
+            if mode == "services":
+                detected_devices = await dev_manager.async_getf_detected_services(None)
+            else:
+                detected_devices = await dev_manager.async_getf_detected_devices(None)
             vue_devs = []
             ident_util = IdentifierUtil(client_obj=dev_manager)
             for d in detected_devices:
                 tags = list(getattr(d, "tags", None) or [])
+                implements = list(d.root_object_implements or [])
+                is_device = DEVICE_TYPE in implements or d.root_object_type == DEVICE_TYPE
+                anonymous_node = d.node is None or not d.node.name
+                notes = []
+                if is_device:
+                    notes.append("device")
+                if anonymous_node:
+                    notes.append("anonymous node")
                 d2 = {
+                    "node": ident_util.IdentifierToString(d.node),
+                    "anonymous_node": anonymous_node,
+                    "notes": ", ".join(notes),
                     "quiet": is_quiet_device_tags(tags),
                     "tags": ", ".join(tags),
                     "device": ident_util.IdentifierToString(d.device),
@@ -216,10 +267,13 @@ class PyriDevicesComponent(PyriVue):
                     "service_name": d.service_name,
                     "urls": "<br>".join(d.urls),
                     "root_object_type": d.root_object_type,
-                    "root_object_implements": "<br>".join(d.root_object_implements),
+                    "root_object_implements": "<br>".join(implements),
                 }
                 vue_devs.append(d2)
 
+            if str(self.add_mode) != mode:
+                # The user switched the list while it was loading
+                return
             self._detected_rows = vue_devs
             self.show_add_rows()
         except:
@@ -231,6 +285,15 @@ class PyriDevicesComponent(PyriVue):
         """Fill the Add Device table from the devices last detected, without the quiet ones unless Show quiet"""
         show_quiet = bool(self.add_show_quiet)
         self.detected_devices = to_js2([d for d in self._detected_rows if show_quiet or not d["quiet"]])
+
+    @vue_method
+    async def set_add_mode(self, mode):
+        if str(self.add_mode) == mode:
+            return
+        self.add_mode = mode
+        self._detected_rows = []
+        self.detected_devices = to_js2([])
+        await self.refresh_device_add()
 
     @vue_method
     def toggle_add_show_quiet(self, *args):
@@ -286,10 +349,9 @@ class PyriDevicesComponent(PyriVue):
     async def add_device_selected(self, selected_device):
         try:
             self.bv_modal.hide("add-device-modal")
-            nickname = await dialogs.prompt("Enter a nickname for the device")
-            if nickname is None or not nickname.strip():
+            nickname = await self._prompt_nickname()
+            if nickname is None:
                 return
-            nickname = nickname.strip()
             dev_manager = self.core.device_manager.device_manager.GetDefaultClient()
             ident_util = IdentifierUtil(client_obj=dev_manager)
             dev = ident_util.StringToIdentifier(selected_device)
@@ -297,6 +359,91 @@ class PyriDevicesComponent(PyriVue):
         except:
             traceback.print_exc()
             dialogs.alert(f"Add device failed:\n\n{traceback.format_exc()}")
+
+    async def _prompt_nickname(self):
+        nickname = await dialogs.prompt("Enter a nickname for the device")
+        if nickname is None or not nickname.strip():
+            return None
+        return nickname.strip()
+
+    @vue_method
+    async def add_service_selected(self, node, service_name, anonymous_node=False):
+        try:
+            self.bv_modal.hide("add-device-modal")
+            if anonymous_node:
+                ok = await dialogs.confirm(
+                    f"The node of the service {service_name} has no name: its NodeID may change when it restarts, "
+                    "and then PyRI can no longer connect to it.\n\nTo connect by host and port instead, use Add by "
+                    "URL with a URL without nodeid (such as rr+tcp://host:port?service=name).\n\nAdd it anyway?",
+                    ok_text="Add anyway",
+                )
+                if not ok:
+                    return
+            nickname = await self._prompt_nickname()
+            if nickname is None:
+                return
+            dev_manager = self.core.device_manager.device_manager.GetDefaultClient()
+            ident_util = IdentifierUtil(client_obj=dev_manager)
+            await dev_manager.async_add_service(ident_util.StringToIdentifier(node), service_name, nickname, [], None)
+        except Exception:
+            traceback.print_exc()
+            dialogs.alert(f"Add service failed:\n\n{traceback.format_exc()}")
+
+    @vue_method
+    async def add_by_url(self, *args):
+        """Add a service by its URL: the device manager connects to it and describes it, the user confirms, then
+        names it"""
+        if self.add_url_busy:
+            return
+        url = await dialogs.prompt(
+            "Robot Raconteur URL of the service (such as rr+tcp://host:port?service=name)", default=self._last_url
+        )
+        if url is None or not url.strip():
+            return
+        url = url.strip()
+        self._last_url = url
+        dev_manager = self.core.device_manager.device_manager.GetDefaultClient()
+        self.add_url_busy = True
+        try:
+            check = await dev_manager.async_check_service_url(url, None)
+        except Exception as e:
+            traceback.print_exc()
+            await dialogs.alert(f"Could not add {url}:\n\n{getattr(e, 'message', None) or e}")
+            return
+        finally:
+            self.add_url_busy = False
+
+        ident_util = IdentifierUtil(client_obj=dev_manager)
+        info = check.info
+        if check.is_device:
+            kind = f"Device {ident_util.IdentifierToString(info.device)}: it is added as a device"
+        else:
+            kind = "Raw service (not a device)"
+        lines = [
+            kind,
+            "",
+            f"Service: {info.service_name}",
+            f"Type: {info.root_object_type}",
+        ]
+        if info.root_object_implements:
+            lines.append(f"Implements: {', '.join(info.root_object_implements)}")
+        lines.append(f"Node: {ident_util.IdentifierToString(info.node)}")
+        if info.tags:
+            lines.append(f"Tags: {', '.join(info.tags)}")
+        warnings = list(check.warnings or [])
+        if warnings:
+            lines += ["", "Warnings:"] + [f"- {w}" for w in warnings]
+        if not await dialogs.confirm("\n".join(lines), ok_text="Add"):
+            return
+        nickname = await self._prompt_nickname()
+        if nickname is None:
+            return
+        try:
+            self.bv_modal.hide("add-device-modal")
+            await dev_manager.async_add_service_url(url, nickname, [], None)
+        except Exception as e:
+            traceback.print_exc()
+            await dialogs.alert(f"Could not add {url}:\n\n{getattr(e, 'message', None) or e}")
 
     @vue_method
     async def device_info(self, dev_name):
@@ -385,6 +532,19 @@ class PyriDevicesComponent(PyriVue):
             return ""
         return ", ".join(implemented_types)
 
+    def _device_name(self, devices_states, nickname):
+        """The device's name, or for a raw service (no device identifier) its service name"""
+        try:
+            device = devices_states.devices_states[nickname].device
+            if device is not None and device.name:
+                return device.name
+        except Exception:
+            pass
+        try:
+            return self.core.device_infos[nickname]["device_info"].service_name or ""
+        except Exception:
+            return ""
+
     def core_ready(self):
         super().core_ready()
 
@@ -448,8 +608,8 @@ class PyriDevicesComponent(PyriVue):
                             "select": False,
                         }
 
+                        d1["device_name"] = self._device_name(devices_states, d)
                         try:
-                            d1["device_name"] = devices_states.devices_states[d].device.name
                             d1["state_flags"] = util.device_state_flags(devices_states, d)
                         except:
                             pass
@@ -480,7 +640,7 @@ class PyriDevicesComponent(PyriVue):
                             traceback.print_exc()
 
                         try:
-                            d_name = devices_states.devices_states[d].device.name
+                            d_name = self._device_name(devices_states, d)
                             if t["device_name"] != d_name:
                                 b_device_table.updateCell(to_js2({"index": i, "field": "device_name", "value": d_name}))
                                 t["device_name"] = d_name
