@@ -54,6 +54,10 @@ class PyriProgramMaster:
         # At startup the variable storage may not be known yet: wait longer than the 1 s of the later calls
         try:
             self._read_program(5)
+        except RR.RobotRaconteurException as e:
+            # A new database has no program yet
+            if "VariableNotFound" not in (e.errorname or ""):
+                traceback.print_exc()
         except:
             traceback.print_exc()
 
@@ -157,9 +161,12 @@ class PyriProgramMaster:
         step_str = self._uuid_util.UuidToString(self._current_step_id)
         try:
             var_storage.delete_variable("program", "program_master_current_step")
-        except:
+        except RR.RobotRaconteurException as e:
+            # No current step saved yet
+            if "VariableNotFound" not in (e.errorname or ""):
+                traceback.print_exc()
+        except Exception:
             traceback.print_exc()
-            pass
         var_storage.add_variable3(
             new_variable_definition(
                 self._node,
