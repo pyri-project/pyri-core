@@ -4,11 +4,22 @@ import socket
 
 
 def _numpy_to_plain(d):
-    l = d.tolist()
-    for i in range(len(l)):
-        if isinstance(l[i], np.ndarray):
-            l[i] = _numpy_to_plain(l[i])
-    return l
+    if d.dtype.names is not None:
+        # A structured array (a Robot Raconteur namedarray, such as com.robotraconteur.uuid.UUID): its records as
+        # dicts of their fields
+        if d.ndim == 0:
+            return _record_to_plain(d[()])
+        return [_numpy_to_plain(x) if isinstance(x, np.ndarray) else _record_to_plain(x) for x in d]
+    return _sequence_to_plain(d.tolist())
+
+
+def _record_to_plain(r):
+    return {n: robotraconteur_data_to_plain(r[n]) for n in r.dtype.names}
+
+
+def _sequence_to_plain(d):
+    """A list or tuple, such as from ndarray.tolist(), with the numpy values left in it made plain"""
+    return [robotraconteur_data_to_plain(x) for x in d]
 
 
 def _varvalue_to_plain(d):
@@ -28,13 +39,6 @@ def _struct_to_plain(d):
     return ret
 
 
-def _list_to_plain(d):
-    ret = []
-    for d1 in d:
-        ret.append(robotraconteur_data_to_plain(d1))
-    return ret
-
-
 def _dict_to_plain(d):
     ret = dict()
     for k, v in d.items():
@@ -43,29 +47,40 @@ def _dict_to_plain(d):
 
 
 def robotraconteur_data_to_plain(d):
+    """Robot Raconteur data (a structure, VarValue, list, map, array, ...) as plain Python data: dicts, lists, str,
+    int, float, bool, complex and None. A structure is a dict of its fields, a structured array (namedarray) a list of
+    dicts of its fields (a dict for a single record), and an array a list (of lists). Values of other types are None"""
+    if d is None:
+        return None
+
     if isinstance(d, RR.RobotRaconteurStructure):
         return _struct_to_plain(d)
 
     if isinstance(d, RR.VarValue):
         return _varvalue_to_plain(d)
 
-    if isinstance(d, list):
-        return _list_to_plain(d)
+    if isinstance(d, (list, tuple)):
+        return _sequence_to_plain(d)
 
     if isinstance(d, dict):
         return _dict_to_plain(d)
 
-    if isinstance(d, str):
-        return d
-
-    if isinstance(d, int):
-        return d
-
-    if isinstance(d, float):
+    if isinstance(d, (str, bool, int, float, complex)):
         return d
 
     if isinstance(d, np.ndarray):
         return _numpy_to_plain(d)
+
+    if isinstance(d, np.void) and d.dtype.names is not None:
+        return _record_to_plain(d)
+
+    if isinstance(d, np.generic):
+        return robotraconteur_data_to_plain(d.item())
+
+    if isinstance(d, (bytes, bytearray, memoryview)):
+        return list(bytes(d))
+
+    return None
 
 
 def add_default_ws_origins(tcp_transport, port=-1, localhost=True, local_adapter_ips=True, hostname=True):
