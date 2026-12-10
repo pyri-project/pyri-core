@@ -5,10 +5,11 @@
         <bootstrap-table id="device_list_table" ref="device_list" :columns="device_list_columns" :data="device_list" :options="device_list_options"></bootstrap-table>
     </div>
     <b-modal id="add-device-modal" title="Add Device" ok-only ok-title="Close" hide-header-close modal-class="modal-fullscreen2">
-        <div style="height: calc(100vh - 10rem)">
+        <div style="height: calc(100vh - 10rem); display: flex; flex-direction: column">
         <div id="add_device_toolbar" class="mb-2"><b-button-group class="pyri-add-device-mode"><b-button :pressed="add_mode == 'devices'" variant="outline-primary" class="pyri-add-device-mode-devices" title="The services that implement com.robotraconteur.device.Device" @click="set_add_mode('devices')">Devices</b-button><b-button :pressed="add_mode == 'services'" variant="outline-primary" class="pyri-add-device-mode-services" title="All the services, including the raw services that are not devices" @click="set_add_mode('services')">Services</b-button></b-button-group> <b-button @click="refresh_device_add"><i class="fa fa-sync"></i> Refresh</b-button> <b-button :pressed="add_show_quiet" variant="outline-secondary" class="pyri-add-device-show-quiet" title="Show the quiet devices (such as PyRI's own services) too" @click="toggle_add_show_quiet"><i class="fa fa-eye"></i> Show quiet</b-button> <b-button variant="success" class="pyri-add-device-url" :disabled="add_url_busy" title="Add a service by its Robot Raconteur URL, such as a service that is not discovered" @click="add_by_url"><b-spinner v-if="add_url_busy" small></b-spinner><i v-else class="fa fa-link"></i> Add by URL</b-button></div>
-        <bootstrap-table v-if="add_mode == 'devices'" key="add_device_table" ref="add_device_table" :columns="add_device_columns" :data="detected_devices" :options="add_device_options" ></bootstrap-table>
-        <bootstrap-table v-else key="add_service_table" ref="add_service_table" class="pyri-add-service-table" :columns="add_service_columns" :data="detected_devices" :options="add_device_options" ></bootstrap-table>
+        <!-- Each table in a div of its own: bootstrap-table wraps its table in elements that Vue does not know -->
+        <div v-if="add_mode == 'devices'" key="add_device_table" class="pyri-add-device-table" style="flex: 1 1 auto; min-height: 0; overflow: auto"><bootstrap-table ref="add_device_table" :columns="add_device_columns" :data="detected_devices" :options="add_device_options" ></bootstrap-table></div>
+        <div v-else key="add_service_table" class="pyri-add-service-table" style="flex: 1 1 auto; min-height: 0; overflow: auto"><bootstrap-table ref="add_service_table" :columns="add_service_columns" :data="detected_devices" :options="add_device_options" ></bootstrap-table></div>
         </div>
     </b-modal>
 
