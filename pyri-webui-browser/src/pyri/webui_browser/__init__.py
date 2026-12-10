@@ -41,6 +41,13 @@ def show_load_error(title: str, details: str, message: str = None) -> None:
         print(f"{title}\n{details}")
 
 
+def _is_device(device_info):
+    """True if the PyriDeviceInfo is of a device (its root object implements com.robotraconteur.device.Device), not a
+    raw service"""
+    t = "com.robotraconteur.device.Device"
+    return device_info.root_object_type == t or t in list(device_info.root_object_implements or [])
+
+
 class PyriWebUIBrowser:
     """The WebUI core: loads the plugins, shows the panels and keeps the devices states up to date.
 
@@ -362,6 +369,11 @@ class PyriWebUIBrowser:
                 devices_states = self._devices_states_value
                 state = devices_states.devices_states.get(d) if devices_states is not None else None
                 if state is not None and state.connected and states_connected:
+                    if not "standard_info" in self._device_infos[d] and not _is_device(
+                        self._device_infos[d]["device_info"]
+                    ):
+                        # A raw service (added from the Services list or by URL) has no standard device info
+                        self._device_infos[d]["standard_info"] = None
                     if not "standard_info" in self._device_infos[d]:
                         try:
                             self._device_infos[d]["standard_info"] = await states.async_getf_standard_device_info(

@@ -34,6 +34,25 @@ The device manager needs to connect to the variable storage service. This can be
 
 This service adds the `-variable-storage-url=` and `-variable-storage-identifier=` options to `pyri-core`.
 
+## Devices and raw services
+
+The device manager detects every Robot Raconteur service it can discover. A service whose root object implements
+`com.robotraconteur.device.Device` is a *device*; any other service is a *raw service*.
+
+- `getf_detected_devices()` lists the devices; `add_device(device, nickname, ...)` adds one by its device identifier.
+- `getf_detected_services()` lists all the services, the devices included; `add_service(node, service_name,
+  nickname, ...)` adds one by its node identifier and service name.
+- `check_service_url(url)` connects to the service at a URL and describes it (its type, node, device fields and
+  warnings) without adding it; `add_service_url(url, nickname, ...)` adds it. Use it for a service that is not
+  discovered, such as one on another network. The URL must be a network URL (`rr+tcp`, `rr+ws`, ... with
+  `?service=`); `rr+local` URLs are refused.
+
+A device is always added as a device: `add_service` and `add_service_url` on a device do what `add_device` does,
+with the URLs of discovery. A device added by URL that discovery does not see is stored with its URL. A raw service
+is stored with no device identifier, with the URLs of discovery, or the URL given to `add_service_url`.
+
+The WebUI's Add Device dialog switches between the Devices and Services lists, and has an Add by URL button.
+
 ## Device tags and quiet devices
 
 The device manager reports the device tags of each detected service in `PyriDeviceInfo.tags`. A service lists its
