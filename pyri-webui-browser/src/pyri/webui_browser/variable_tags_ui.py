@@ -213,6 +213,18 @@ BUNDLE_ACTIONS_HTML = (
 )
 
 
+def bundle_cell(value, row, *args):
+    """The formatter of the lists' Bundle column: a bundle row's ▸/▾ is a link that shows or hides the members, as
+    the layer-group action does (the lists' click .pyri-bundle-twistie event). Only bundle rows change: their text
+    is ours (see bundle_row), not a name"""
+    if getattr(row, "row_kind", None) != "bundle" or not value or value[0] not in "▸▾":
+        return value
+    return (
+        '<a class="pyri-bundle-twistie" title="Show or hide the members" role="button">'
+        f"{value[0]}</a>{html.escape(value[1:])}"
+    )
+
+
 def bundle_row(entry, styles: TagStyles, name_field: str) -> dict:
     """The table row of a variable_rows.BundleEntry"""
     color = ""

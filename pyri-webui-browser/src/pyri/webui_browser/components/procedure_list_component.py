@@ -20,6 +20,7 @@ from pyri.util.procedures import check_procedure_name, rename_procedure_function
 from pyri.util.variable_storage import new_variable_definition
 from ..variable_tags_ui import (
     BUNDLE_ACTIONS_HTML,
+    bundle_cell,
     bundle_row,
     delete_bundle_dialog,
     edit_variable_tags,
@@ -42,7 +43,17 @@ class PyriProcedureListComponent(PyriVue):
         lambda vue: [
             {"field": "select", "checkbox": True},
             {"field": "procedure_name", "title": "Name"},
-            {"field": "bundle", "title": "Bundle"},
+            {
+                "field": "bundle",
+                "title": "Bundle",
+                "formatter": bundle_cell,
+                "events": {
+                    "click .pyri-bundle-twistie": js.Function.new(
+                        "vue_this",
+                        "return (function (e, value, row, d) { vue_this.bundle_toggle(row.procedure_name); })",
+                    )(vue),
+                },
+            },
             {"field": "procedure_type", "title": "Type"},
             {"field": "docstring", "title": "Docstring"},
             {"field": "tags", "title": "Tags", "escape": False},

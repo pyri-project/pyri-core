@@ -609,3 +609,13 @@ body .b-toaster.b-toaster-top-center .b-toaster-slot {
 tr.pyri-bundle-row > td:first-child {
   box-shadow: inset 0.4rem 0 0 var(--pyri-bundle-color, #6c757d);
 }
+
+/* A bundle row's ▸/▾ in the Bundle column: shows or hides the members (variable_tags_ui.bundle_cell) */
+.pyri-bundle-twistie {
+  cursor: pointer;
+  display: inline-block;
+  min-width: 1.2em;
+  text-align: center;
+  text-decoration: none !important;
+  user-select: none;
+}
