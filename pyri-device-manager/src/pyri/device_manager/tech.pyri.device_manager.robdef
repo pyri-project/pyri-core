@@ -27,6 +27,8 @@ struct PyriDeviceInfo
     field string{list} root_object_implements
     field string nickname
     field string{list} associated_devices
+    # The device tags of the service (the tags service attribute), such as pyri.quiet
+    field string{list} tags
 end
 
 object DeviceManager

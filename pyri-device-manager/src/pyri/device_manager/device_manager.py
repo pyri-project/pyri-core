@@ -7,6 +7,7 @@ import threading
 import time
 from pyri.device_manager_client import _DeviceManagerConnectFilter
 from pyri.util.variable_storage import new_variable_definition
+from pyri.util.device_tags import parse_device_tags, is_quiet_device_tags, QUIET_VARIABLE_TAG
 
 
 def _get_all_candidate_urls(service_info, node):
@@ -38,6 +39,7 @@ def _service_info_to_pyri_device_info(
     ret.root_object_type = service_info.RootObjectType
     if service_info.RootObjectImplements is not None:
         ret.root_object_implements = list(service_info.RootObjectImplements)
+    ret.tags = []
     if service_info.Attributes is not None:
         a = service_info.Attributes
         if "device" in a:
@@ -58,6 +60,11 @@ def _service_info_to_pyri_device_info(
             ret.serial_number = a["serial_number"].data
         if "user_description" in a:
             ret.user_description = a["user_description"].data
+        if "tags" in a:
+            try:
+                ret.tags = parse_device_tags(a["tags"].data)
+            except Exception:
+                pass
 
     return ret
 
@@ -227,6 +234,11 @@ class DeviceManager(object):
         # A device (robot, tool, camera) belongs to the current configuration, so a cell can have real and sim
         # devices with the same nicknames. PyRI's own services are needed in every configuration
         per_configuration = not str(device_info.root_object_type).startswith("tech.pyri.")
+        # A quiet device (tagged pyri.quiet by its service, such as PyRI's own services) is hidden in the devices
+        # list while it is ready
+        tags = ["system:active_device"]
+        if is_quiet_device_tags(device_info.tags):
+            tags.append(QUIET_VARIABLE_TAG)
         if nickname in var_storage.getf_variable_names("device_manager"):
             info = var_storage.getf_variable_info("device_manager", nickname)
             if info.per_configuration and info.configuration not in var_storage.getf_variable_configurations(
@@ -240,6 +252,9 @@ class DeviceManager(object):
             if info.per_configuration:
                 var_storage.setf_variable_value("device_manager", nickname, value)
                 return
+            # Replace: keep the tags the user gave the device
+            current_tags = list(var_storage.getf_variable_tags("device_manager", nickname) or [])
+            tags = current_tags + [t for t in tags if t not in current_tags]
         var_storage.add_variable3(
             new_variable_definition(
                 self._node,
@@ -248,7 +263,7 @@ class DeviceManager(object):
                 nickname,
                 "tech.pyri.device_manager.PyriDeviceInfo",
                 value,
-                ["system:active_device"],
+                tags,
                 persistence=variable_persistence["const"],
                 per_configuration=per_configuration,
             ),

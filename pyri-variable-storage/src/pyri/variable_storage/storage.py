@@ -21,6 +21,7 @@ from .tags import TagNotDefinedError, TagRegistry
 import sqlalchemy
 
 from .changes import VariableChangeJournal, VariableChangeFilters, VariableChangesGenerator, VariableFilterError
+from RobotRaconteur import RobotRaconteurPython as RRPython
 from RobotRaconteur.RobotRaconteurPython import MessageElementToBytes, MessageElementFromBytes
 from RobotRaconteur.RobotRaconteurPythonUtil import PackMessageElement, UnpackMessageElement
 
@@ -32,7 +33,50 @@ def _rr_varvalue_to_bytes(val, node):
 
 def _rr_varvalue_from_bytes(b, node):
     m = MessageElementFromBytes(b)
-    return UnpackMessageElement(m, "varvalue", node=node)
+    try:
+        return UnpackMessageElement(m, "varvalue", node=node)
+    except RR.MessageElementNotFoundException:
+        # A value stored before its structure gained a field (such as PyriDeviceInfo.tags): read the new fields as
+        # null. A new field that can't be null (a number) still fails
+        if not _add_missing_structure_fields(m, node):
+            raise
+        return UnpackMessageElement(m, "varvalue", node=node)
+
+
+# The message element types that hold nested elements: structure, map_int32, map_string and list
+_NESTED_ELEMENT_TYPES = (
+    RRPython.DataTypes_structure_t,
+    RRPython.DataTypes_vector_t,
+    RRPython.DataTypes_dictionary_t,
+    RRPython.DataTypes_list_t,
+    RRPython.DataTypes_varvalue_t,
+)
+
+
+def _add_missing_structure_fields(m, node) -> bool:
+    """Add a null element for each field a packed structure (at any depth of m) is missing. Returns True if any was
+    added"""
+    if m.ElementType not in _NESTED_ELEMENT_TYPES:
+        return False
+    elements = m.GetData().Elements
+    added = False
+    for i in range(elements.size()):
+        added = _add_missing_structure_fields(elements[i], node) or added
+    if m.ElementType != RRPython.DataTypes_structure_t:
+        return added
+    try:
+        fields = type(node.NewStructure(m.ElementTypeName)).__slots__
+    except Exception:
+        return added
+    present = {elements[i].ElementName for i in range(elements.size())}
+    for f in fields:
+        if f not in present:
+            e = RRPython.MessageElement()
+            e.ElementName = f
+            e.ElementType = RRPython.DataTypes_void_t
+            elements.append(e)
+            added = True
+    return added
 
 
 # A PyRI variable database has a pyri_database_info table (models.DatabaseInfo) with these rows, written when the
