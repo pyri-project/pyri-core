@@ -16,6 +16,7 @@ from pathlib import Path
 import drekar_launch
 import drekar_launch_process
 import platformdirs
+import RobotRaconteur as RR
 from RobotRaconteur.Client import RRN
 from RobotRaconteurCompanion.Util.IdentifierUtil import IdentifierUtil
 
@@ -72,7 +73,12 @@ async def _try_add_default_devices(default_devices, device_manager_sub):
         print("Warning: could not connect to device manager to add default devices")
         return None
 
-    active_devices = await c.async_getf_active_devices(None)
+    try:
+        # Waits for the device manager to connect to the variable storage, just after the services start
+        active_devices = await c.async_getf_active_devices_wait(5, None)
+    except RR.ConnectionException as e:
+        print(f"Warning: could not get the active devices to add default devices: {e.message}")
+        return None
     active_device_names = [a.nickname for a in active_devices]
 
     ident_util = IdentifierUtil(client_obj=c)

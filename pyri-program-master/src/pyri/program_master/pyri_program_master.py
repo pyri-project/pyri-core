@@ -51,13 +51,14 @@ class PyriProgramMaster:
         self._procedure_gen = None
         self._procedure_result = None
 
+        # At startup the variable storage may not be known yet: wait longer than the 1 s of the later calls
         try:
-            self._read_program()
+            self._read_program(5)
         except:
             traceback.print_exc()
 
         try:
-            self._load_current_step()
+            self._load_current_step(5)
         except:
             traceback.print_exc()
 
@@ -122,14 +123,14 @@ class PyriProgramMaster:
 
             self.program_state.OutValue = s
 
-    def _read_program(self):
-        var_storage = self._device_manager.get_device_client("variable_storage", 1)
+    def _read_program(self, timeout=1):
+        var_storage = self._device_manager.get_device_client("variable_storage", timeout)
         program = var_storage.getf_variable_value("program", self._current_program)
         assert program.datatype == "tech.pyri.program_master.PyriProgram", "Requested variable is not a program!"
         return program.data
 
-    def _load_current_step(self):
-        var_storage = self._device_manager.get_device_client("variable_storage", 1)
+    def _load_current_step(self, timeout=1):
+        var_storage = self._device_manager.get_device_client("variable_storage", timeout)
         try:
             current_position_rr = var_storage.getf_variable_value("program", "program_master_current_step")
             self._current_step_id = self._uuid_util.UuidFromPyUuid(uuid.UUID(str(current_position_rr.data)))

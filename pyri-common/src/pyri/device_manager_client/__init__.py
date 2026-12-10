@@ -1,6 +1,8 @@
 from pathlib import Path
 import RobotRaconteur as RR
 import threading
+import sys
+import time
 import traceback
 import urllib.parse
 import re
@@ -93,21 +95,27 @@ class DeviceManagerClient:
         except Exception:
             raise Exception("Could not connect to device manager")
 
-        # TODO: Add timeout arg
-        active_devices = await dev_client.async_getf_active_devices(None)
+        # Waits for the device manager to connect to the variable storage, just after the services start
+        active_devices = await dev_client.async_getf_active_devices_wait(timeout, None)
 
         self._refresh_devices2(active_devices)
 
     def refresh_devices(self, timeout=0):
+        deadline = time.monotonic() + timeout
         try:
             dev_res, dev_client = self._device_manager.TryGetDefaultClientWait(timeout)
             if not dev_res:
-                raise Exception("Could not connect to device manager")
+                print("Could not refresh the devices: not connected to the device manager", file=sys.stderr)
+                return
 
-            active_devices = dev_client.getf_active_devices()
+            # Waits for the device manager to connect to the variable storage, just after the services start
+            active_devices = dev_client.getf_active_devices_wait(max(deadline - time.monotonic(), 0))
 
             self._refresh_devices2(active_devices)
-        except:
+        except RR.ConnectionException as e:
+            # Expected while the services start: the next refresh gets the devices
+            print(f"Could not refresh the devices: {e.message}", file=sys.stderr)
+        except Exception:
             traceback.print_exc()
 
     def _filter_urls(self, urls):
@@ -178,12 +186,20 @@ class DeviceManagerClient:
         with self._lock:
             return self._active_device_specs[nickname]
 
-    def get_device_client(self, nickname, timeout=0, force_create=False):
+    def _is_device_known(self, nickname):
         with self._lock:
-            known = nickname in self._device_connector.DeviceNicknames
-        if not known and not force_create:
-            # The device may have been added since the last refresh, for example just after the services start
-            self.refresh_devices(timeout)
+            return nickname in self._device_connector.DeviceNicknames
+
+    def get_device_client(self, nickname, timeout=0, force_create=False):
+        if not force_create and not self._is_device_known(nickname):
+            # The device may be added after the last refresh, for example just after the services start: refresh until
+            # it is known or the timeout ends
+            deadline = time.monotonic() + timeout
+            while True:
+                self.refresh_devices(max(deadline - time.monotonic(), 0))
+                if self._is_device_known(nickname) or time.monotonic() >= deadline:
+                    break
+                time.sleep(min(0.25, max(deadline - time.monotonic(), 0)))
         with self._lock:
             sub = self._device_connector.GetDevice(nickname, force_create=force_create)
         return sub.GetDefaultClientWait(timeout)
