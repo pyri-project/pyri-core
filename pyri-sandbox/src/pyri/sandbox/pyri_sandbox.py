@@ -178,28 +178,35 @@ class PyriSandbox:
             lists = _SandboxLists(var_storage, registry)
         else:
             reg = UserModuleRegistry.from_variable_storage(var_storage)
-            if reg.enter(blocking=False):
+            entered = reg.enter(blocking=False)
+            # The modules are loaded by a running procedure, or by another call listing them (briefly): wait for
+            # that one, so these lists have the current modules, unless a procedure runs
+            deadline = time.monotonic() + LISTS_WAIT_TIMEOUT
+            while not entered:
+                with self._lists_lock:
+                    active = self._active_registry
+                if active is not None:
+                    # A procedure is running with its own modules loaded: list them, as the run loaded them. Not
+                    # cached: the run's modules may be older than the variables
+                    return _SandboxLists(var_storage, active)
+                if time.monotonic() >= deadline:
+                    break
+                entered = reg.enter(timeout=0.1)
+            if entered:
                 try:
                     reg.load_all(reserved_names=self._reserved_names(var_storage))
                     lists = _SandboxLists(var_storage, reg)
                 finally:
                     reg.__exit__(None, None, None)
             else:
-                # A procedure is running with its own modules loaded: list them, as the run loaded them
                 with self._lists_lock:
-                    active = self._active_registry
-                if active is not None:
-                    # Not cached: the run's modules may be older than the variables
-                    return _SandboxLists(var_storage, active)
-                else:
-                    with self._lists_lock:
-                        if self._lists is not None:
-                            return self._lists
-                    lists = _SandboxLists(var_storage, UserModuleRegistry({}, wheel_modules={}))
-                    lists.diagnostics.append(
-                        "User modules are not listed while a procedure runs: refresh the lists after it finishes"
-                    )
-                    return lists
+                    if self._lists is not None:
+                        return self._lists
+                lists = _SandboxLists(var_storage, UserModuleRegistry({}, wheel_modules={}))
+                lists.diagnostics.append(
+                    "User modules are not listed while a procedure runs: refresh the lists after it finishes"
+                )
+                return lists
         with self._lists_lock:
             self._lists = lists
             self._lists_key_value = key
@@ -356,6 +363,10 @@ class PyriSandboxOutputGenerator:
         with self.parent._output_evt:
             self._closed = True
             self.parent._output_evt.notify_all()
+
+
+# How long the editor lists wait for another call that is loading the user modules
+LISTS_WAIT_TIMEOUT = 5.0
 
 
 class PyriSandboxExecutionStateGenerator:

@@ -162,9 +162,10 @@ class UserModuleRegistry:
             sources[n] = var_storage.getf_variable_value(USER_MODULE_DEVICE, n).data
         return cls(sources, code_hook=code_hook)
 
-    def enter(self, blocking=True):
-        """Enter the registry; with blocking=False, return False instead of waiting for another run's modules"""
-        if not _load_lock.acquire(blocking=blocking):
+    def enter(self, blocking=True, timeout=-1):
+        """Enter the registry; with blocking=False (or after timeout seconds), return False instead of waiting for
+        another run's modules"""
+        if not _load_lock.acquire(blocking, timeout if blocking else -1):
             return False
         self._locked = True
         try:

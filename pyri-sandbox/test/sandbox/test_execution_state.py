@@ -701,3 +701,23 @@ def test_execution_state_generator_heartbeat(sandbox, monkeypatch):
     assert 0.2 < time.monotonic() - t0 < 3
     assert again.seqno == first.seqno
     gen.Close()
+
+
+def test_lists_wait_for_another_lister(sandbox):
+    """While another call loads the user modules (no procedure running), the lists wait for it instead of returning
+    the old lists without a new module"""
+    from pyri.sandbox import user_modules
+
+    json.loads(sandbox.getf_procedures())
+    sandbox.storage.add(
+        "user_module",
+        "late_mod",
+        ["user_module:python"],
+        "from pyri.user_module import procedure\n\n@procedure\ndef hi():\n    pass\n",
+    )
+    user_modules._load_lock.acquire()
+    threading.Timer(0.5, user_modules._load_lock.release).start()
+    t0 = time.monotonic()
+    names = [p["name"] for p in json.loads(sandbox.getf_procedures())]
+    assert "late_mod.hi" in names
+    assert 0.3 < time.monotonic() - t0 < 4
