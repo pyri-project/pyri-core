@@ -170,6 +170,8 @@ The Blockly editor has the following toolbar buttons:
 * **Save**: Save the procedure to the program database. Save must be clicked before running the procedure.
 * **Run**: Run the procedure with no arguments
 * **Stop All**: Stop all running procedures
+* **Step**: Run the procedure paused before its first statement, pause it while it runs, or run to the next
+  statement while it is paused. See [procedure_debugging.md](procedure_debugging.md)
 
 The Blockly workspace editor is a standard editor. The toolbox on the left side can be used to add blocks. [Blocks and Sandbox Functions Reference](#blocks-and-sandbox-functions-reference) for information on the available blocks. The (+) and (-) buttons on the lower right are used to change the zoom level. Drag blocks to the Trashcan icon to delete.
 
@@ -206,6 +208,8 @@ The top toolbar row has the following buttons:
 * **Save**: Save the procedure to the program database. Save must be clicked before running the procedure.
 * **Run**: Run the procedure with no arguments
 * **Stop All**: Stop all running procedures
+* **Step**: Run the procedure paused before its first statement, pause it while it runs, or run to the next
+  statement while it is paused. See [procedure_debugging.md](procedure_debugging.md)
 
 The editor soft-keys toolbar has the following buttons:
 
@@ -241,6 +245,13 @@ The "Insert Function" button will open the "Insert Function" dialog box. This di
 All Python code must be inside functions. **The procedure runs the function with the same name as the procedure**; the other functions in the source are helpers that it can call. Parameters may be added to the function. The value of these parameters is set using the state machine step editor.
 
 See [Examples](#examples) for examples of Blockly procedures.
+
+### Running line, stepping and debugging
+
+While a procedure runs, its editors highlight the running line or block, and the line or block of an error. The Step
+button walks through a procedure; while it is paused, a banner offers Continue and Stop, and a Variables pane shows the
+procedure's variables. **Pausing does not hold the robot:** a move in progress runs to completion. Full debugging
+(breakpoints, the call stack) is in VS Code. See [procedure_debugging.md](procedure_debugging.md).
 
 ## Tags, Bundles and Configurations
 

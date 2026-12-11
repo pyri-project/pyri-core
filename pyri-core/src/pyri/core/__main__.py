@@ -24,16 +24,35 @@ from pyri.device_manager_client import _DeviceManagerConnectFilter
 from pyri.plugins.service_node_launch import get_all_service_node_launches
 
 
-def service_node_launch_to_task(launch, parser_results):
-    """The drekar-launch task that runs a service: python -m <module_main> <args>"""
+DEBUGPY_DEFAULT_PORT = 5678
+
+
+def parse_debugpy_services(values):
+    """--debugpy-service values (NAME or NAME:PORT, or NAME:HOST:PORT) -> {service name: "host:port"}"""
+    ret = {}
+    for v in values or []:
+        name, _, address = v.partition(":")
+        if not address:
+            address = f"127.0.0.1:{DEBUGPY_DEFAULT_PORT}"
+        elif ":" not in address:
+            address = f"127.0.0.1:{address}"
+        ret[name] = address
+    return ret
+
+
+def service_node_launch_to_task(launch, parser_results, debugpy_address=None):
+    """The drekar-launch task that runs a service: python -m <module_main> <args>. With debugpy_address
+    ("host:port"), the service runs under debugpy, listening there for a debugger to attach (a plugin developer's
+    VS Code Python debugger)"""
     env = os.environ.copy()
     # The service logs are written as the output arrives
     env["PYTHONUNBUFFERED"] = "1"
+    debugpy_args = ["-m", "debugpy", "--listen", debugpy_address] if debugpy_address else []
     return drekar_launch.DrekarTask(
         name=launch.name,
         program=sys.executable,
         cwd=os.getcwd(),
-        args=["-m", launch.module_main] + list(launch.prepare_service_args(parser_results)),
+        args=debugpy_args + ["-m", launch.module_main] + list(launch.prepare_service_args(parser_results)),
         restart=launch.restart,
         restart_backoff=launch.restart_backoff,
         tags=[],
@@ -116,13 +135,30 @@ def main():
         )
         parser.add_argument("--quiet", action="store_true", help="Do not echo the services' output to the terminal")
         parser.add_argument("--gui", action="store_true", help="Show a window with a button to stop PyRI")
+        parser.add_argument(
+            "--debugpy-service",
+            action="append",
+            metavar="NAME[:PORT]",
+            help="Run a service (such as sandbox) under debugpy, listening on 127.0.0.1:PORT (default "
+            f"{DEBUGPY_DEFAULT_PORT}) for VS Code's Python debugger to attach: for debugging plugins. Needs debugpy "
+            "installed. Can be given more than once, with different ports.",
+        )
         for launch in service_node_launches:
             if launch.add_arg_parser_options is not None:
                 launch.add_arg_parser_options(parser)
 
         parser_results, _ = parser.parse_known_args()
 
-        tasks = [service_node_launch_to_task(launch, parser_results) for launch in service_node_launches]
+        debugpy_services = parse_debugpy_services(parser_results.debugpy_service)
+        unknown = set(debugpy_services) - {launch.name for launch in service_node_launches}
+        if unknown:
+            parser.error(f"--debugpy-service: no service {', '.join(sorted(unknown))}")
+        tasks = [
+            service_node_launch_to_task(launch, parser_results, debugpy_services.get(launch.name))
+            for launch in service_node_launches
+        ]
+        for name, address in debugpy_services.items():
+            print(f"Service {name} runs under debugpy: attach a debugger to {address}")
 
         timestamp = datetime.now().strftime("pyri-core-%Y-%m-%d--%H-%M-%S")
         log_dir = Path(platformdirs.user_log_dir(appname="pyri-project")).joinpath(timestamp)
