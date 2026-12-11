@@ -38,6 +38,8 @@ class PyriEditorComponent(ProcedureDebugMixin, PyriVue):
     insert_function_selected_doc = vue_data("")
     # "functions" (sandbox functions) or "procedures" (stored and user module procedures)
     insert_function_mode = vue_data("functions")
+    # List the functions or procedures by name, instead of in the order they are declared
+    insert_function_sorted = vue_data(False)
 
     def __init__(self):
         super().__init__()
@@ -297,7 +299,23 @@ class PyriEditorComponent(ProcedureDebugMixin, PyriVue):
                     "insert": v["full_signature"],
                 }
         self.insert_items = items
-        data.insert_function_options = to_js2([{"value": k, "text": v["text"]} for k, v in items.items()])
+        self._set_insert_options()
+
+    def _set_insert_options(self):
+        data = getattr(self.vue, "$data")
+        names = list(self.insert_items)
+        if data.insert_function_sorted:
+            names.sort(key=lambda n: (n.lower(), n))
+        data.insert_function_options = to_js2([{"value": n, "text": self.insert_items[n]["text"]} for n in names])
+
+    @vue_method
+    def toggle_insert_function_sorted(self, evt=None):
+        data = getattr(self.vue, "$data")
+        data.insert_function_sorted = not data.insert_function_sorted
+        try:
+            self._set_insert_options()
+        except Exception:
+            traceback.print_exc()
 
     @vue_method
     def insert_function_selected_changed(self, value):
