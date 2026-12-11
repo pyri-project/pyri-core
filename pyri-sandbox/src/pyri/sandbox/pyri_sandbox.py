@@ -338,52 +338,60 @@ class PyriSandbox:
 
 
 class PyriSandboxOutputGenerator:
+    """getf_output: the output made after the generator was created. The first Next() returns at once, with any output
+    since then (possibly none), so a client knows it is attached before it starts a procedure. Later calls wait for new
+    output, or return an empty list after 10 s (heartbeat)."""
+
     def __init__(self, parent):
         self.parent = parent
-        self._current_num = -1
         self._max_output = 1000
-        self._lock = threading.Lock()
         self._closed = False
+        self._first = True
         self._node = self.parent._node
         self._procedure_output_type = self._node.GetStructureType("tech.pyri.sandbox.ProcedureOutput")
         self._procedure_output_list_type = self._node.GetStructureType("tech.pyri.sandbox.ProcedureOutputList")
+        # Start from the output there is now, not from when the first Next() arrives: output made in between (for
+        # example by a procedure the client starts right after getf_output) is not skipped
+        with self.parent._output_evt:
+            output = self.parent._output
+            self._current_num = output[-1].output_number if output else 0
+
+    def _take_output(self):
+        """The output after _current_num, at most _max_output entries, or None. Call with _output_evt held."""
+        output = self.parent._output
+        if not output or self._current_num >= output[-1].output_number:
+            return None
+        start_ind = max(self._current_num + 1 - output[0].output_number, 0)
+        end_ind = min(start_ind + self._max_output, len(output))
+        ret = self._procedure_output_list_type()
+        ret.first_output_number = output[start_ind].output_number
+        ret.output_list = output[start_ind:end_ind]
+        self._current_num = ret.output_list[-1].output_number
+        return ret
+
+    def _empty(self):
+        ret = self._procedure_output_list_type()
+        ret.output_list = []
+        return ret
 
     def Next(self):
         with self.parent._output_evt:
-            t1 = time.time()
-            while time.time() - t1 < 10.0:
+            if self._closed:
+                raise RR.StopIterationException("")
+            if self._first:
+                self._first = False
+                return self._take_output() or self._empty()
+            t_end = time.monotonic() + 10.0
+            while True:
                 if self._closed:
                     raise RR.StopIterationException("")
-
-                if len(self.parent._output) == 0:
-                    self._current_num = 0
-
-                if len(self.parent._output) > 0 and self._current_num < self.parent._output[-1].output_number:
-                    if self._current_num < 0:
-                        self._current_num = self.parent._output[-1].output_number
-                        continue
-                    start_ind = 0
-                    if self._current_num + 1 > self.parent._output[0].output_number:
-                        start_ind = self._current_num + 1 - self.parent._output[0].output_number
-
-                    end_ind = start_ind + self._max_output
-                    if end_ind > len(self.parent._output):
-                        end_ind = len(self.parent._output)
-                    if end_ind != start_ind:
-                        ret = self._procedure_output_list_type()
-                        ret.first_output_number = self.parent._output[start_ind].output_number
-                        ret.output_list = []
-                        for i in range(start_ind, end_ind):
-                            ret.output_list.append(self.parent._output[i])
-                            self._current_num = ret.output_list[-1].output_number
-
-                        return ret
-
-                self.parent._output_evt.wait(10.0 - (time.time() - t1))
-
-            ret = self._procedure_output_list_type()
-            ret.output_list = []
-            return ret
+                ret = self._take_output()
+                if ret is not None:
+                    return ret
+                remaining = t_end - time.monotonic()
+                if remaining <= 0:
+                    return self._empty()
+                self.parent._output_evt.wait(remaining)
 
     def Close(self):
         with self.parent._output_evt:
