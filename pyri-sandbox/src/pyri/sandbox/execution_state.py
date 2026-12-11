@@ -21,6 +21,7 @@ blocks run:
 import dis
 import sys
 import threading
+import traceback
 import time
 
 HAS_MONITORING = sys.version_info >= (3, 12)
@@ -104,6 +105,8 @@ class ExecutionTracker:
         self._stop_requested = False
         self._stop_requested_at = 0.0
         self._stop_raised_at = None
+        # Called (with no arguments, in the thread that changed it) when a run begins or ends: see add_listener
+        self._listeners = []
 
     def close(self):
         """Release the tracker (it no longer receives monitoring events)"""
@@ -154,6 +157,7 @@ class ExecutionTracker:
             self._run_state = RUN_STATE_RUNNING
             self._seq += 1
             self._cond.notify_all()
+        self._call_listeners()
         if HAS_MONITORING:
             _monitor.activate(self)
         else:
@@ -183,6 +187,7 @@ class ExecutionTracker:
             self._seq += 1
             self._clear_instrumented()
             self._cond.notify_all()
+        self._call_listeners()
 
     def stop(self):
         """Stop the running procedure (any thread). Raises PyriSandboxStoppedError in it at the next line."""
@@ -220,35 +225,40 @@ class ExecutionTracker:
                 "error_message": self._error_message,
             }
 
-    def wait_changed(self, last_seqno, last_sent, timeout, closed=lambda: False):
-        """Wait until the state is newer than last_seqno, and at least MIN_PUBLISH_INTERVAL after last_sent (a
-        time.monotonic() value). Return True if it changed, False on timeout or when closed() becomes true.
+    def publish_delay(self, last_seqno, last_sent, deadline, now=None):
+        """How long a client that was last sent last_seqno, at last_sent (a time.monotonic() value), waits before it
+        is sent the state again: 0 to send it now. It is sent when the state is newer, at least MIN_PUBLISH_INTERVAL
+        after last_sent, or unchanged at deadline (a heartbeat).
 
-        Line changes bump the seqno without notifying (that would cost a lock per line), so while a procedure runs
-        the state is polled every MIN_PUBLISH_INTERVAL."""
-        end = time.monotonic() + timeout
-        with self._cond:
-            while True:
-                if closed():
-                    return False
-                now = time.monotonic()
-                if self._seq != last_seqno:
-                    wait = MIN_PUBLISH_INTERVAL - (now - last_sent)
-                    if wait <= 0:
-                        return True
-                    self._cond.wait(wait)
-                    continue
-                remaining = end - now
-                if remaining <= 0:
-                    return False
-                if self._run_state == RUN_STATE_RUNNING:
-                    remaining = min(remaining, MIN_PUBLISH_INTERVAL)
-                self._cond.wait(remaining)
+        Line changes bump the seqno without calling the listeners (that would cost a lock per line), so while a
+        procedure runs the client checks again every MIN_PUBLISH_INTERVAL."""
+        if now is None:
+            now = time.monotonic()
+        if self._seq != last_seqno:
+            return max(0.0, MIN_PUBLISH_INTERVAL - (now - last_sent))
+        remaining = deadline - now
+        if remaining <= 0:
+            return 0.0
+        if self._run_state == RUN_STATE_RUNNING:
+            return min(remaining, MIN_PUBLISH_INTERVAL)
+        return remaining
 
-    def notify(self):
-        """Wake waiting clients (a generator was closed)"""
+    def add_listener(self, listener):
+        """Call listener() when a run begins or ends. It is called in the thread that made the change (such as the
+        procedure's run thread), so it must return quickly: pass the work to another thread."""
         with self._cond:
-            self._cond.notify_all()
+            self._listeners = self._listeners + [listener]
+
+    def remove_listener(self, listener):
+        with self._cond:
+            self._listeners = [x for x in self._listeners if x is not listener]
+
+    def _call_listeners(self):
+        for listener in self._listeners:
+            try:
+                listener()
+            except Exception:
+                traceback.print_exc()
 
     # --- Blockly statement markers (called from compiled Blockly procedures) ---
 

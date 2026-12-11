@@ -23,7 +23,7 @@ from pyri.sandbox.execution_state import (
     ExecutionTracker,
     PyriSandboxStoppedError,
 )
-from pyri.sandbox.pyri_sandbox import PyriSandbox
+from pyri.sandbox.pyri_sandbox import PyriSandbox, PyriSandboxExecutionStateGenerator
 from pyri.sandbox.restricting_transformer import PyriRestrictingNodeTransformer
 from pyri.sandbox.user_modules import UserModuleRegistry
 
@@ -381,19 +381,25 @@ def test_settrace_left_alone(tracker):
     assert seen == [dummy_trace]
 
 
-def test_wait_changed(tracker):
+def test_publish_delay_and_listeners(tracker):
+    from pyri.sandbox.execution_state import MIN_PUBLISH_INTERVAL
+
     seq = tracker.seqno
-    t0 = time.monotonic()
-    assert tracker.wait_changed(seq, 0.0, 0.2) is False
-    assert time.monotonic() - t0 >= 0.15
-    threading.Timer(0.1, lambda: tracker.begin_run("x", 1)).start()
-    assert tracker.wait_changed(seq, 0.0, 5) is True
+    now = time.monotonic()
+    # Idle and unchanged: wait for the heartbeat deadline, then send
+    assert tracker.publish_delay(seq, now, now + 10, now) == pytest.approx(10)
+    assert tracker.publish_delay(seq, now - 20, now - 1, now) == 0
+    calls = []
+    tracker.add_listener(lambda: calls.append(tracker.seqno))
+    tracker.begin_run("x", 1)
+    assert calls == [seq + 1]
+    # Changed: at most every MIN_PUBLISH_INTERVAL
+    assert tracker.publish_delay(seq, now, now + 10, now) == pytest.approx(MIN_PUBLISH_INTERVAL)
+    assert tracker.publish_delay(seq, now - 1, now + 10, now) == 0
+    # Running and unchanged: check again every MIN_PUBLISH_INTERVAL (lines don't call the listeners)
+    assert tracker.publish_delay(tracker.seqno, now, now + 10, now) == pytest.approx(MIN_PUBLISH_INTERVAL)
     tracker.end_run(RUN_STATE_COMPLETED)
-    closed = [False]
-    threading.Timer(0.1, lambda: (closed.__setitem__(0, True), tracker.notify())).start()
-    t0 = time.monotonic()
-    assert tracker.wait_changed(tracker.seqno, 0.0, 5, lambda: closed[0]) is False
-    assert time.monotonic() - t0 < 2
+    assert len(calls) == 2
 
 
 # --- restricting transformer and builtins ---
@@ -496,6 +502,22 @@ class _FakeDeviceManager:
         return self.var_storage
 
 
+def _next(gen, timeout=15):
+    """The generator's next value, through AsyncNext as Robot Raconteur calls it"""
+    done = threading.Event()
+    out = {}
+
+    def handler(ret, err):
+        out["ret"], out["err"] = ret, err
+        done.set()
+
+    gen.AsyncNext(handler)
+    assert done.wait(timeout), "AsyncNext did not complete"
+    if out["err"] is not None:
+        raise out["err"]
+    return out["ret"]
+
+
 @pytest.fixture
 def sandbox():
     node = RR.RobotRaconteurNode()
@@ -552,13 +574,13 @@ def test_service_python_procedure_and_user_module(sandbox, gate):
         "procedure", "main", ["procedure:pyri"], "def main():\n    a = 1\n    cell.wait()\n    print('done')\n"
     )
     state_gen = sandbox.getf_execution_state()
-    first = state_gen.Next()
+    first = _next(state_gen)
     assert first.run_state == RUN_STATE_IDLE
     t, out = _start(sandbox, "main")
     deadline = time.monotonic() + 10
     frames = []
     while time.monotonic() < deadline:
-        s = state_gen.Next()
+        s = _next(state_gen)
         frames = [(f.source_type, f.source_name, f.function_name, f.line_number) for f in s.frames]
         if len(frames) == 2:
             break
@@ -568,9 +590,9 @@ def test_service_python_procedure_and_user_module(sandbox, gate):
     gate.set()
     t.join(10)
     assert "result" in out, out
-    s = state_gen.Next()
+    s = _next(state_gen)
     while s.run_state == RUN_STATE_RUNNING:
-        s = state_gen.Next()
+        s = _next(state_gen)
     assert s.run_state == RUN_STATE_COMPLETED and len(s.frames) == 0
     state_gen.Close()
 
@@ -647,19 +669,35 @@ def test_service_error_state(sandbox):
 
 def test_execution_state_generator_close(sandbox):
     gen = sandbox.getf_execution_state()
-    gen.Next()
+    _next(gen)
+    done = threading.Event()
     result = {}
 
-    def wait():
-        t0 = time.monotonic()
-        try:
-            gen.Next()
-        except RR.StopIterationException:
-            result["stopped"] = time.monotonic() - t0
+    def handler(ret, err):
+        result["ret"], result["err"] = ret, err
+        done.set()
 
-    th = threading.Thread(target=wait)
-    th.start()
+    # AsyncNext returns at once: the request waits with no thread
+    t0 = time.monotonic()
+    gen.AsyncNext(handler)
+    assert time.monotonic() - t0 < 0.1 and not done.is_set()
+    # Only one Next at a time
+    with pytest.raises(RR.InvalidOperationException):
+        _next(gen)
     time.sleep(0.2)
     gen.Close()
-    th.join(5)
-    assert "stopped" in result and result["stopped"] < 3
+    assert done.wait(5)
+    assert isinstance(result["err"], RR.StopIterationException)
+    with pytest.raises(RR.StopIterationException):
+        _next(gen)
+
+
+def test_execution_state_generator_heartbeat(sandbox, monkeypatch):
+    monkeypatch.setattr(PyriSandboxExecutionStateGenerator, "HEARTBEAT", 0.3)
+    gen = sandbox.getf_execution_state()
+    first = _next(gen)
+    t0 = time.monotonic()
+    again = _next(gen)
+    assert 0.2 < time.monotonic() - t0 < 3
+    assert again.seqno == first.seqno
+    gen.Close()

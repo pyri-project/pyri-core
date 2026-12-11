@@ -360,30 +360,119 @@ class PyriSandboxOutputGenerator:
 
 class PyriSandboxExecutionStateGenerator:
     """getf_execution_state: the first Next returns the current state, later ones wait until it changes (at most every
-    MIN_PUBLISH_INTERVAL while a procedure runs), or return it unchanged after 10 s"""
+    MIN_PUBLISH_INTERVAL while a procedure runs), or return it unchanged after HEARTBEAT seconds.
+
+    Next is asynchronous (AsyncNext), so a waiting client holds no thread: the request is kept until the tracker's
+    listener (a run began or ended) or a node timer (the poll while a procedure runs, or the heartbeat) sends the
+    state, from the node's thread pool."""
+
+    HEARTBEAT = 10.0
 
     def __init__(self, parent):
         self._parent = parent
+        self._node = parent._node
+        self._tracker = parent._tracker
+        self._lock = threading.Lock()
         self._last_seqno = None
         self._last_sent = 0.0
         self._closed = False
+        # The waiting AsyncNext: its handler, and when it is sent the state unchanged
+        self._handler = None
+        self._deadline = 0.0
+        self._timer = None
+        self._timer_due = None
+        self._tracker.add_listener(self._changed)
 
-    def Next(self):
-        tracker = self._parent._tracker
-        if self._closed:
-            raise RR.StopIterationException("")
-        if self._last_seqno is not None:
-            tracker.wait_changed(self._last_seqno, self._last_sent, 10.0, lambda: self._closed)
+    def AsyncNext(self, handler):
+        with self._lock:
             if self._closed:
-                raise RR.StopIterationException("")
-        ret = self._parent._execution_state()
-        self._last_seqno = ret.seqno
-        self._last_sent = time.monotonic()
-        return ret
+                err = RR.StopIterationException("")
+            elif self._handler is not None:
+                err = RR.InvalidOperationException("Next is already waiting")
+            else:
+                err = None
+                self._handler = handler
+                self._deadline = time.monotonic() + self.HEARTBEAT
+        if err is not None:
+            handler(None, err)
+            return
+        self._check()
+
+    def _changed(self):
+        # In the thread that changed the state (such as the procedure's run thread): send from the thread pool
+        try:
+            self._node.PostToThreadPool(self._check)
+        except Exception:
+            pass  # The node is shutting down
+
+    def _check(self, *args):
+        """Send the state to the waiting AsyncNext if it is due, else check again when it will be"""
+        with self._lock:
+            handler = self._handler
+            if handler is None:
+                return
+            if not self._closed:
+                if self._last_seqno is not None:
+                    delay = self._tracker.publish_delay(self._last_seqno, self._last_sent, self._deadline)
+                    if delay > 0:
+                        self._arm_timer(delay)
+                        return
+                try:
+                    ret = self._parent._execution_state()
+                except Exception as e:
+                    self._handler = None
+                    ret, err = None, e
+                else:
+                    self._handler = None
+                    self._last_seqno = ret.seqno
+                    self._last_sent = time.monotonic()
+                    err = None
+            else:
+                self._handler = None
+                ret, err = None, RR.StopIterationException("")
+        handler(ret, err)
+
+    def _arm_timer(self, delay):
+        """A one-shot node timer that calls _check after delay seconds (unless an earlier one is armed). Holds
+        self._lock."""
+        due = time.monotonic() + delay
+        if self._timer is not None and self._timer_due is not None and self._timer_due <= due:
+            return
+        self._stop_timer()
+
+        def fired(ev):
+            with self._lock:
+                if self._timer is timer:
+                    self._timer = None
+                    self._timer_due = None
+            self._check()
+
+        try:
+            timer = self._node.CreateTimer(max(delay, 0.001), fired, True)
+            self._timer = timer
+            self._timer_due = due
+            timer.Start()
+        except Exception:
+            traceback.print_exc()
+            self._timer = None
+            self._timer_due = None
+
+    def _stop_timer(self):
+        if self._timer is not None:
+            try:
+                self._timer.TryStop()
+            except Exception:
+                pass
+            self._timer = None
+            self._timer_due = None
 
     def Close(self):
-        self._closed = True
-        self._parent._tracker.notify()
+        with self._lock:
+            self._closed = True
+            self._stop_timer()
+        self._tracker.remove_listener(self._changed)
+        # A waiting AsyncNext ends with StopIteration
+        self._check()
 
     def Abort(self):
         self.Close()
