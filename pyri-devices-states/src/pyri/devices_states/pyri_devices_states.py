@@ -244,6 +244,8 @@ class PyriDevicesStatesActiveDevice:
         return self._nickname
 
     async def get_extended_device_info(self, timeout=1):
+        # The adapters may not exist yet if the device connected since the last refresh_devices pass
+        self.refresh_types()
         with self._lock:
             a = list(self._adapters.values())
 
@@ -264,6 +266,11 @@ class PyriDevicesStatesActiveDevice:
         if not res:
             device_state.connected = False
             return device_state
+        if not self._adapters and not self._checked_adapter_types:
+            # The device connected since the last refresh_devices pass (every second). Create its adapters before
+            # reporting it connected: clients fetch the extended device info once it is connected and keep it, so
+            # an info fetched before the adapters exist would stay empty (no RobotInfo for the jog panel).
+            self.refresh_types()
         device_state.connected = True
         ready = True
         error = False
