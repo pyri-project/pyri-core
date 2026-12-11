@@ -38,12 +38,62 @@ class PyriBlocklyEditorComponent(PyriVue):
         )
         self._workspace_changed_proxy = create_proxy(self._workspace_changed)
         self._workspace = None
+        self._execution_listener = None
+        self._execution_highlighted = False
+        self._execution_warning_block = None
 
     def _workspace_changed(self, evt):
         # Selecting, scrolling or opening the toolbox changes nothing that's saved
         if getattr(evt, "isUiEvent", False):
             return
         self._modified.update()
+        # An edit clears the error mark of the last run
+        self._clear_execution_warning()
+
+    def _clear_execution_warning(self):
+        if self._execution_warning_block is None or self._workspace is None:
+            self._execution_warning_block = None
+            return
+        try:
+            block = self._workspace.getBlockById(self._execution_warning_block)
+            if block:
+                block.setWarningText(None)
+        except Exception:
+            pass  # The block was deleted
+        self._execution_warning_block = None
+
+    def _execution_state_changed(self, state):
+        """Highlight the running block of this procedure, and mark the block of an error"""
+        if self._workspace is None:
+            return
+        loc = self.core.execution_monitor.locations(state, "procedure", self._procedure_name)
+        kind = loc["kind"]
+        if kind is not None:
+            # A new run clears the error mark of the last one
+            self._clear_execution_warning()
+        if self._execution_highlighted:
+            self._workspace.highlightBlock(None)
+            self._execution_highlighted = False
+        if kind is None:
+            return
+        frames = loc["callers"] + [loc["current"]]
+        for f in frames:
+            if f["block_ids"]:
+                block_id = f["block_ids"][-1]
+                if self._workspace.getBlockById(block_id):
+                    self._workspace.highlightBlock(block_id, True)
+                    self._execution_highlighted = True
+        current_ids = loc["current"]["block_ids"]
+        if kind in ("error", "stopped") and current_ids:
+            block = self._workspace.getBlockById(current_ids[-1])
+            if block:
+                block.setWarningText(loc["message"] if kind == "error" else "Stopped here")
+                self._execution_warning_block = current_ids[-1]
+
+    def _remove_execution_listener(self):
+        if self._execution_listener is not None:
+            self.core.execution_monitor.remove_listener(self._execution_listener)
+            self._execution_listener = None
 
     def _remove_workspace_listener(self):
         if self._workspace is not None:
@@ -70,6 +120,7 @@ class PyriBlocklyEditorComponent(PyriVue):
     def before_destroy(self):
         super().before_destroy()
         self._save_shortcut.destroy()
+        self._remove_execution_listener()
         self._remove_workspace_listener()
         self._workspace_changed_proxy.destroy()
         if self._select_name_proxy is not None:
@@ -113,6 +164,10 @@ class PyriBlocklyEditorComponent(PyriVue):
             self._remove_workspace_listener()
             self._workspace = iframe.blockly_workspace
             self._workspace.addChangeListener(self._workspace_changed_proxy)
+            # Highlight the running block
+            self._remove_execution_listener()
+            self._execution_listener = self._execution_state_changed
+            self.core.execution_monitor.add_listener(self._execution_listener)
         except:
             traceback.print_exc()
 

@@ -5,6 +5,41 @@
     <title>PyRI Editor</title>
     <link rel="stylesheet" data-name="vs/editor/editor.main" href="/deps/monaco-editor/dev/vs/editor/editor.main.css">
     <script src="/deps/jquery/dist/jquery.min.js"></script>
+    <style>
+        /* The running procedure's position (setExecutionHighlight), in the editor theme's colors: Monaco sets each
+           theme color as a --vscode-* variable on .monaco-editor. Running line: warning color; calling lines: info
+           color; error: error color; stopped: the inactive selection. High contrast themes add their border. */
+        .pyri-exec-current, .pyri-exec-caller, .pyri-exec-error, .pyri-exec-stopped {
+            outline: 1px solid var(--vscode-contrastActiveBorder, transparent);
+            outline-offset: -1px;
+        }
+        .pyri-exec-current {
+            background: color-mix(in srgb, var(--vscode-editorWarning-foreground, #cca700) 25%, transparent);
+        }
+        .pyri-exec-caller {
+            background: color-mix(in srgb, var(--vscode-editorInfo-foreground, #3794ff) 18%, transparent);
+        }
+        .pyri-exec-error {
+            background: color-mix(in srgb, var(--vscode-editorError-foreground, #f14c4c) 28%, transparent);
+        }
+        .pyri-exec-stopped {
+            background: var(--vscode-editor-inactiveSelectionBackground, rgba(128, 128, 128, 0.3));
+        }
+        .pyri-exec-current-glyph::before, .pyri-exec-caller-glyph::before,
+        .pyri-exec-error-glyph::before, .pyri-exec-stopped-glyph::before {
+            content: "\25B6"; display: block; text-align: center; font-size: 12px;
+        }
+        .pyri-exec-current-glyph::before { color: var(--vscode-editorWarning-foreground, #cca700); }
+        /* Monaco 0.34's high contrast dark theme has a malformed editorWarning.foreground ('#FFD37'): its warning
+           border color instead */
+        .monaco-editor.hc-black .pyri-exec-current {
+            background: color-mix(in srgb, var(--vscode-editorWarning-border, #ffcc00) 35%, transparent);
+        }
+        .monaco-editor.hc-black .pyri-exec-current-glyph::before { color: var(--vscode-editorWarning-border, #ffcc00); }
+        .pyri-exec-caller-glyph::before { color: var(--vscode-editorInfo-foreground, #3794ff); }
+        .pyri-exec-error-glyph::before { content: "\2716"; color: var(--vscode-editorError-foreground, #f14c4c); }
+        .pyri-exec-stopped-glyph::before { content: "\25A0"; color: var(--vscode-editorLineNumber-foreground, #858585); }
+    </style>
 </head>
 <body style="height:100%;overflow-y:hidden;margin:unset">
 <div id="container" style="border:1px solid black;height:100%"></div>

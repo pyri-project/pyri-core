@@ -10,6 +10,7 @@ import traceback
 from pyri.util.robotraconteur import robotraconteur_data_to_plain
 import jinja2
 from .js_loader import JsLoader
+from .execution_monitor import SandboxExecutionMonitor
 import importlib.resources
 from .util import to_js2
 import time
@@ -74,6 +75,7 @@ class PyriWebUIBrowser:
         self._last_device_infos_refresh = 0.0
 
         self.js_loader = self.create_js_loader()
+        self._execution_monitor = SandboxExecutionMonitor(self)
         # Set when the loading screen is hidden
         self._loaded = False
 
@@ -127,6 +129,11 @@ class PyriWebUIBrowser:
     @property
     def device_manager(self):
         return self._device_manager
+
+    @property
+    def execution_monitor(self) -> SandboxExecutionMonitor:
+        """The sandbox's execution state (the running procedure's line or block), shared by the editors"""
+        return self._execution_monitor
 
     @property
     def loaded(self) -> bool:

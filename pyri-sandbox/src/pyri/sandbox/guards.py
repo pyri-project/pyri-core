@@ -47,6 +47,10 @@ class PyriGuards:
         del self.safe_builtins["same_type"]
         del self.safe_builtins["test"]
         del self.safe_builtins["reorder"]
+        # Exceptions that are not Exception subclasses: catching them could swallow the sandbox's stop. The
+        # restricting transformer refuses them in except clauses; removing them here also blocks aliases.
+        for name in ("BaseException", "GeneratorExit", "KeyboardInterrupt", "SystemExit"):
+            self.safe_builtins.pop(name, None)
 
         self.safe_builtins["setattr"] = self.guarded_setattr
         self.safe_builtins["delattr"] = self.guarded_delattr
