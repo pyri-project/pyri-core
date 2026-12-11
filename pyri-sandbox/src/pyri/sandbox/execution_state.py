@@ -834,6 +834,9 @@ def _scope(e, scope):
         if e.blockly is not None:
             # Only the workspace variables, by their Blockly names: no generator helpers (such as i_list)
             return [(k, e.blockly[k], v) for k, v in items if k in e.blockly]
+        if e.source_type == "procedure":
+            # Procedures can't use names starting with _: those are RestrictedPython's helpers (such as _print)
+            return [(k, k, v) for k, v in items if not k.startswith("_")]
         return [(k, k, v) for k, v in items if not k.startswith("__")]
     if scope == "globals" and e.source_type == "user_module":
         return [(k, k, v) for k, v in frame.f_globals.items() if not k.startswith("__") and _is_plain_object(v)]

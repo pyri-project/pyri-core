@@ -117,6 +117,8 @@ def test_breakpoint_variables_and_resume(sandbox):
     v = _vars(sandbox, s)
     assert v["a"].value == "1" and v["a"].type_name == "int" and not v["a"].expandable
     assert v["b"].expandable and "c" not in v
+    # RestrictedPython's helpers (such as _print) are hidden
+    assert sorted(v) == ["a", "b"]
     b = _vars(sandbox, s, v["b"].path)
     assert list(b) == ["['k']"] and b["['k']"].expandable
     k = _vars(sandbox, s, b["['k']"].path)

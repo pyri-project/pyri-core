@@ -1,8 +1,7 @@
 <div v-if="debug_run_state == 'paused'" class="pyri-debug-pane">
     <div class="pyri-debug-banner alert alert-warning mb-0 py-1 px-2" role="status">
         <i class="fas fa-pause-circle"></i>
-        Paused at <b class="pyri-debug-location">{{ debug_paused_text }}</b><span v-if="debug_by_debugger" class="pyri-debug-by-debugger"> (by debugger)</span>
-        <span class="pyri-debug-motion-note">: robot motion is not held</span>
+        Paused at <b class="pyri-debug-location">{{ debug_paused_text }}</b><span v-if="debug_by_debugger" class="pyri-debug-by-debugger"> (by debugger)</span><span class="pyri-debug-motion-note">: robot motion is not held</span>
         <b-button size="sm" variant="success" class="pyri-debug-continue ml-2" @click="debug_continue"><i class="fa fa-play"></i> Continue</b-button>
         <b-button size="sm" variant="info" class="pyri-debug-step-banner" @click="debug_step"><i class="fas fa-shoe-prints"></i> Step</b-button>
         <b-button size="sm" variant="danger" class="pyri-debug-stop" @click="debug_stop"><i class="fa fa-stop"></i> Stop</b-button>
