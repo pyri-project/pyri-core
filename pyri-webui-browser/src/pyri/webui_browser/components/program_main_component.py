@@ -35,6 +35,8 @@ class PyriProgramMainComponent(PyriVue):
     edit_step_procedure_args = vue_data("")
     edit_step_next_steps = vue_data("")
     start_marker_highlight_class = vue_data("")
+    # The procedure of the current step is paused in the sandbox's debugger: its pause reason, or ""
+    procedure_paused_reason = vue_data("")
 
     def __init__(self):
         super().__init__()
@@ -338,6 +340,38 @@ class PyriProgramMainComponent(PyriVue):
         except:
             traceback.print_exc()
 
+    @staticmethod
+    def _procedure_paused_reason(program_master_state):
+        (
+            """The pause reason when program master reports its step's procedure paused (extended procedure_paused),
+        else """
+            ""
+        )
+        try:
+            extended = program_master_state.extended
+            if not extended or "procedure_paused" not in extended:
+                return ""
+            paused = extended["procedure_paused"].data
+            if not len(paused) or not paused[0]:
+                return ""
+            reason = extended.get("procedure_pause_reason")
+            return str(reason.data) if reason is not None and reason.data else "pause"
+        except Exception:
+            traceback.print_exc()
+            return ""
+
+    async def _resume_procedure(self):
+        try:
+            c = self.core.device_manager.get_device_subscription("sandbox").GetDefaultClient()
+            debug = await c.async_get_debug(None)
+            await debug.async_resume(None)
+        except Exception:
+            dialogs.alert(f"Continue failed:\n\n{traceback.format_exc()}")
+
+    @vue_method
+    def resume_procedure(self, evt=None):
+        self.core.create_task(self._resume_procedure())
+
     async def run(self):
         await asyncio.sleep(0.1)
 
@@ -357,6 +391,7 @@ class PyriProgramMainComponent(PyriVue):
                     if program_master_state is not None:
                         current_step_uuid = str(rr_uuid_to_py_uuid(program_master_state.current_step))
                         flags = program_master_state.program_state_flags
+                        self.procedure_paused_reason = self._procedure_paused_reason(program_master_state)
                         if (flags & 0x2) != 0:
                             step_class = "bg-danger"
                         elif (flags & 0x10) != 0:
