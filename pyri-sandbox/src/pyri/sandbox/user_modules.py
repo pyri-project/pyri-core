@@ -12,12 +12,13 @@ import importlib.util
 import re
 import sys
 import threading
-import traceback
 from typing import Callable, Dict, List
 
 from pyri.plugins.blockly import PyriBlocklyBlock, add_blockly_block, add_blockly_category
 from pyri.sandbox_context import PyriSandboxContext, call_procedure
 from pyri import user_module as um
+
+from .diagnostics import Diagnostic, exception_diagnostic, function_line
 
 USER_MODULE_DEVICE = "user_module"
 USER_MODULE_TAG = "user_module:python"
@@ -145,7 +146,7 @@ class UserModuleRegistry:
         self._code_hook = code_hook
         self.wheel_modules = dict(get_wheel_user_modules() if wheel_modules is None else wheel_modules)
         self.modules = {}
-        self.diagnostics: List[str] = []
+        self.diagnostics: List[Diagnostic] = []
         self.sandbox_functions: Dict[str, Callable] = {}
         self.sandbox_function_infos: Dict[str, um.SandboxFunctionInfo] = {}
         self.sandbox_function_modules: Dict[str, str] = {}
@@ -212,13 +213,13 @@ class UserModuleRegistry:
         package = None
         for name in sorted(self.wheel_modules):
             if not is_valid_module_name(name):
-                self.diagnostics.append(f'User module "{name}" (package): invalid name')
+                self.diagnostics.append(Diagnostic(f'User module "{name}" (package): invalid name'))
                 continue
             try:
                 module = importlib.import_module(self.wheel_modules[name])
-            except Exception:
+            except Exception as e:
                 self.diagnostics.append(
-                    f'User module "{name}" ({self.wheel_modules[name]}) failed to load:\n{traceback.format_exc()}'
+                    exception_diagnostic(e, f'User module "{name}" ({self.wheel_modules[name]}) failed to load')
                 )
                 continue
             # print() goes to the procedure output, as in stored modules (after the import: the module is cached)
@@ -231,22 +232,38 @@ class UserModuleRegistry:
         for name in sorted(self.sources):
             if name in self.wheel_modules:
                 self.diagnostics.append(
-                    f'User module "{name}": an installed package has a user module with this name, not loaded'
+                    Diagnostic(
+                        f'User module "{name}": an installed package has a user module with this name, not loaded',
+                        source_type="user_module",
+                        source_name=name,
+                    )
                 )
                 continue
             if not is_valid_module_name(name):
-                self.diagnostics.append(f'User module "{name}": invalid name, use lowercase letters, digits and _')
+                self.diagnostics.append(
+                    Diagnostic(
+                        f'User module "{name}": invalid name, use lowercase letters, digits and _',
+                        source_type="user_module",
+                        source_name=name,
+                    )
+                )
                 continue
             try:
                 self.modules[name] = importlib.import_module(f"{um.USER_MODULES_PACKAGE}.{name}")
             except BaseException as e:
                 if not isinstance(e, Exception):
                     raise
-                self.diagnostics.append(f'User module "{name}" failed to load:\n{traceback.format_exc()}')
+                self.diagnostics.append(
+                    exception_diagnostic(e, f'User module "{name}" failed to load', "user_module", name)
+                )
 
         for name, module in self.modules.items():
             if name in reserved:
-                self.diagnostics.append(f'User module "{name}": the name is already used by a procedure or function')
+                self.diagnostics.append(
+                    self._module_diagnostic(
+                        name, f'User module "{name}": the name is already used by a procedure or function'
+                    )
+                )
                 continue
             self.procedures[name] = {p.name: p for p in um.get_procedures(module, name)}
             for c_name, c_colour in um.get_blockly_categories(module):
@@ -254,12 +271,22 @@ class UserModuleRegistry:
             for f in um.get_sandbox_functions(module):
                 if f.name in reserved or f.name in self.sandbox_functions or f.name in self.modules:
                     self.diagnostics.append(
-                        f'User module "{name}": sandbox function "{f.name}" conflicts with another name, not loaded'
+                        self._module_diagnostic(
+                            name,
+                            f'User module "{name}": sandbox function "{f.name}" conflicts with another name, not loaded',
+                            function_line(f.func),
+                        )
                     )
                     continue
                 self.sandbox_functions[f.name] = f.func
                 self.sandbox_function_infos[f.name] = f
                 self.sandbox_function_modules[f.name] = name
+
+    def _module_diagnostic(self, name, message, line=0) -> Diagnostic:
+        """A diagnostic about user module name: on its source (at line) if it is a stored module"""
+        if name in self.sources and name not in self.wheel_modules:
+            return Diagnostic(message, source_type="user_module", source_name=name, line=line)
+        return Diagnostic(message)
 
     def module_proxies(self):
         return {
@@ -288,7 +315,13 @@ class UserModuleRegistry:
                     blocks, category=f.category, blockly_json=f.blockly, sandbox_function=(f.func, *f.fields)
                 )
             except Exception as e:
-                self.diagnostics.append(f'Sandbox function "{f.name}": invalid Blockly block: {e}')
+                self.diagnostics.append(
+                    self._module_diagnostic(
+                        self.sandbox_function_modules.get(f.name),
+                        f'Sandbox function "{f.name}": invalid Blockly block: {e}',
+                        function_line(f.func),
+                    )
+                )
         return blocks
 
     def blockly_category_objects(self):
@@ -330,6 +363,10 @@ def stored_procedure_info(name, kind, src) -> dict:
                         break
     except Exception as e:
         info["error"] = f"Could not read the procedure: {e}"
+        if isinstance(e, SyntaxError):
+            # For the diagnostic (_SandboxLists removes them from the listing)
+            info["error_line"] = e.lineno or 0
+            info["error_column"] = e.offset or 0
     return info
 
 
