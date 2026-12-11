@@ -386,8 +386,12 @@ The name of the function being called is checked by the "Name" node.
 
 PyRI allows for calling two special functions to track blockly execution:
 
-* _begin_blockly_statement_
-* _end_blockly_statement_
+* `_begin_blockly_statement_(block_id)`
+* `_end_blockly_statement_(block_id)`
+
+The sandbox compiles Blockly procedures with these calls around each statement block, so it knows which block is
+running (the editors highlight it). They mean "current block", not a strict pairing: `break`, `continue` and `return`
+leave a block without its end call, and a loop's begin call comes again before each next iteration.
 
 The guard function `_check_return_value_()` is used on the return value to check the return
 from the function.
@@ -604,6 +608,10 @@ The guard function `_check_assign_name_()` is used to prevent overwriting global
 
 The guard function `_check_assign_name_()` is used to prevent overwriting global variables when catching exceptions.
 
+`except` clauses can't name `BaseException`, `GeneratorExit`, `KeyboardInterrupt` or `SystemExit`, alone or in a tuple:
+catching them could swallow the sandbox's stop, which is a `BaseException`. A bare `except:` is compiled as
+`except Exception:`. The four types are also not in the procedure builtins, so they can't be reached by another name.
+
 #### With
 
 * RestrictedPython: Restricted
@@ -734,7 +742,7 @@ PyRI is always compiled as a module.
 
 The previous section defines the policy of each AST Node type. While precise, this does not provide much insight into how the behavior is affected. This section provides a human-readable list of how these policies restrict the Python language.
 
-1. Names beginning or ending with underscores are protected, and cannot be read, written, or deleted. Exception is __begin_blockly_statement and __end_blockly_statement can be called to mark the execution progress of Blockly code.
+1. Names beginning or ending with underscores are protected, and cannot be read, written, or deleted. Exception is `_begin_blockly_statement_` and `_end_blockly_statement_` can be called to mark the execution progress of Blockly code.
 2. The names "print", "printed", "builtins", and "breakpoint" are protected
 3. `PrintCollector` is used to capture print statements instead of sending to `stdout`
 4. The star operator for `*args` and `*kwargs` is denied

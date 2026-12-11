@@ -305,6 +305,29 @@ class PyriRestrictingNodeTransformer(RestrictingNodeTransformer):
         ret_node = super().visit_For(node)
         return self.check_assign_name(node, ret_node)
 
+    # Exceptions that are not Exception subclasses. Catching them could swallow the sandbox's stop
+    # (PyriSandboxStoppedError is a BaseException), so procedures can't name them in except clauses; they are also left
+    # out of the procedure builtins, so an alias can't reach them.
+    forbidden_except_types = ("BaseException", "GeneratorExit", "KeyboardInterrupt", "SystemExit")
+
+    def visit_ExceptHandler(self, node):
+        """
+        A bare except catches Exception, and except clauses can't name exceptions that are not Exception subclasses
+        """
+        if node.type is None:
+            node.type = ast.Name(id="Exception", ctx=ast.Load())
+            copy_locations(node.type, node)
+        else:
+            types = node.type.elts if isinstance(node.type, ast.Tuple) else [node.type]
+            for t in types:
+                if isinstance(t, ast.Name) and t.id in self.forbidden_except_types:
+                    self.error(
+                        node,
+                        f'"except {t.id}" is not allowed in procedures, catch Exception instead (catching {t.id} '
+                        "would also catch the sandbox's stop)",
+                    )
+        return super().visit_ExceptHandler(node)
+
     def visit_Try(self, node):
         """
         Check the assigned names of exceptions

@@ -139,13 +139,22 @@
         JSON.parse(blocksJson).forEach(loadBlock);
     };
 
-    globalThis.pyri_compile = function (srcJson) {
+    // statementMarkers: wrap each statement block in _begin_blockly_statement_('<block id>') and
+    // _end_blockly_statement_('<block id>') calls, so the sandbox knows which block is running. They mean "current
+    // block", not a strict pairing: break, continue and return leave a block without its end call.
+    globalThis.pyri_compile = function (srcJson, statementMarkers) {
         Blockly.Events.disable();
         const workspace = new Blockly.Workspace();
+        if (statementMarkers) {
+            generator.STATEMENT_PREFIX = '_begin_blockly_statement_(%1)\n';
+            generator.STATEMENT_SUFFIX = '_end_blockly_statement_(%1)\n';
+        }
         try {
             Blockly.serialization.workspaces.load(JSON.parse(srcJson), workspace);
             return generator.workspaceToCode(workspace);
         } finally {
+            generator.STATEMENT_PREFIX = null;
+            generator.STATEMENT_SUFFIX = null;
             workspace.dispose();
             Blockly.Events.enable();
             __pyri_drain_timers();

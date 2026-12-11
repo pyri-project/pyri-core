@@ -58,8 +58,10 @@ def _module_print(*objects, sep=" ", end="\n", file=None, flush=False):
 class UserModuleFinder(importlib.abc.MetaPathFinder, importlib.abc.Loader):
     """Finds pyri_user_modules.<name> in a dict of module sources"""
 
-    def __init__(self, sources: Dict[str, str]):
+    def __init__(self, sources: Dict[str, str], code_hook: Callable = None):
         self._sources = sources
+        # Called with each module's compiled code before it runs (the sandbox instruments it for its execution trap)
+        self._code_hook = code_hook
 
     def find_spec(self, fullname, path, target=None):
         if fullname == um.USER_MODULES_PACKAGE:
@@ -78,6 +80,8 @@ class UserModuleFinder(importlib.abc.MetaPathFinder, importlib.abc.Loader):
             return
         name = module.__name__[len(um.USER_MODULES_PACKAGE) + 1 :]
         code = compile(self._sources[name], f"<user_module {name}>", "exec")
+        if self._code_hook is not None:
+            self._code_hook(code)
         module.__dict__["print"] = _module_print
         exec(code, module.__dict__)
 
@@ -133,10 +137,12 @@ class UserModuleRegistry:
 
     sources: the stored modules' source, by name. wheel_modules: the modules of installed packages, {name: module
     path}; by default, found with the pyri.user_modules entry points. Wheel modules are ordinary imports, cached by
-    Python like plugins; they are also importable as pyri_user_modules.<name>."""
+    Python like plugins; they are also importable as pyri_user_modules.<name>. code_hook: called with the compiled
+    code of each stored module before it runs."""
 
-    def __init__(self, sources: Dict[str, str], wheel_modules: Dict[str, str] = None):
+    def __init__(self, sources: Dict[str, str], wheel_modules: Dict[str, str] = None, code_hook: Callable = None):
         self.sources = dict(sources)
+        self._code_hook = code_hook
         self.wheel_modules = dict(get_wheel_user_modules() if wheel_modules is None else wheel_modules)
         self.modules = {}
         self.diagnostics: List[str] = []
@@ -149,12 +155,12 @@ class UserModuleRegistry:
         self._locked = False
 
     @classmethod
-    def from_variable_storage(cls, var_storage):
+    def from_variable_storage(cls, var_storage, code_hook: Callable = None):
         names = query_names(var_storage, USER_MODULE_DEVICE, [USER_MODULE_TAG])
         sources = {}
         for n in names:
             sources[n] = var_storage.getf_variable_value(USER_MODULE_DEVICE, n).data
-        return cls(sources)
+        return cls(sources, code_hook=code_hook)
 
     def enter(self, blocking=True):
         """Enter the registry; with blocking=False, return False instead of waiting for another run's modules"""
@@ -163,7 +169,7 @@ class UserModuleRegistry:
         self._locked = True
         try:
             self._remove_modules()
-            self._finder = UserModuleFinder(self.sources)
+            self._finder = UserModuleFinder(self.sources, self._code_hook)
             sys.meta_path.insert(0, self._finder)
         except BaseException:
             self.__exit__(None, None, None)
@@ -175,7 +181,7 @@ class UserModuleRegistry:
         self._locked = True
         try:
             self._remove_modules()
-            self._finder = UserModuleFinder(self.sources)
+            self._finder = UserModuleFinder(self.sources, self._code_hook)
             sys.meta_path.insert(0, self._finder)
         except BaseException:
             self.__exit__(None, None, None)

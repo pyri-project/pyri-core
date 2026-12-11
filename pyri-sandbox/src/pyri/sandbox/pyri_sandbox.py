@@ -14,6 +14,13 @@ from pyri.sandbox_context import call_procedure  # noqa: F401  (re-exported for 
 from pyri import user_module as um
 from pyri.plugins.blockly import get_all_blockly_categories, blockly_block_to_json, build_blockly_toolbox
 from pyri.plugins.sandbox_functions import sandbox_functions_info
+from .execution_state import (
+    ExecutionTracker,
+    PyriSandboxStoppedError,
+    RUN_STATE_COMPLETED,
+    RUN_STATE_ERROR,
+    RUN_STATE_STOPPED,
+)
 from .user_modules import (
     UserModuleRegistry,
     StoredProcedureProxy,
@@ -30,7 +37,6 @@ from .user_modules import (
 import json
 
 import copy
-import sys
 import traceback
 import time
 
@@ -93,6 +99,11 @@ class PyriSandbox:
 
         self._procedure_output_type = self._node.GetStructureType("tech.pyri.sandbox.ProcedureOutput")
         self._procedure_output_list_type = self._node.GetStructureType("tech.pyri.sandbox.ProcedureOutputList")
+
+        # Where the running procedure is (execution highlighting) and the stop trap
+        self._tracker = ExecutionTracker()
+        self._execution_state_type = self._node.GetStructureType("tech.pyri.sandbox.ProcedureExecutionState")
+        self._execution_frame_type = self._node.GetStructureType("tech.pyri.sandbox.ProcedureExecutionFrame")
 
         self._lists_lock = threading.Lock()
         self._lists = None
@@ -228,6 +239,7 @@ class PyriSandbox:
             self._blockly_compiler.close()
         except:
             pass
+        self._tracker.close()
 
     def _execution_complete(self, executor):
         with self._lock:
@@ -257,6 +269,34 @@ class PyriSandbox:
 
     def getf_output(self):
         return PyriSandboxOutputGenerator(self)
+
+    def getf_execution_state(self):
+        return PyriSandboxExecutionStateGenerator(self)
+
+    def _execution_state(self):
+        """The tracker's state as a ProcedureExecutionState"""
+        snap = self._tracker.snapshot()
+        ret = self._execution_state_type()
+        ret.seqno = snap["seqno"]
+        ret.run_state = snap["run_state"]
+        ret.procedure_name = snap["procedure_name"]
+        ret.procedure_run_number = snap["procedure_run_number"]
+        ret.error_message = snap["error_message"]
+        ret.pause_reason = ""
+        ret.pause_id = 0
+        # The debug object (pause, step, breakpoints, variables) is not implemented yet
+        ret.debug_supported = False
+        frames = []
+        for f in snap["frames"]:
+            fr = self._execution_frame_type()
+            fr.source_type = f["source_type"]
+            fr.source_name = f["source_name"]
+            fr.function_name = f["function_name"]
+            fr.line_number = int(f["line_number"])
+            fr.block_ids = list(f["block_ids"])
+            frames.append(fr)
+        ret.frames = frames
+        return ret
 
 
 class PyriSandboxOutputGenerator:
@@ -318,8 +358,35 @@ class PyriSandboxOutputGenerator:
             self.parent._output_evt.notify_all()
 
 
-class PyriSandboxStoppedError(BaseException):
-    pass
+class PyriSandboxExecutionStateGenerator:
+    """getf_execution_state: the first Next returns the current state, later ones wait until it changes (at most every
+    MIN_PUBLISH_INTERVAL while a procedure runs), or return it unchanged after 10 s"""
+
+    def __init__(self, parent):
+        self._parent = parent
+        self._last_seqno = None
+        self._last_sent = 0.0
+        self._closed = False
+
+    def Next(self):
+        tracker = self._parent._tracker
+        if self._closed:
+            raise RR.StopIterationException("")
+        if self._last_seqno is not None:
+            tracker.wait_changed(self._last_seqno, self._last_sent, 10.0, lambda: self._closed)
+            if self._closed:
+                raise RR.StopIterationException("")
+        ret = self._parent._execution_state()
+        self._last_seqno = ret.seqno
+        self._last_sent = time.monotonic()
+        return ret
+
+    def Close(self):
+        self._closed = True
+        self._parent._tracker.notify()
+
+    def Abort(self):
+        self.Close()
 
 
 class _SandboxLists:
@@ -406,6 +473,10 @@ class _ProcedureRun:
         g.update(registry.sandbox_functions)
         g.update(plugin_functions)
         g["_print_"] = print_collector
+        tracker = sandbox._tracker
+        g["_begin_blockly_statement_"] = tracker.begin_blockly_statement
+        g["_end_blockly_statement_"] = tracker.end_blockly_statement
+        self._tracker = tracker
         self._globals = g
 
     def blockly_blocks(self):
@@ -422,10 +493,13 @@ class _ProcedureRun:
         if "procedure:pyri" in tags:
             pyri_src = src.data
         elif "procedure:blockly" in tags:
-            pyri_src = self._sandbox._blockly_compiler.compile(name, src.data, self.blockly_blocks())
+            pyri_src = self._sandbox._blockly_compiler.compile(
+                name, src.data, self.blockly_blocks(), statement_markers=True
+            )
         else:
             raise AssertionError("Invalid procedure type (must be pyri or blockly)")
         byte_code = compile_restricted(pyri_src, f"<procedure {name}>", "exec", policy=_policy)
+        self._tracker.instrument(byte_code)
         g = dict(self._globals)
         exec(byte_code, g)
         fn = g.get(name)
@@ -495,11 +569,13 @@ class ExecuteProcedureGenerator:
             if self._is_stopped:
                 raise RR.OperationAbortedException("Procedure has been stopped")
 
-            old_trace = sys.gettrace()
             with self._parent._lock:
                 if self._parent._running:
                     raise RR.InvalidOperationException("Sandbox already running a procedure")
                 self._parent._running = True
+            tracker = self._parent._tracker
+            final_state = RUN_STATE_ERROR
+            error_message = ""
             try:
                 self._print_collector.print_event += self._local_print
                 with PyriSandboxContextScope(
@@ -509,10 +585,15 @@ class ExecuteProcedureGenerator:
                     self._action_runner,
                     procedure_name=self._procedure_name,
                 ):
+                    tracker.begin_run(self._procedure_name, self._run_number)
                     try:
-                        sys.settrace(self._pyri_sandbox_trace)
+                        if self._is_stopped:
+                            # Stopped between the checks above and begin_run
+                            tracker.stop()
                         # TODO: Execute in different thread
-                        with UserModuleRegistry.from_variable_storage(self._var_storage) as registry:
+                        with UserModuleRegistry.from_variable_storage(
+                            self._var_storage, code_hook=tracker.instrument
+                        ) as registry:
                             run = _ProcedureRun(self._parent, self._var_storage, registry, self._print_collector)
                             with self._parent._lists_lock:
                                 self._parent._active_registry = registry
@@ -522,11 +603,20 @@ class ExecuteProcedureGenerator:
                             fn(*args)
 
                         res = PyriSandboxContext.proc_result
-                    except BaseException:
+                    except PyriSandboxStoppedError:
+                        final_state = RUN_STATE_STOPPED
+                        raise
+                    except BaseException as e:
                         error_path = PyriSandboxContext.error_call_path
+                        if self._is_stopped:
+                            # Stop aborted an action: the procedure sees the action's error, but the run was stopped
+                            final_state = RUN_STATE_STOPPED
+                        else:
+                            error_message = f"{type(e).__name__}: {e}"
                         raise
 
                     assert isinstance(res, str) or res is None, "Result of procedure must be string"
+                    final_state = RUN_STATE_COMPLETED
 
                     ret = self._status_type()
                     # TODO: use constants
@@ -543,7 +633,7 @@ class ExecuteProcedureGenerator:
             except PyriSandboxStoppedError:
                 raise RR.OperationAbortedException("Procedure has been stopped")
             finally:
-                sys.settrace(old_trace)
+                tracker.end_run(final_state, error_message)
                 with self._parent._lists_lock:
                     self._parent._active_registry = None
                 self._parent._execution_complete(self)
@@ -577,17 +667,4 @@ class ExecuteProcedureGenerator:
                 return
         self._action_runner.abort()
         self._is_stopped = True
-
-    def _pyri_sandbox_trace(self, frame, event, arg):
-        if self._is_stopped:
-            raise PyriSandboxStoppedError()
-        # Procedure and user module code is also traced line by line, so a loop that calls no function can be
-        # stopped. Other code (plugins, libraries) is only checked when it calls a function, which is cheaper.
-        if event == "call" and frame.f_code.co_filename.startswith(("<procedure ", "<user_module ")):
-            return self._pyri_sandbox_local_trace
-        return None
-
-    def _pyri_sandbox_local_trace(self, frame, event, arg):
-        if self._is_stopped:
-            raise PyriSandboxStoppedError()
-        return self._pyri_sandbox_local_trace
+        self._parent._tracker.stop()

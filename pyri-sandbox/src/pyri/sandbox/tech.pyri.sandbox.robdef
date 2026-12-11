@@ -22,6 +22,15 @@ enum ProcedureOutputTypeCode
     debug
 end
 
+enum ProcedureRunStateCode
+    idle = 0,
+    running = 1,
+    completed,
+    error,
+    stopped,
+    paused
+end
+
 struct ProcedureExecutionStatus
     field ActionStatusCode action_status
     field string{list} printed
@@ -44,6 +53,35 @@ struct ProcedureOutputList
     field ProcedureOutput{list} output_list
 end
 
+# A procedure or stored user module frame on the call stack of the running procedure
+struct ProcedureExecutionFrame
+    # "procedure" or "user_module"
+    field string source_type
+    # The procedure or user module name
+    field string source_name
+    field string function_name
+    field int32 line_number
+    # The Blockly blocks running in this frame, outermost first: the last is the current block. Empty for Python.
+    field string{list} block_ids
+end
+
+# Where the sandbox is. While a procedure runs, frames is its call stack of procedure and user module frames,
+# outermost first. After an error or a stop, frames is where it happened, until the next run.
+struct ProcedureExecutionState
+    # Changes whenever the state changes
+    field uint64 seqno
+    field ProcedureRunStateCode run_state
+    field string procedure_name
+    field uint32 procedure_run_number
+    field ProcedureExecutionFrame{list} frames
+    field string error_message
+    # Reserved for debugging: why the run is paused, and an id that changes on each pause
+    field string pause_reason
+    field uint32 pause_id
+    # True if this sandbox supports debugging
+    field bool debug_supported
+end
+
 object PyriSandbox
 
     implements Device
@@ -55,6 +93,10 @@ object PyriSandbox
     function void stop_all()
 
     function ProcedureOutputList{generator} getf_output()
+
+    # The execution state: the first Next returns the current state, the next ones wait until it changes (at most
+    # every 50 ms while a procedure runs) or return it unchanged after 10 s. Frames are tracked on Python 3.12+ only.
+    function ProcedureExecutionState{generator} getf_execution_state()
 
     # What editors list, as JSON text. Built from the plugins, the user modules (variable storage device
     # user_module) and the stored procedures, and cached until a procedure or user module changes.
