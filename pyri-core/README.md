@@ -4,6 +4,8 @@
 
 # PyRI Robotics Programming Environment Core Module
 
+*An open-source, Python-based programming environment for industrial robots, PLCs and other automation devices, with AI-assisted programming through the Model Context Protocol (MCP).*
+
 The Python Restricted Industrial (PyRI) Robotics Programming Environment is designed to provide a simple, high-level programming environment for Open-Source ecosystems like Robot Raconteur and ROS. The objective is to allow engineers who are not software experts to access the powerful capabilities of these ecosystems. It provides a simple programming environment using Blockly, Restricted Python, and a top-level state machine. The Python Restricted Industrial Python dialect is a simplified subset of Python intended to be easier to use for novice programmers, to be more robust, and to be more verifiable than standard Python. This project also includes plans for a prototype teach pendant and runtime cabinet based on a Raspberry Pi, Surface Tablet, and NUC.
 
 PyRI was originally developed as the "Open Source Teach Pendant Programming Environment" under ARM Institute project ARM-TECH-19-01, and has since grown into a general-purpose robotics programming environment.
@@ -52,6 +54,14 @@ robotraconteur-mini-training-sim
 ```
 
 See https://github.com/robotraconteur/robotraconteur-mini-training-sim for more information. It is highly recommended that the training simulator be used to learn the PyRI software.
+
+## AI-Assisted Programming
+
+PyRI works with AI coding assistants such as Claude Code through [pyri-mcp](https://github.com/pyri-project/pyri-mcp), an optional [Model Context Protocol](https://modelcontextprotocol.io) server. An assistant connected to a running PyRI system can list the procedures, globals and sandbox functions, check out a PyRI procedure or user module, edit it, write it back and see the sandbox's diagnostics, and run procedures and read their results.
+
+The assistant helps engineers write programs; it isn't part of the running system. What it writes are ordinary PyRI procedures and user modules, stored in the project, that engineers can read, review and run like any other. Running a procedure from the assistant runs it on the connected system, so do that with the training simulator, not with real hardware.
+
+PyRI doesn't need pyri-mcp or any AI service to work.
 
 ## Documentation
 

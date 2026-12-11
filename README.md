@@ -4,6 +4,8 @@
 
 # PyRI Robotics Programming Environment
 
+*An open-source, Python-based programming environment for industrial robots, PLCs and other automation devices, with AI-assisted programming through the Model Context Protocol (MCP).*
+
 The Python Restricted Industrial (PyRI) Robotics Programming Environment provides a simple, high-level programming environment for Open-Source ecosystems like Robot Raconteur and ROS, using Blockly, Restricted Python, and a top-level state machine. See the [pyri-core package README](pyri-core/README.md) for an introduction, screenshots and a demo video.
 
 PyRI was originally developed as the "Open Source Teach Pendant Programming Environment" under ARM Institute project ARM-TECH-19-01, and has since grown into a general-purpose robotics programming environment.
@@ -17,6 +19,14 @@ pyri-core --db-file=my_project.db
 ```
 
 Then open http://localhost:8000 in Firefox or Chrome. See [Install](pyri-core/README.md) for the details, and the training simulator to try it out.
+
+## AI-Assisted Programming
+
+PyRI works with AI coding assistants such as Claude Code through [pyri-mcp](https://github.com/pyri-project/pyri-mcp), an optional [Model Context Protocol](https://modelcontextprotocol.io) server. An assistant connected to a running PyRI system can list the procedures, globals and sandbox functions, check out a PyRI procedure or user module, edit it, write it back and see the sandbox's diagnostics, and run procedures and read their results.
+
+The assistant helps engineers write programs; it isn't part of the running system. What it writes are ordinary PyRI procedures and user modules, stored in the project, that engineers can read, review and run like any other. Running a procedure from the assistant runs it on the connected system, so do that with the training simulator, not with real hardware.
+
+PyRI doesn't need pyri-mcp or any AI service to work.
 
 ## Repository
 
