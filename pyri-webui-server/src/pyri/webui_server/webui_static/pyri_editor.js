@@ -16,7 +16,15 @@ function loadEditor() {
             value: "",
             language: 'python',
             theme: 'vs-dark',
-            automaticLayout: true
+            automaticLayout: true,
+            glyphMargin: true
+        });
+        executionDecorations = editor.createDecorationsCollection([]);
+        // An edit clears an error or stop mark: its line may no longer mean the same code
+        editor.onDidChangeModelContent(function () {
+            if (executionKind === "error" || executionKind === "stopped") {
+                setExecutionHighlight(null);
+            }
         });
     });
 }
@@ -174,3 +182,81 @@ function removeCommentLine()
 $(document).ready(function() {
     loadEditor()
 });
+
+// The running procedure's position, from the sandbox's execution state
+var executionDecorations = null
+var executionKind = null
+var executionLine = 0
+
+function _executionLineDecoration(line, className, glyphClassName, hover)
+{
+    var options = {
+        isWholeLine: true,
+        className: className,
+        glyphMarginClassName: glyphClassName,
+        overviewRuler: { color: "rgba(255, 204, 0, 0.8)", position: monaco.editor.OverviewRulerLane.Full }
+    };
+    if (hover) {
+        options.hoverMessage = { value: hover };
+        options.glyphMarginHoverMessage = { value: hover };
+    }
+    return { range: new monaco.Range(line, 1, line, 1), options: options };
+}
+
+// Highlight the running line. highlight is a JSON string (or null to clear):
+// {"kind": "running" | "paused" | "error" | "stopped", "current": line, "callers": [lines], "message": text}
+function setExecutionHighlight(highlight)
+{
+    if (editor === null || executionDecorations === null) {
+        return;
+    }
+    var h = highlight ? (typeof highlight === "string" ? JSON.parse(highlight) : highlight) : null;
+    if (!h || !h.kind || !h.current) {
+        executionDecorations.clear();
+        executionKind = null;
+        executionLine = 0;
+        return;
+    }
+    var lineCount = editor.getModel().getLineCount();
+    var decorations = [];
+    (h.callers || []).forEach(function (line) {
+        if (line >= 1 && line <= lineCount) {
+            decorations.push(_executionLineDecoration(line, "pyri-exec-caller", "pyri-exec-caller-glyph", null));
+        }
+    });
+    var current = h.current;
+    if (current >= 1 && current <= lineCount) {
+        var cls = "pyri-exec-current";
+        var hover = null;
+        if (h.kind === "error") {
+            cls = "pyri-exec-error";
+            hover = h.message || "Error";
+        } else if (h.kind === "stopped") {
+            cls = "pyri-exec-stopped";
+            hover = "Stopped";
+        }
+        decorations.push(_executionLineDecoration(current, cls, cls + "-glyph", hover));
+    }
+    executionDecorations.set(decorations);
+    if (current !== executionLine && current >= 1 && current <= lineCount) {
+        editor.revealLineInCenterIfOutsideViewport(current);
+    }
+    executionKind = h.kind;
+    executionLine = current;
+}
+
+// The current execution highlight, for tests: {"kind", "line", "classes": {line: [class names]}}
+function getExecutionHighlight()
+{
+    var classes = {};
+    if (editor !== null) {
+        editor.getModel().getAllDecorations().forEach(function (d) {
+            var c = d.options.className;
+            if (c && c.indexOf("pyri-exec-") === 0) {
+                classes[d.range.startLineNumber] = classes[d.range.startLineNumber] || [];
+                classes[d.range.startLineNumber].push(c);
+            }
+        });
+    }
+    return JSON.stringify({ kind: executionKind, line: executionLine, classes: classes });
+}

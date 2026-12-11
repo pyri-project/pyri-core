@@ -38,6 +38,28 @@ class PyriEditorComponent(PyriVue):
         self._modified = ModifiedTracker(self, lambda: str(self._get_iframe().getValue()))
         self._content_changed_proxy = create_proxy(lambda *args: self._modified.update())
         self._content_changed_listener = None
+        self._execution_listener = None
+
+    def _execution_state_changed(self, state):
+        """Highlight the running line of this procedure"""
+        loc = self.core.execution_monitor.locations(state, "procedure", self._procedure_name)
+        highlight = None
+        if loc["kind"] is not None:
+            highlight = {
+                "kind": loc["kind"],
+                "current": loc["current"]["line_number"],
+                "callers": [f["line_number"] for f in loc["callers"]],
+                "message": loc["message"],
+            }
+        try:
+            self._get_iframe().setExecutionHighlight(json.dumps(highlight) if highlight else None)
+        except Exception:
+            pass  # The frame is gone or reloading
+
+    def _remove_execution_listener(self):
+        if self._execution_listener is not None:
+            self.core.execution_monitor.remove_listener(self._execution_listener)
+            self._execution_listener = None
 
     def _dispose_content_changed_listener(self):
         if self._content_changed_listener is not None:
@@ -50,6 +72,7 @@ class PyriEditorComponent(PyriVue):
     def before_destroy(self):
         super().before_destroy()
         self._save_shortcut.destroy()
+        self._remove_execution_listener()
         self._dispose_content_changed_listener()
         self._content_changed_proxy.destroy()
 
@@ -81,6 +104,10 @@ class PyriEditorComponent(PyriVue):
             # Each edit updates the tab's unsaved-changes mark
             self._dispose_content_changed_listener()
             self._content_changed_listener = iframe.editor.onDidChangeModelContent(self._content_changed_proxy)
+            # Highlight the running line
+            self._remove_execution_listener()
+            self._execution_listener = self._execution_state_changed
+            self.core.execution_monitor.add_listener(self._execution_listener)
         except:
             traceback.print_exc()
 
