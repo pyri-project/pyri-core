@@ -134,7 +134,10 @@ object PyriSandbox
     # [{name, kind (pyri, blockly or module), module, parameters: [{name, type}], doc}]: the procedures that
     # execute_procedure runs and that procedures call. A module procedure is named module.procedure
     function string getf_procedures()
-    # A list of messages: user modules that failed to load, name conflicts, procedures that can't be read
+    # A JSON list of diagnostics: user modules that failed to load, name conflicts, procedures that can't be read.
+    # Each is {message (one line), text (the full text, with any traceback), source_type ("user_module",
+    # "procedure" or null), source_name, line and column (from 1; 0 if unknown), related (the other sources in the
+    # traceback: [{source_type, source_name, line}])}
     function string getf_user_module_diagnostics()
 
     # Debugging (Python 3.12+). Fails when debugging is disabled for this sandbox (pyri-sandbox --disable-debug).

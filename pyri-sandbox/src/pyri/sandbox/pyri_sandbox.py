@@ -23,6 +23,7 @@ from .execution_state import (
     RUN_STATE_ERROR,
     RUN_STATE_STOPPED,
 )
+from .diagnostics import Diagnostic
 from .user_modules import (
     UserModuleRegistry,
     StoredProcedureProxy,
@@ -230,7 +231,9 @@ class PyriSandbox:
                         return self._lists
                 lists = _SandboxLists(var_storage, UserModuleRegistry({}, wheel_modules={}))
                 lists.diagnostics.append(
-                    "User modules are not listed while a procedure runs: refresh the lists after it finishes"
+                    Diagnostic(
+                        "User modules are not listed while a procedure runs: refresh the lists after it finishes"
+                    )
                 )
                 return lists
         with self._lists_lock:
@@ -256,7 +259,8 @@ class PyriSandbox:
         return self._get_lists().procedures_json
 
     def getf_user_module_diagnostics(self):
-        return json.dumps(self._get_lists().diagnostics)
+        """A JSON list of diagnostic records (diagnostics.Diagnostic.to_json)"""
+        return json.dumps([d.to_json() for d in self._get_lists().diagnostics])
 
     def stop_all(self):
         with self._lock:
@@ -651,8 +655,18 @@ class _SandboxLists:
                 info = stored_procedure_info(name, kind, src)
             except Exception as e:
                 info = {"name": name, "kind": "unknown", "module": None, "parameters": [], "doc": "", "error": str(e)}
+            line = info.pop("error_line", 0)
+            column = info.pop("error_column", 0)
             if "error" in info:
-                self.diagnostics.append(f'Procedure "{name}": {info["error"]}')
+                self.diagnostics.append(
+                    Diagnostic(
+                        f'Procedure "{name}": {info["error"]}',
+                        source_type="procedure",
+                        source_name=name,
+                        line=line,
+                        column=column,
+                    )
+                )
             procedures.append(info)
         for module_name in sorted(registry.procedures):
             for p_name in sorted(registry.procedures[module_name]):
@@ -669,7 +683,9 @@ class _SandboxLists:
         blocks = dict(get_all_blockly_blocks())
         for n, b in module_blocks.items():
             if n in blocks:
-                self.diagnostics.append(f'Blockly block "{n}" of a user module conflicts with a plugin block')
+                self.diagnostics.append(
+                    Diagnostic(f'Blockly block "{n}" of a user module conflicts with a plugin block')
+                )
                 continue
             blocks[n] = b
         categories = dict(get_all_blockly_categories())
@@ -859,7 +875,7 @@ class ExecuteProcedureGenerator:
                                 self._parent._active_registry = registry
                             for d in run.diagnostics:
                                 self._parent._send_print(
-                                    d,
+                                    str(d),
                                     self._procedure_name,
                                     self._parent._output_codes["error"],
                                     run_number=self._run_number,

@@ -70,7 +70,7 @@ def test_finder_loads_fresh_and_cleans_up():
 def test_load_errors_are_diagnostics():
     with UserModuleRegistry({"bad": "def f(:\n", "good": BASE, "Bad_Name": BASE}) as reg:
         reg.load_all(reserved_names=["good"])
-        text = "\n".join(reg.diagnostics)
+        text = "\n".join(str(d) for d in reg.diagnostics)
         assert 'User module "bad" failed to load' in text
         assert 'User module "good": the name is already used' in text
         assert 'User module "Bad_Name": invalid name' in text
@@ -82,7 +82,32 @@ def test_sandbox_function_conflict():
     with UserModuleRegistry({"m": m}) as reg:
         reg.load_all(reserved_names=["time_wait"])
         assert "time_wait" not in reg.sandbox_functions
-        assert "conflicts" in reg.diagnostics[0]
+        d = reg.diagnostics[0]
+        assert "conflicts" in d.message
+        # On the conflicting function's def (line 2 is its decorator)
+        assert (d.source_type, d.source_name, d.line) == ("user_module", "m", 2)
+
+
+def test_diagnostic_positions():
+    """Load errors are records with the module, line and column, and the other user modules in the traceback"""
+    helper = "X = 1\n\ndef f():\n    return undefined_name\n"
+    user = "from pyri_user_modules import helper\n\nY = helper.f()\n"
+    stored = {"syntax": "X = 1\ndef f(:\n", "helper": helper, "user": user, "ok": "Z = 1\n"}
+    with UserModuleRegistry(stored) as reg:
+        reg.load_all()
+        by_name = {d.source_name: d for d in reg.diagnostics}
+        assert set(by_name) == {"syntax", "user"}
+
+        d = by_name["syntax"]
+        assert (d.source_type, d.line, d.column) == ("user_module", 2, 7)
+        assert d.message.startswith('User module "syntax" failed to load: SyntaxError')
+        assert "Traceback" in d.text and d.text.startswith('User module "syntax" failed to load:\n')
+
+        d = by_name["user"]
+        assert (d.line, d.column) == (3, 5)
+        assert d.message == "User module \"user\" failed to load: NameError: name 'undefined_name' is not defined"
+        assert d.related == [{"source_type": "user_module", "source_name": "helper", "line": 4}]
+        assert d.to_json()["related"] == d.related and str(d) == d.text
 
 
 def test_procedure_frames_and_context():
@@ -352,7 +377,7 @@ def test_wheel_user_modules(tmp_path, monkeypatch):
     printed = []
     with UserModuleRegistry(stored, wheel_modules={"wheel_cell": "um_test_pkg.cell"}) as reg:
         reg.load_all()
-        assert any("an installed package has a user module" in d for d in reg.diagnostics)
+        assert any("an installed package has a user module" in d.message for d in reg.diagnostics)
         assert reg.sandbox_functions["wheel_fn"]() == "wheel"
         assert reg.get_procedure("wheel_cell.proc").name == "proc"
         with _scope(printed):
