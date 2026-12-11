@@ -39,6 +39,8 @@ _URL_SCHEMES = ("rr+tcp", "rrs+tcp", "rr+ws", "rrs+ws", "rr+wss", "rrs+wss")
 
 # How long to wait to connect to a service added by URL, in seconds
 _URL_CONNECT_TIMEOUT = 5
+# The longest wait of getf_active_devices_wait, in seconds: below the Robot Raconteur request timeout (15 s)
+_ACTIVE_DEVICES_MAX_WAIT = 10
 
 
 def is_device_type(root_object_type, root_object_implements):
@@ -272,6 +274,17 @@ class DeviceManager(object):
                 active_devs_vars.append(v.data)
 
             return active_devs_vars
+
+    def getf_active_devices_wait(self, timeout):
+        """Same as getf_active_devices, but waits up to timeout seconds for the variable storage connection, for
+        example just after the services start. The wait is capped below the Robot Raconteur request timeout"""
+        if timeout < 0 or timeout > _ACTIVE_DEVICES_MAX_WAIT:
+            timeout = _ACTIVE_DEVICES_MAX_WAIT
+        # Wait outside the lock: the other calls go on meanwhile
+        res, _ = self._variable_storage.TryGetDefaultClientWait(timeout)
+        if not res:
+            raise RR.ConnectionException("The device manager is not connected to the variable storage")
+        return self.getf_active_devices()
 
     def _watch_configuration_thread(self):
         # When the current configuration changes, the active devices change: fire the events, so that the clients

@@ -50,6 +50,9 @@ object DeviceManager
     function PyriDeviceInfo{list} getf_detected_devices()
 
     function PyriDeviceInfo{list} getf_active_devices()
+    # Same as getf_active_devices, but waits up to timeout seconds (at most 10; -1 for 10) for the device manager to
+    # connect to the variable storage, for example just after the services start
+    function PyriDeviceInfo{list} getf_active_devices_wait(double timeout)
 
     # All the detected services: the devices, and the raw services (that do not implement Device)
     function PyriDeviceInfo{list} getf_detected_services()

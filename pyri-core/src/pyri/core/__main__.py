@@ -16,6 +16,7 @@ from pathlib import Path
 import drekar_launch
 import drekar_launch_process
 import platformdirs
+import RobotRaconteur as RR
 from RobotRaconteur.Client import RRN
 from RobotRaconteurCompanion.Util.IdentifierUtil import IdentifierUtil
 
@@ -57,6 +58,9 @@ async def add_default_devices(default_devices, exit_event, delay_seconds=5):
         while not exit_event.is_set():
             failed = await _try_add_default_devices(default_devices, device_manager_sub)
             if failed is not None and len(failed) == 0:
+                # Keep the connection until PyRI exits: closing it now races with the device_added events of the
+                # devices just added, and Robot Raconteur prints a traceback for an event that arrives as it closes
+                await exit_event.wait()
                 return
             print("Retrying add default devices...")
             await asyncio.sleep(5)
@@ -72,7 +76,12 @@ async def _try_add_default_devices(default_devices, device_manager_sub):
         print("Warning: could not connect to device manager to add default devices")
         return None
 
-    active_devices = await c.async_getf_active_devices(None)
+    try:
+        # Waits for the device manager to connect to the variable storage, just after the services start
+        active_devices = await c.async_getf_active_devices_wait(5, None)
+    except RR.ConnectionException as e:
+        print(f"Warning: could not get the active devices to add default devices: {e.message}")
+        return None
     active_device_names = [a.nickname for a in active_devices]
 
     ident_util = IdentifierUtil(client_obj=c)

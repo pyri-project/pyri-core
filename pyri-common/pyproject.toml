@@ -5,14 +5,14 @@ version = "0.5.0"
 description = "PyRI Teach Pendant Common"
 readme = "README.md"
 requires-python = ">=3.11"
-license = {file = "LICENSE.txt"}
+license = "Apache-2.0"
+license-files = ["LICENSE.txt"]
 keywords = ["pyodide", "pyri-project", "pyri-webui", "pyri-webui-browser-package", "pyri-runtime-package", "robotics"]
 authors = [
     {name = "John Wason", email = "wason@wasontech.com"}
 ]
 classifiers = [
     "Programming Language :: Python :: 3",
-    "License :: OSI Approved :: Apache Software License",
     "Topic :: Scientific/Engineering"
 ]
 
@@ -25,7 +25,7 @@ dependencies = [
     'yamale',
     'ifaddr; sys_platform != "emscripten"',
     'typedload',
-    'drekar-launch-process>=0.1.3; sys_platform != "emscripten"',
+    'drekar-launch-process>=0.1.4; sys_platform != "emscripten"',
 ]
 
 [project.optional-dependencies]
@@ -52,6 +52,5 @@ pyri-common-plugin-blockly="pyri.blockly.blockly:get_blockly_factory"
 [build-system]
 build-backend = 'setuptools.build_meta'
 requires = [
-    'setuptools',
-    'toml',
+    'setuptools>=77',
 ]

@@ -5,14 +5,14 @@ version = "0.5.0"
 description = "PyRI Teach Pendant Core Runtime"
 readme = "README.md"
 requires-python = ">=3.11"
-license = {file = "LICENSE.txt"}
+license = "Apache-2.0"
+license-files = ["LICENSE.txt"]
 keywords = ["pyodide", "pyri-project", "pyri-runtime-package", "robotics"]
 authors = [
     {name = "John Wason", email = "wason@wasontech.com"}
 ]
 classifiers = [
     "Programming Language :: Python :: 3",
-    "License :: OSI Approved :: Apache Software License",
     "Topic :: Scientific/Engineering"
 ]
 
@@ -22,8 +22,8 @@ dependencies = [
     'numpy',
     'PyYAML',
     'platformdirs',
-    'drekar-launch>=0.1.5',
-    'drekar-launch-process>=0.1.3',
+    'drekar-launch>=0.1.6',
+    'drekar-launch-process>=0.1.4',
 ]
 
 [project.optional-dependencies]
@@ -41,6 +41,5 @@ pyri-core = "pyri.core.__main__:main"
 [build-system]
 build-backend = 'setuptools.build_meta'
 requires = [
-    'setuptools',
-    'toml',
+    'setuptools>=77',
 ]
