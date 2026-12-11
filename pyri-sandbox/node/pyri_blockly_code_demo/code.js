@@ -127,11 +127,11 @@
    } else if (loadOnce) {
      // Language switching stores the blocks during the reload.
      delete window.sessionStorage.loadOnceBlocks;
-     var xml = Blockly.Xml.textToDom(loadOnce);
+     var xml = Blockly.utils.xml.textToDom(loadOnce);
      Blockly.Xml.domToWorkspace(xml, Code.workspace);
    } else if (defaultXml) {
      // Load the editor with default starting blocks.
-     var xml = Blockly.Xml.textToDom(defaultXml);
+     var xml = Blockly.utils.xml.textToDom(defaultXml);
      Blockly.Xml.domToWorkspace(xml, Code.workspace);
    } else if ('BlocklyStorage' in window) {
      // Restore saved blocks in a separate thread so that subsequent
@@ -201,7 +201,7 @@
   */
  Code.importPrettify = function() {
    var script = document.createElement('script');
-   script.setAttribute('src', 'https://cdn.rawgit.com/google/code-prettify/master/loader/run_prettify.js');
+   script.setAttribute('src', 'https://cdn.jsdelivr.net/gh/google/code-prettify@master/loader/run_prettify.js');
    document.head.appendChild(script);
  };
  
@@ -264,7 +264,7 @@
      var xmlText = xmlTextarea.value;
      var xmlDom = null;
      try {
-       xmlDom = Blockly.Xml.textToDom(xmlText);
+       xmlDom = Blockly.utils.xml.textToDom(xmlText);
      } catch (e) {
        var q = window.confirm(
            MSG['parseError'].replace(/%1/g, 'XML').replace('%2', e));
@@ -356,7 +356,7 @@
          Blockly.serialization.workspaces.save(Code.workspace), null, 2);
      jsonTextarea.focus();
    } else if (content.id === 'content_python') {
-     Code.attemptCodeGeneration(Blockly.Python);
+     Code.attemptCodeGeneration(python.pythonGenerator);
    }
    if (typeof PR === 'object') {
      PR.prettyPrint();
@@ -387,7 +387,7 @@
    var missingBlockGenerators = [];
    for (var i = 0; i < blocks.length; i++) {
      var blockType = blocks[i].type;
-     if (!generator[blockType]) {
+     if (!generator.forBlock[blockType]) {
        if (missingBlockGenerators.indexOf(blockType) === -1) {
          missingBlockGenerators.push(blockType);
        }
@@ -457,7 +457,7 @@
    /*var toolboxText = document.getElementById('toolbox').outerHTML;
    toolboxText = toolboxText.replace(/(^|[^%]){(\w+)}/g,
        function(m, p1, p2) {return p1 + MSG[p2];});
-   var toolboxXml = Blockly.Xml.textToDom(toolboxText);*/
+   var toolboxXml = Blockly.utils.xml.textToDom(toolboxText);*/
  
 
    Code.workspace = Blockly.inject('content_blocks',
@@ -474,17 +474,12 @@
              wheel: true}
        });
  
-   // Add to reserved word list: Local variables in execution environment (runJS)
-   // and the infinite loop detection function.
-   //Blockly.JavaScript.addReservedWords('code,timeouts,checkTimeout');
- 
    //Code.loadBlocks('');
    //Blockly.defineBlocksWithJsonArray(PYRI_BLOCKLY_BLOCKS);
-   load_blockly_blocks.bind({"Blockly": Blockly})(PYRI_BLOCKLY_BLOCKS);
+   // The PyRI blocks and their Python generators, loaded the same way the sandbox's compiler loads them
+   pyri_load_blocks(JSON.stringify(PYRI_BLOCKLY_BLOCKS));
 
-   Blockly.Python.finish = blockly_finish.bind({"Blockly": Blockly});
-
-   let xml_dom = Blockly.Xml.textToDom(new_procedure)
+   let xml_dom = Blockly.utils.xml.textToDom(new_procedure)
    Blockly.Xml.domToWorkspace(xml_dom,Code.workspace)
    
  
@@ -497,19 +492,6 @@
  
    Code.bindClick('trashButton',
        function() {Code.discard(); Code.renderContent();});
-   Code.bindClick('runButton', Code.runJS);
-   // Disable the link button if page isn't backed by App Engine storage.
-   var linkButton = document.getElementById('linkButton');
-   if ('BlocklyStorage' in window) {
-     BlocklyStorage['HTTPREQUEST_ERROR'] = MSG['httpRequestError'];
-     BlocklyStorage['LINK_ALERT'] = MSG['linkAlert'];
-     BlocklyStorage['HASH_ERROR'] = MSG['hashError'];
-     BlocklyStorage['XML_ERROR'] = MSG['loadError'];
-     Code.bindClick(linkButton,
-         function() {BlocklyStorage.link(Code.workspace);});
-   } else if (linkButton) {
-     linkButton.className = 'disabled';
-   }
  
    for (var i = 0; i < Code.TABS_.length; i++) {
      var name = Code.TABS_[i];
@@ -579,36 +561,7 @@
    document.getElementById('title').textContent = MSG['title'];
    document.getElementById('tab_blocks').textContent = MSG['blocks'];
  
-   document.getElementById('linkButton').title = MSG['linkTooltip'];
-   document.getElementById('runButton').title = MSG['runTooltip'];
    document.getElementById('trashButton').title = MSG['trashTooltip'];
- };
- 
- /**
-  * Execute the user's code.
-  * Just a quick and dirty eval.  Catch infinite loops.
-  * @param {Event} event Event created from listener bound to the function.
-  */
- Code.runJS = function(event) {
-   // Prevent code from being executed twice on touchscreens.
-   if (event.type === 'touchend') {
-     event.preventDefault();
-   }
- 
-   Blockly.JavaScript.INFINITE_LOOP_TRAP = 'checkTimeout();\n';
-   var timeouts = 0;
-   var checkTimeout = function() {
-     if (timeouts++ > 1000000) {
-       throw MSG['timeout'];
-     }
-   };
-   var code = Blockly.JavaScript.workspaceToCode(Code.workspace);
-   Blockly.JavaScript.INFINITE_LOOP_TRAP = null;
-   try {
-     eval(code);
-   } catch (e) {
-     alert(MSG['badCode'].replace('%1', e));
-   }
  };
  
  /**
