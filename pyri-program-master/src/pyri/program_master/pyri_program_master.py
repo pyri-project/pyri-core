@@ -8,6 +8,7 @@ import uuid
 import traceback
 import time
 from pyri.util.variable_storage import new_variable_definition
+from pyri.util.procedures import ACTION_STATUS_RUNNING
 
 
 class PyriProgramMaster:
@@ -372,7 +373,9 @@ class PyriProgramMaster:
                         return
 
                     if res is not None:
-                        self._procedure_result = res.result_code
+                        # The first status (running) only gives the run number: the next one has the result
+                        if res.action_status != ACTION_STATUS_RUNNING:
+                            self._procedure_result = res.result_code
                         self._procedure_gen.AsyncNext(None, handler)
                         return
 

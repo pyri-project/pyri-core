@@ -39,10 +39,15 @@ enum DebugStepKind
     out
 end
 
+# The generator of execute_procedure and execute_procedure_stepping returns two statuses. The first, at once, has
+# action_status running and the run's procedure_run_number (as in getf_output and getf_execution_state); the procedure
+# has not started yet. The next Next() runs the procedure and returns action_status complete with printed and
+# result_code, or raises the procedure's error. Then Next() raises StopIterationException.
 struct ProcedureExecutionStatus
     field ActionStatusCode action_status
     field string{list} printed
     field string result_code
+    field uint32 procedure_run_number
 end
 
 struct ProcedureOutput

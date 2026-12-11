@@ -24,6 +24,7 @@ from .execution_state import (
     RUN_STATE_STOPPED,
 )
 from .diagnostics import Diagnostic
+from pyri.util.procedures import ACTION_STATUS_COMPLETE, ACTION_STATUS_RUNNING
 from .user_modules import (
     UserModuleRegistry,
     StoredProcedureProxy,
@@ -807,6 +808,8 @@ class ExecuteProcedureGenerator:
         self._node = node
         self._device_manager = device_manager
         self._run = False
+        # The first Next() returns the running status with the run number, without starting the procedure
+        self._running_status_sent = False
         self._action_runner = PyriSandboxActionRunner()
         self._is_stopped = False
         self._run_number = run_number
@@ -827,6 +830,15 @@ class ExecuteProcedureGenerator:
         self._parent._send_print(text, name, self._parent._output_codes["output"], stack, self._run_number)
 
     def Next(self):
+        with self._parent._lock:
+            if not self._running_status_sent and not self._run and not self._is_stopped:
+                self._running_status_sent = True
+                ret = self._status_type()
+                ret.action_status = ACTION_STATUS_RUNNING
+                ret.printed = []
+                ret.result_code = ""
+                ret.procedure_run_number = self._run_number
+                return ret
         error_path = None
         try:
             with self._parent._lock:
@@ -903,10 +915,10 @@ class ExecuteProcedureGenerator:
                     final_state = RUN_STATE_COMPLETED
 
                     ret = self._status_type()
-                    # TODO: use constants
-                    ret.action_status = 3
+                    ret.action_status = ACTION_STATUS_COMPLETE
                     ret.printed = self._print_collector.printed
                     ret.result_code = res or "SUCCESS"
+                    ret.procedure_run_number = self._run_number
                     self._parent._send_print(
                         f'Procedure "{self._procedure_name}" complete',
                         self._procedure_name,
