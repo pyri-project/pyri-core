@@ -80,8 +80,14 @@ class PyriDevicesStatesService:
 
         with self._lock:
             for d in active_devices:
-                if d not in self._devices:
-                    sub = self._device_manager.get_device_subscription(d)
+                sub = self._device_manager.get_device_subscription(d)
+                if sub is None:
+                    # Removed since get_device_names
+                    continue
+                # A device removed and added again since the last pass (the device manager client refreshes on the
+                # device manager's events too, for example on a configuration switch) has a new subscription: the
+                # old one is closed
+                if d not in self._devices or self._devices[d].subscription is not sub:
                     device_ident = self._device_manager.get_device_info(d).device
                     self._devices[d] = PyriDevicesStatesActiveDevice(d, device_ident, sub, self._node)
 
@@ -242,6 +248,10 @@ class PyriDevicesStatesActiveDevice:
     @property
     def nickname(self):
         return self._nickname
+
+    @property
+    def subscription(self):
+        return self._sub
 
     async def get_extended_device_info(self, timeout=1):
         # The adapters may not exist yet if the device connected since the last refresh_devices pass
