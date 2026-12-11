@@ -188,13 +188,21 @@ var executionDecorations = null
 var executionKind = null
 var executionLine = 0
 
+// The overview ruler mark of each kind of line, a theme color
+var EXECUTION_RULER_COLORS = {
+    "pyri-exec-current": "editorOverviewRuler.warningForeground",
+    "pyri-exec-caller": "editorOverviewRuler.infoForeground",
+    "pyri-exec-error": "editorOverviewRuler.errorForeground",
+    "pyri-exec-stopped": "editorOverviewRuler.infoForeground"
+}
+
 function _executionLineDecoration(line, className, glyphClassName, hover)
 {
     var options = {
         isWholeLine: true,
         className: className,
         glyphMarginClassName: glyphClassName,
-        overviewRuler: { color: "rgba(255, 204, 0, 0.8)", position: monaco.editor.OverviewRulerLane.Full }
+        overviewRuler: { color: { id: EXECUTION_RULER_COLORS[className] }, position: monaco.editor.OverviewRulerLane.Full }
     };
     if (hover) {
         options.hoverMessage = { value: hover };
