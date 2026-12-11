@@ -513,14 +513,21 @@
 	/*text-align: left !important;*/
 }
 
-/* Workaround for weird table sizing */
-
-#device-info-modal .bootstrap-table .fixed-table-container .fixed-table-body {
-	height: calc(100vh - 13rem);
+/* A bootstrap-table that fills the rest of a pyri-modal-fill dialog's body: its search bar stays, and only its rows
+   scroll (a fixed height on the rows, or a scrolling wrapper, nests two scrollers that cut the last rows off) */
+.pyri-modal-table,
+.pyri-modal-table .bootstrap-table,
+.pyri-modal-table .bootstrap-table .fixed-table-container {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
-#add-device-modal .bootstrap-table .fixed-table-container .fixed-table-body {
-	height: calc(100vh - 13rem);
+.pyri-modal-table .bootstrap-table .fixed-table-container .fixed-table-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
 }
 
 #jog_panel_component .card-body {
