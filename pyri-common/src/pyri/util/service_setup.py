@@ -17,19 +17,6 @@ import os
 import drekar_launch_process
 
 
-def fix_device_info_extended(device_info):
-    """Wrap the plain lists of DeviceInfo.extended in VarValues. RobotRaconteurCompanion's InfoParser puts the tags of
-    an info file (tags: [pyri.quiet]) in extended["tags"] as a plain list of Identifier VarValues, but extended is a
-    varvalue{string}: packing the device_info property then fails, and crashed the service (a segfault in
-    _PackMessageElement on Python 3.14) when a client read it. Call it after AttributesUtil, which reads the plain list"""
-    extended = getattr(device_info, "extended", None)
-    if not extended:
-        return
-    for k, v in list(extended.items()):
-        if isinstance(v, list):
-            extended[k] = RR.VarValue(v, "varvalue{list}")
-
-
 import importlib.metadata
 
 PyriService_NodeSetup_Default_Flags = (
@@ -159,7 +146,6 @@ class PyriServiceNodeSetup(RR.RobotRaconteurNodeSetup):
 
         attributes_util = AttributesUtil(node)
         device_attributes = attributes_util.GetDefaultServiceAttributesFromDeviceInfo(device_info)
-        fix_device_info_extended(device_info)
 
         add_default_ws_origins(self.tcp_transport, args.pyri_webui_server_port)
 
