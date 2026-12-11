@@ -2,7 +2,7 @@
 
 name = "pyri-devices-states"
 version = "0.5.0"
-description = "PyRI Teach Pendant Devices States Service"
+description = "PyRI Robotics Programming Environment: Devices States Service"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"

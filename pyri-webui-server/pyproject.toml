@@ -2,7 +2,7 @@
 
 name = "pyri-webui-server"
 version = "0.5.0"
-description = "PyRI Teach Pendant WebUI Server"
+description = "PyRI Robotics Programming Environment: WebUI Server"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"

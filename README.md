@@ -2,9 +2,11 @@
 <img src="./pyri-core/doc/figures/pyri_logo_web.svg" height="200"/>
 </p>
 
-# PyRI Open Source Teach Pendant
+# PyRI Robotics Programming Environment
 
-The Python Restricted Industrial (PyRI) Open Source Teach Pendant provides a simple, high-level programming environment for Open-Source ecosystems like Robot Raconteur and ROS, using Blockly, Restricted Python, and a top-level state machine. See the [pyri-core package README](pyri-core/README.md) for an introduction, screenshots and a demo video.
+The Python Restricted Industrial (PyRI) Robotics Programming Environment provides a simple, high-level programming environment for Open-Source ecosystems like Robot Raconteur and ROS, using Blockly, Restricted Python, and a top-level state machine. See the [pyri-core package README](pyri-core/README.md) for an introduction, screenshots and a demo video.
+
+PyRI was originally developed as the "Open Source Teach Pendant Programming Environment" under ARM Institute project ARM-TECH-19-01, and has since grown into a general-purpose robotics programming environment.
 
 PyRI runs on Linux and Windows, with Python 3.11 to 3.14. Install it from PyPI:
 

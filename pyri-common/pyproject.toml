@@ -2,7 +2,7 @@
 
 name = "pyri-common"
 version = "0.5.0"
-description = "PyRI Teach Pendant Common"
+description = "PyRI Robotics Programming Environment: Common"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"

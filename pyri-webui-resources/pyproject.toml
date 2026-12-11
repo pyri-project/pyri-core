@@ -2,7 +2,7 @@
 
 name = "pyri-webui-resources"
 version = "0.5.0"
-description = "PyRI Teach Pendant WebUI Resources: installs the Pyodide runtime, JavaScript packages and browser wheels"
+description = "PyRI Robotics Programming Environment: WebUI Resources: installs the Pyodide runtime, JavaScript packages and browser wheels"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"

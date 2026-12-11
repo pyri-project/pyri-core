@@ -2,7 +2,7 @@
 
 ## Introduction
 
-User programs are software developed using the Teach Pendant user interface, and executed by the runtime environment. These programs are stored in a database, which normally is saved as a file. The save file location is specified when `pyri-core` is started using the `--db-file=` command line option.
+User programs are software developed using the PyRI user interface, and executed by the runtime environment. These programs are stored in a database, which normally is saved as a file. The save file location is specified when `pyri-core` is started using the `--db-file=` command line option.
 
 User programs are made up of the following components:
 

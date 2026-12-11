@@ -2,7 +2,7 @@
 
 name = "pyri-sandbox"
 version = "0.5.0"
-description = "PyRI Teach Pendant User Software Sandbox"
+description = "PyRI Robotics Programming Environment: User Software Sandbox"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"

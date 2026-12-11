@@ -13,7 +13,7 @@ def main(argv=None):
         install.main(argv[1:])
         return
 
-    parser = argparse.ArgumentParser(description="PyRI Open Source Teach Pendant Command Line Interface")
+    parser = argparse.ArgumentParser(description="PyRI Robotics Programming Environment Command Line Interface")
     subparsers = parser.add_subparsers(dest="command_name", required=True)
     subparsers.add_parser(
         "webui-install", add_help=False, help="Install the WebUI's browser files (the same as pyri-webui-install)"
