@@ -596,8 +596,18 @@ class PyriDevicesComponent(PyriVue):
                         }
 
                         d1["device_name"] = self._device_name(devices_states, d)
+                        # Fill in the status and types now, not on the next update: the rebuilt table would otherwise
+                        # show every device "disconnected" for an update
+                        try:
+                            d1["status"] = util.device_status_name(devices_states, d)
+                        except:
+                            pass
                         try:
                             d1["state_flags"] = util.device_state_flags(devices_states, d)
+                        except:
+                            pass
+                        try:
+                            d1["types"] = self.implemented_types(d)
                         except:
                             pass
                         new_table.append(d1)
