@@ -361,22 +361,21 @@ class PyriEditorComponent(ProcedureDebugMixin, PyriVue):
         getattr(self.vue, "$data").insert_function_selected = None
 
 
-def _parameter_text(p, with_type):
-    t = f"{p['name']}: {p['type']}" if with_type and p.get("type", "any") != "any" else p["name"]
-    if "default" in p:
-        t += f" = {p['default']!r}" if with_type else f"={p['default']!r}"
-    return t
-
-
 def procedure_signature(p):
     """The signature shown for a procedure: name(a: int, b: str = 'x')"""
-    return f"{p['name']}({', '.join(_parameter_text(a, True) for a in p['parameters'])})"
+    params = []
+    for a in p["parameters"]:
+        t = a["name"] if a.get("type", "any") == "any" else f"{a['name']}: {a['type']}"
+        if "default" in a:
+            t += f" = {a['default']!r}"
+        params.append(t)
+    return f"{p['name']}({', '.join(params)})"
 
 
 def procedure_call_text(p):
-    """The call inserted for a procedure: name(a, b='x'). Stored procedures are called by name, user module
-    procedures as module.name."""
-    return f"{p['name']}({', '.join(_parameter_text(a, False) for a in p['parameters'])})"
+    """The call inserted for a procedure: name(a, b), with positional arguments (PyRI has no named arguments).
+    Stored procedures are called by name, user module procedures as module.name."""
+    return f"{p['name']}({', '.join(a['name'] for a in p['parameters'])})"
 
 
 def register_vue_components():
