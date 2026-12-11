@@ -2,7 +2,7 @@
 <img src="./figures/pyri_logo_web.svg" height="200"/>
 </p>
 
-# Python Restricted Industrial (PyRI) Open Source Teach Pendant Programming Environment Software Architecture
+# Python Restricted Industrial (PyRI) Robotics Programming Environment Software Architecture
 
 *Version 0.2*
 
@@ -14,11 +14,11 @@ Visiting Researcher, Rensselaer Polytechnic Institute
 
 ## Introduction
 
-The open-source teach pendant is intended to provide a high-level
+PyRI is intended to provide a high-level
 programming environment for use with open-source ecosystems like ROS and
 Robot Raconteur. Developing software for robotics and automation using
 these ecosystems is currently a difficult task, requiring significant
-software development expertise. The open-source teach pendant
+software development expertise. PyRI
 abstracts away the complexities of the open-source ecosystem, and present
 the user with either a simplified Blockly or Python programming
 environment. The Blockly or Python programs interact with ROS
@@ -152,7 +152,7 @@ The `com.robotraconteur.device.Device` type provides the
 `com.robotraconteur.device.DeviceInfo` structure through a property
 member. This structure contains extensive information about the device,
 its class, and its capabilities. This information is used by the
-teach pendant to connect and interact with the device.
+PyRI to connect and interact with the device.
 
 ## WebUI
 
@@ -333,7 +333,7 @@ environment is available using plugins, which can be called from the
 restricted Python environment. It is expected that plugin developers
 will have the experience to reliably use the full feature set of Python.
 These plugins are then available to less skilled developers using the
-teach pendant interface. See
+PyRI user interface. See
 [pyri_dialect_specification.md](pyri_dialect_specification.md) for more
 information on the restricted Python dialect.
 

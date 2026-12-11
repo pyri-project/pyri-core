@@ -2,7 +2,7 @@
 
 name = "pyri-core"
 version = "0.5.0"
-description = "PyRI Teach Pendant Core Runtime"
+description = "PyRI Robotics Programming Environment: Core Runtime"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"

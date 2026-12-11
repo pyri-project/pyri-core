@@ -1,4 +1,4 @@
-## PyRI Open Source Teach Pendant WebUI Resources
+## PyRI Robotics Programming Environment WebUI Resources
 
 The WebUI runs in the browser on [Pyodide](https://pyodide.org). This package installs what the browser loads into
 the WebUI static data directory, which `pyri-webui-server` serves:

@@ -2,7 +2,7 @@
 <img src="./doc/figures/pyri_logo_web.svg" height="200"/>
 </p>
 
-## PyRI Open Source Teach Pendant WebUI Server
+## PyRI Robotics Programming Environment WebUI Server
 
 This package is part of the PyRI project. See https://github.com/pyri-project/pyri-core#documentation for documentation. This package is included in the `pyri-robotics-superpack` Conda package.
 

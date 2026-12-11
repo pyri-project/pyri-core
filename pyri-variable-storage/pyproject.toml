@@ -2,7 +2,7 @@
 
 name = "pyri-variable-storage"
 version = "0.5.0"
-description = "PyRI Teach Pendant Variables Database"
+description = "PyRI Robotics Programming Environment: Variables Database"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"

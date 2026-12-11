@@ -2,9 +2,9 @@
 <img src="./docs/figures/pyri_logo_web.svg" height="200"/>
 </p>
 
-# PyRI Open Source Teach Pendant Command Line Interface
+# PyRI Robotics Programming Environment Command Line Interface
 
-`pyri-cli` is a command line tool to manage, develop, and interact with the PyRI Open Source Teach Pendant.
+`pyri-cli` is a command line tool to manage, develop, and interact with the PyRI Robotics Programming Environment.
 
 ## Installation
 
@@ -19,7 +19,7 @@ python -m pip install pyri-cli
 ```
 usage: pyri-cli [-h] {webui-install,dev,procedure,proc,globals} ...
 
-PyRI Open Source Teach Pendant Command Line Interface
+PyRI Robotics Programming Environment Command Line Interface
 
 positional arguments:
   {webui-install,dev,procedure,proc,globals}
