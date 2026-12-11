@@ -6,6 +6,7 @@ from RobotRaconteurCompanion.Util.UuidUtil import UuidUtil
 import numpy as np
 import uuid
 import traceback
+import time
 from pyri.util.variable_storage import new_variable_definition
 
 
@@ -75,6 +76,14 @@ class PyriProgramMaster:
         self._running_thread = threading.Thread(target=self._publish_running_thread, daemon=True)
         self._running_thread.start()
 
+        # A step's procedure paused in the sandbox's debugger: shown in the state's extended, so clients don't show
+        # it as running
+        self._procedure_paused = False
+        self._procedure_pause_reason = ""
+        self._sandbox_state_closed = False
+        self._sandbox_state_thread = threading.Thread(target=self._sandbox_state_thread_fn, daemon=True)
+        self._sandbox_state_thread.start()
+
         self._timer = self._node.CreateTimer(0.1, self._timer_cb)
         self._timer.Start()
 
@@ -117,6 +126,11 @@ class PyriProgramMaster:
 
             s.current_step = self._current_step_id
             s.current_step_name = self._current_step_name
+            paused = bool(self._procedure_paused and self._procedure_gen is not None)
+            s.extended = {
+                "procedure_paused": RR.VarValue(np.array([paused], dtype=np.uint8), "uint8[]"),
+                "procedure_pause_reason": RR.VarValue(self._procedure_pause_reason if paused else "", "string"),
+            }
 
             # stop() leaves _running set with _stopped
             running = bool(self._running and not self._stopped)
@@ -605,7 +619,41 @@ class PyriProgramMaster:
             True,
         )
 
+    def _sandbox_state_thread_fn(self):
+        """Follow the sandbox's execution state (getf_execution_state): is the running step's procedure paused?"""
+        paused_code = None
+        while not self._sandbox_state_closed:
+            gen = None
+            try:
+                sandbox = self._device_manager.get_device_client("sandbox", 1)
+                if not hasattr(sandbox, "getf_execution_state"):
+                    time.sleep(30)  # An older sandbox
+                    continue
+                if paused_code is None:
+                    paused_code = self._node.GetConstants("tech.pyri.sandbox", sandbox)["ProcedureRunStateCode"][
+                        "paused"
+                    ]
+                gen = sandbox.getf_execution_state()
+                while not self._sandbox_state_closed:
+                    st = gen.Next()
+                    with self._lock:
+                        self._procedure_paused = st.run_state == paused_code
+                        self._procedure_pause_reason = st.pause_reason if self._procedure_paused else ""
+            except RR.StopIterationException:
+                pass
+            except Exception:
+                with self._lock:
+                    self._procedure_paused = False
+                time.sleep(1)
+            finally:
+                if gen is not None:
+                    try:
+                        gen.Close()
+                    except Exception:
+                        pass
+
     def close(self):
+        self._sandbox_state_closed = True
         with self._running_cond:
             self._running_closed = True
             self._running_cond.notify_all()
