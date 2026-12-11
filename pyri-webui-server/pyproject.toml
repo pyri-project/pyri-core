@@ -20,7 +20,7 @@ dependencies = [
     'pyri-common',
     'pyri-webui-resources',
     'sanic',
-    'drekar-launch-process>=0.1.3',
+    'drekar-launch-process>=0.1.4',
 ]
 
 [project.optional-dependencies]
