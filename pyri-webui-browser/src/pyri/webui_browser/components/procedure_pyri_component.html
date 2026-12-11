@@ -28,11 +28,11 @@
     <!--pyri-debug-pane-->
     <iframe src="pyri_editor.html" id="procedure_pyri_iframe"  ref="procedure_pyri_iframe" @load="iframe_load" style="flex: 1; width: 100%"></iframe>
 
-    <b-modal id="insert-function-modal" ref="insert_function_modal" title="Insert Function" ok-title="Insert" @ok="insert_function_ok" @hidden = "insert_function_hidden" hide-header-close modal-class="modal-fullscreen2">
-        <div style="height: calc(100vh - 10rem);display:flex;flex-direction:column">
+    <b-modal id="insert-function-modal" ref="insert_function_modal" title="Insert Function" ok-title="Insert" @ok="insert_function_ok" @hidden = "insert_function_hidden" hide-header-close modal-class="modal-fullscreen2 pyri-modal-fill">
+        <div style="flex:1 1 auto;min-height:0;display:flex;flex-direction:column">
         <div class="mb-2"><b-button-group class="pyri-insert-function-mode"><b-button :pressed="insert_function_mode == 'functions'" variant="outline-primary" class="pyri-insert-function-mode-functions" title="Sandbox functions of the plugins and user modules" @click="set_insert_function_mode('functions')">Functions</b-button><b-button :pressed="insert_function_mode == 'procedures'" variant="outline-primary" class="pyri-insert-function-mode-procedures" title="Call another stored procedure, or a user module procedure (module.procedure)" @click="set_insert_function_mode('procedures')">Procedures</b-button></b-button-group> <b-button :pressed="insert_function_sorted" variant="outline-secondary" class="pyri-insert-function-sorted" title="List alphabetically" @click="toggle_insert_function_sorted"><i class="fas fa-sort-alpha-down"></i> A-Z</b-button></div>
         <b-form-select v-model="insert_function_selected" :options="insert_function_options" @change="insert_function_selected_changed" :select-size=10></b-form-select>
-        <div style="font-family:monospace;overflow-y:auto;flex:1;margin:8px;white-space:pre-wrap"><br>{{ insert_function_selected_doc }}</div>
+        <div class="pyri-insert-function-doc" style="font-family:monospace;overflow-y:auto;flex:1 1 auto;min-height:0;margin:8px;white-space:pre-wrap"><br>{{ insert_function_selected_doc }}</div>
         </div>
     </b-modal>
 </div>

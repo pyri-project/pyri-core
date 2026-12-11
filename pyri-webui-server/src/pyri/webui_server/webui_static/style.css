@@ -480,6 +480,16 @@
   height: 100%;
 }
 
+/* A modal-fullscreen2 dialog whose body fills the space between its header and footer, so its buttons stay in the
+   window: the body's own child (display: flex) sizes its parts with flex instead of a fixed height */
+.modal-fullscreen2.pyri-modal-fill .modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+  display: flex;
+  flex-direction: column;
+}
+
 .device_status_text_disconnected::before {
   color:red;
   content: "Disconnected";
