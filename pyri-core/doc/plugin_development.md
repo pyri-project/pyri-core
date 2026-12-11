@@ -132,6 +132,11 @@ The entry point `pyri.plugins.sandbox_functions` is used for this plugin type.
 
 See https://github.com/pyri-project/pyri-example-plugin/blob/master/src/pyri_example_plugin/sandbox_functions.py for a simple example of a sandbox function plugin. See https://github.com/pyri-project/pyri-robotics/blob/master/pyri-robotics/src/pyri/robotics/sandbox_functions.py for a more complicated example of sandbox functions, used for robotics. See https://github.com/pyri-project/pyri-example-plugin/blob/master/setup.py#L22 for an example of the `entry_points` specification in `setup.py`.
 
+#### Debugging Sandbox Plugins
+
+Run the sandbox under VS Code's Python debugger (debugpy) with `pyri-core --debugpy-service sandbox`, then attach to
+`127.0.0.1:5678`. See [procedure_debugging.md](procedure_debugging.md#plugin-developers-debugpy).
+
 #### Blockly Plugins
 
 Blockly blocks and Blockly categories are added using the plugin type `PyriBlocklyPluginFactory`. These plugins typically do not have any Python code, and instead return JSON and JavaScript for use by the Blockly workspace.

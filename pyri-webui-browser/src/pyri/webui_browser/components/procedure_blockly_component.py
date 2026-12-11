@@ -15,14 +15,19 @@ from ..pyri_vue import PyriVue, VueComponent, vue_register_component, vue_data, 
 from RobotRaconteur.Client import *
 from RobotRaconteurCompanion.Util.UuidUtil import UuidUtil
 from .procedure_util import do_stop_all, run_procedure
+from .procedure_debug import ProcedureDebugMixin, DEBUG_PANE_HTML, DEBUG_TOOLBAR_HTML
 import io
 import json
 
 
 @VueComponent
-class PyriBlocklyEditorComponent(PyriVue):
+class PyriBlocklyEditorComponent(ProcedureDebugMixin, PyriVue):
     vue_template = (
-        importlib.resources.files(__package__).joinpath("procedure_blockly_component.html").read_text(encoding="utf-8")
+        importlib.resources.files(__package__)
+        .joinpath("procedure_blockly_component.html")
+        .read_text(encoding="utf-8")
+        .replace("<!--pyri-debug-toolbar-->", DEBUG_TOOLBAR_HTML)
+        .replace("<!--pyri-debug-pane-->", DEBUG_PANE_HTML)
     )
 
     procedure_name = vue_prop()
@@ -39,6 +44,7 @@ class PyriBlocklyEditorComponent(PyriVue):
         self._workspace_changed_proxy = create_proxy(self._workspace_changed)
         self._workspace = None
         self._execution_listener = None
+        self._debug_init()
         self._execution_highlighted = False
         self._execution_warning_block = None
 
@@ -67,6 +73,7 @@ class PyriBlocklyEditorComponent(PyriVue):
         if self._workspace is None:
             return
         loc = self.core.execution_monitor.locations(state, "procedure", self._procedure_name)
+        self.debug_update(state, loc)
         kind = loc["kind"]
         if kind is not None:
             # A new run clears the error mark of the last one

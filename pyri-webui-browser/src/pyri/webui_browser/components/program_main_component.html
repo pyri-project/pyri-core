@@ -10,6 +10,11 @@
         <b-button variant="warning" @click="clear_error">Clear Errors</b-button>
         <b-button variant="success" @click="add_step"><i class="fa fa-plus-circle"></i> Add Step</b-button>
     </div>
+    <div v-if="procedure_paused_reason" class="pyri-program-procedure-paused alert alert-warning mb-0 py-1 px-2" role="status">
+        <i class="fas fa-pause-circle"></i> The step's procedure is paused in the debugger ({{ procedure_paused_reason }}): robot motion is not held
+        <b-button size="sm" variant="success" class="ml-2" @click="resume_procedure"><i class="fa fa-play"></i> Continue</b-button>
+        <b-button size="sm" variant="danger" @click="stop_all"><i class="fa fa-stop"></i> Stop</b-button>
+    </div>
     <div style="flex: 1;" class="overflow-auto">
         <div style="max-width:500px;padding:20px;margin:auto">
             <b-card style="border-radius:10px;margin:10px;padding:0px" ref="program_main_start_marker"

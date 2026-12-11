@@ -1,0 +1,24 @@
+<div v-if="debug_run_state == 'paused'" class="pyri-debug-pane">
+    <div class="pyri-debug-banner alert alert-warning mb-0 py-1 px-2" role="status">
+        <i class="fas fa-pause-circle"></i>
+        Paused at <b class="pyri-debug-location">{{ debug_paused_text }}</b><span v-if="debug_by_debugger" class="pyri-debug-by-debugger"> (by debugger)</span><span class="pyri-debug-motion-note">: robot motion is not held</span>
+        <b-button size="sm" variant="success" class="pyri-debug-continue ml-2" @click="debug_continue"><i class="fa fa-play"></i> Continue</b-button>
+        <b-button size="sm" variant="info" class="pyri-debug-step-banner" @click="debug_step"><i class="fas fa-shoe-prints"></i> Step</b-button>
+        <b-button size="sm" variant="danger" class="pyri-debug-stop" @click="debug_stop"><i class="fa fa-stop"></i> Stop</b-button>
+    </div>
+    <div class="pyri-debug-variables border-bottom">
+        <div class="px-2 py-1" style="cursor: pointer; user-select: none;" @click="debug_toggle_variables_pane">
+            <i :class="debug_variables_open ? 'fas fa-caret-down' : 'fas fa-caret-right'"></i> <b>Variables</b>
+        </div>
+        <div v-if="debug_variables_open" style="max-height: 12em; overflow-y: auto; font-family: monospace; font-size: 0.9em;" class="px-2 pb-1">
+            <div v-if="debug_variables_message" class="pyri-debug-variables-message text-muted">{{ debug_variables_message }}</div>
+            <div v-for="(v, i) in debug_variables" :key="v.key" class="pyri-debug-variable" :data-path="v.path"
+                :style="{paddingLeft: (v.depth * 1.2) + 'em', whiteSpace: 'nowrap'}">
+                <span style="display: inline-block; width: 1em; cursor: pointer;" @click="debug_toggle_variable(i)"><i v-if="v.expandable" :class="v.expanded ? 'fas fa-caret-down' : 'fas fa-caret-right'"></i></span>
+                <span class="pyri-debug-variable-name">{{ v.name }}</span>
+                <span class="text-muted">({{ v.type_name }})</span> =
+                <span class="pyri-debug-variable-value">{{ v.value }}</span>
+            </div>
+        </div>
+    </div>
+</div>

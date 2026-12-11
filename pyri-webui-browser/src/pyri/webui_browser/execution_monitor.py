@@ -52,21 +52,26 @@ def locations(state: Optional[Dict], source_type: str, source_name: str) -> Dict
     """What an editor of one procedure or user module shows.
 
     Returns {"kind": None | "running" | "paused" | "error" | "stopped", "current": frame or None, "callers": [frames],
-    "message": error message}. current is the innermost frame of this source (the line or block running now, or where
+    "message": error message, "current_index": the index of current in the state's frames (for
+    debug.getf_frame_variables), or -1}. current is the innermost frame of this source (the line or block running now, or where
     the error or stop happened); callers are its outer frames on the stack (recursion, or calls through other
     procedures and modules), where the source called out."""
-    ret = {"kind": None, "current": None, "callers": [], "message": ""}
+    ret = {"kind": None, "current": None, "callers": [], "message": "", "current_index": -1}
     if not state:
         return ret
     kind = state.get("run_state")
     if kind not in ("running", "paused", "error", "stopped"):
         return ret
-    mine = [f for f in state.get("frames", []) if f["source_type"] == source_type and f["source_name"] == source_name]
+    mine = [
+        (i, f)
+        for i, f in enumerate(state.get("frames", []))
+        if f["source_type"] == source_type and f["source_name"] == source_name
+    ]
     if not mine:
         return ret
     ret["kind"] = kind
-    ret["current"] = mine[-1]
-    ret["callers"] = mine[:-1]
+    ret["current_index"], ret["current"] = mine[-1]
+    ret["callers"] = [f for _, f in mine[:-1]]
     if kind == "error":
         ret["message"] = state.get("error_message", "")
     return ret

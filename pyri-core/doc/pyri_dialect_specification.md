@@ -392,6 +392,7 @@ PyRI allows for calling two special functions to track blockly execution:
 The sandbox compiles Blockly procedures with these calls around each statement block, so it knows which block is
 running (the editors highlight it). They mean "current block", not a strict pairing: `break`, `continue` and `return`
 leave a block without its end call, and a loop's begin call comes again before each next iteration.
+The debugger pauses Blockly procedures at the begin calls (see [procedure_debugging.md](procedure_debugging.md)).
 
 The guard function `_check_return_value_()` is used on the return value to check the return
 from the function.

@@ -586,7 +586,7 @@ def test_service_python_procedure_and_user_module(sandbox, gate):
             break
     assert s.run_state == RUN_STATE_RUNNING and s.procedure_name == "main"
     assert frames == [("procedure", "main", "main", 3), ("user_module", "cell", "wait", 6)]
-    assert s.debug_supported is False
+    assert s.debug_supported is HAS_MONITORING
     gate.set()
     t.join(10)
     assert "result" in out, out

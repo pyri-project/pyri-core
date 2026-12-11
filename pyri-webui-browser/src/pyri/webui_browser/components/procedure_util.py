@@ -20,10 +20,16 @@ async def get_module_procedures(device_manager):
         return []
 
 
-async def run_procedure(device_manager, name, vue_py_obj):
+async def run_procedure(device_manager, name, vue_py_obj, stepping=False):
+    """Run a procedure and show how it ended. stepping starts it paused before its first statement, in the
+    sandbox's debugger (debug.execute_procedure_stepping)"""
     try:
         c = device_manager.get_device_subscription("sandbox").GetDefaultClient()
-        gen = await c.async_execute_procedure(name, [], None)
+        if stepping:
+            debug = await c.async_get_debug(None)
+            gen = await debug.async_execute_procedure_stepping(name, [], None)
+        else:
+            gen = await c.async_execute_procedure(name, [], None)
 
         res = await gen.AsyncNext(None, None)
         await gen.AsyncClose(None)

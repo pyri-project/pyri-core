@@ -15,7 +15,9 @@ from pyri import user_module as um
 from pyri.plugins.blockly import get_all_blockly_categories, blockly_block_to_json, build_blockly_toolbox
 from pyri.plugins.sandbox_functions import sandbox_functions_info
 from .execution_state import (
+    DebugClients,
     ExecutionTracker,
+    HAS_MONITORING,
     PyriSandboxStoppedError,
     RUN_STATE_COMPLETED,
     RUN_STATE_ERROR,
@@ -35,6 +37,7 @@ from .user_modules import (
     format_print,
 )
 import json
+import numpy
 
 import copy
 import traceback
@@ -69,7 +72,14 @@ class PrintCollector:
 
 
 class PyriSandbox:
-    def __init__(self, device_manager, device_info=None, node: RR.RobotRaconteurNode = None, blockly_compiler_dir=None):
+    def __init__(
+        self,
+        device_manager,
+        device_info=None,
+        node: RR.RobotRaconteurNode = None,
+        blockly_compiler_dir=None,
+        debug_enabled=True,
+    ):
         self._lock = threading.RLock()
         if node is None:
             self._node = RR.RobotRaconteurNode.s
@@ -105,6 +115,11 @@ class PyriSandbox:
         self._execution_state_type = self._node.GetStructureType("tech.pyri.sandbox.ProcedureExecutionState")
         self._execution_frame_type = self._node.GetStructureType("tech.pyri.sandbox.ProcedureExecutionFrame")
 
+        # Debugging: the debug objref (Python 3.12+, unless disabled for this sandbox)
+        self._debug_enabled = bool(debug_enabled)
+        self._debug_clients = DebugClients(self._tracker)
+        self._debug = PyriSandboxDebug(self)
+
         self._lists_lock = threading.Lock()
         self._lists = None
         # The user modules of the running procedure, once loaded
@@ -112,6 +127,9 @@ class PyriSandbox:
         self._lists_key_value = None
 
     def execute_procedure(self, procedure_name, params):
+        return self._execute_procedure(procedure_name, params)
+
+    def _execute_procedure(self, procedure_name, params, stepping=False):
         try:
             if _valid_name_re.fullmatch(procedure_name) is None:
                 raise RR.InvalidArgumentException("Procedure name is invalid")
@@ -139,6 +157,7 @@ class PyriSandbox:
                 self._device_manager,
                 self._status_type,
                 run_number,
+                stepping,
             )
             with self._lock:
                 if self._stopped:
@@ -241,11 +260,24 @@ class PyriSandbox:
         for e in ex:
             e._stopped()
 
+    @property
+    def debug_supported(self):
+        return HAS_MONITORING and self._debug_enabled
+
+    def get_debug(self):
+        """The debug objref: the one gate for all debugging"""
+        if not HAS_MONITORING:
+            raise RR.InvalidOperationException("Debugging requires Python 3.12 or newer")
+        if not self._debug_enabled:
+            raise RR.InvalidOperationException("Debugging is disabled for this sandbox")
+        return self._debug, "tech.pyri.sandbox.PyriSandboxDebug"
+
     def _close(self):
         try:
             self._blockly_compiler.close()
         except:
             pass
+        self._debug_clients.close()
         self._tracker.close()
 
     def _execution_complete(self, executor):
@@ -289,10 +321,9 @@ class PyriSandbox:
         ret.procedure_name = snap["procedure_name"]
         ret.procedure_run_number = snap["procedure_run_number"]
         ret.error_message = snap["error_message"]
-        ret.pause_reason = ""
-        ret.pause_id = 0
-        # The debug object (pause, step, breakpoints, variables) is not implemented yet
-        ret.debug_supported = False
+        ret.pause_reason = snap["pause_reason"]
+        ret.pause_id = snap["pause_id"]
+        ret.debug_supported = self.debug_supported
         frames = []
         for f in snap["frames"]:
             fr = self._execution_frame_type()
@@ -489,6 +520,105 @@ class PyriSandboxExecutionStateGenerator:
         self.Close()
 
 
+class PyriSandboxDebug:
+    """The sandbox's debug object (objref debug): pause, step, breakpoints and variables of procedures and stored
+    user modules. Calls only change the tracker's state: the paused run waits on its own thread."""
+
+    def __init__(self, sandbox):
+        self._sandbox = sandbox
+        self._tracker = sandbox._tracker
+        self._clients = sandbox._debug_clients
+        self._variable_type = sandbox._node.GetStructureType("tech.pyri.sandbox.DebugVariable")
+
+    def execute_procedure_stepping(self, procedure_name, parameters):
+        return self._sandbox._execute_procedure(procedure_name, parameters, stepping=True)
+
+    def pause(self):
+        try:
+            self._tracker.pause()
+        except ValueError as e:
+            raise RR.InvalidOperationException(str(e))
+
+    def resume(self):
+        try:
+            self._tracker.resume()
+        except ValueError as e:
+            raise RR.InvalidOperationException(str(e))
+
+    def step(self, kind):
+        if int(kind) not in (0, 1, 2):
+            raise RR.InvalidArgumentException("Invalid step kind")
+        try:
+            self._tracker.resume(int(kind))
+        except ValueError as e:
+            raise RR.InvalidOperationException(str(e))
+
+    def setf_breakpoints(self, client_id, source_type, source_name, lines, block_ids):
+        if source_type not in ("procedure", "user_module"):
+            raise RR.InvalidArgumentException('source_type must be "procedure" or "user_module"')
+        lines = [int(x) for x in (lines if lines is not None else [])]
+        block_ids = [str(x) for x in (block_ids or [])]
+        self._clients.set_breakpoints(str(client_id), source_type, str(source_name), lines, block_ids)
+        code_lines = self._code_lines(source_type, str(source_name))
+        return numpy.array([x for x in lines if x in code_lines], dtype=numpy.int32)
+
+    def _code_lines(self, source_type, source_name):
+        """The lines of a stored procedure or user module that have code: breakpoints elsewhere never pause"""
+        try:
+            var_storage = self._sandbox._device_manager.get_device_client("variable_storage", 1)
+            device = PROCEDURE_DEVICE if source_type == "procedure" else USER_MODULE_DEVICE
+            src = var_storage.getf_variable_value(device, source_name).data
+            if source_type == "procedure":
+                tags = var_storage.getf_variable_tags(device, source_name)
+                if "procedure:pyri" not in tags:
+                    return set()  # Blockly: breakpoints are on blocks
+                code = compile_restricted(src, f"<procedure {source_name}>", "exec", policy=_policy)
+            else:
+                code = compile(src, f"<user_module {source_name}>", "exec")
+        except Exception:
+            return set()
+        lines = set()
+        todo = [code]
+        while todo:
+            c = todo.pop()
+            lines.update(ln for _, _, ln in c.co_lines() if ln is not None)
+            todo.extend(k for k in c.co_consts if isinstance(k, type(code)))
+        return lines
+
+    def setf_exception_breakpoints(self, client_id, filters):
+        try:
+            self._clients.set_exception_filters(str(client_id), [str(f) for f in (filters or [])])
+        except ValueError as e:
+            raise RR.InvalidArgumentException(str(e))
+
+    def clear_breakpoints(self, client_id):
+        self._clients.clear(str(client_id))
+
+    def keepalive(self, client_id):
+        self._clients.keepalive(str(client_id))
+
+    def getf_frame_variables(self, pause_id, frame_index, path):
+        try:
+            variables = self._tracker.frame_variables(pause_id, frame_index, path)
+        except (ValueError, KeyError) as e:
+            raise RR.InvalidOperationException(str(e))
+        except IndexError as e:
+            raise RR.InvalidArgumentException(str(e))
+        except TimeoutError as e:
+            raise RR.OperationTimeoutException(str(e))
+        ret = []
+        for v in variables:
+            d = self._variable_type()
+            d.name = v["name"]
+            d.display_name = v["display_name"]
+            d.type_name = v["type_name"]
+            d.value = v["value"]
+            d.expandable = v["expandable"]
+            d.path = v["path"]
+            ret.append(d)
+        return ret
+
+
 class _SandboxLists:
     """Blocks, toolbox, sandbox functions and procedures, with the user modules of a loaded registry"""
 
@@ -592,10 +722,13 @@ class _ProcedureRun:
         assert isinstance(src.data, str), "Procedure variable must be string"
         if "procedure:pyri" in tags:
             pyri_src = src.data
+            self._tracker.set_blockly_names(name, None)
         elif "procedure:blockly" in tags:
-            pyri_src = self._sandbox._blockly_compiler.compile(
-                name, src.data, self.blockly_blocks(), statement_markers=True
+            pyri_src, names = self._sandbox._blockly_compiler.compile(
+                name, src.data, self.blockly_blocks(), statement_markers=True, variable_names=True
             )
+            # The Blockly names of the variables, for the debugger
+            self._tracker.set_blockly_names(name, names)
         else:
             raise AssertionError("Invalid procedure type (must be pyri or blockly)")
         byte_code = compile_restricted(pyri_src, f"<procedure {name}>", "exec", policy=_policy)
@@ -631,6 +764,7 @@ class ExecuteProcedureGenerator:
         device_manager,
         status_type,
         run_number,
+        stepping=False,
     ):
         self._parent = parent
         self._procedure_name = procedure_name
@@ -644,6 +778,8 @@ class ExecuteProcedureGenerator:
         self._action_runner = PyriSandboxActionRunner()
         self._is_stopped = False
         self._run_number = run_number
+        # Start paused (debug.execute_procedure_stepping)
+        self._stepping = stepping
 
     @property
     def procedure_name(self):
@@ -685,7 +821,15 @@ class ExecuteProcedureGenerator:
                     self._action_runner,
                     procedure_name=self._procedure_name,
                 ):
-                    tracker.begin_run(self._procedure_name, self._run_number)
+                    entry = None
+                    if self._stepping:
+                        if "." in self._procedure_name:
+                            module, _, function = self._procedure_name.partition(".")
+                            entry = ("user_module", module, function)
+                        else:
+                            # The procedure function (not the module-level code that defines it)
+                            entry = ("procedure", self._procedure_name, self._procedure_name)
+                    tracker.begin_run(self._procedure_name, self._run_number, entry)
                     try:
                         if self._is_stopped:
                             # Stopped between the checks above and begin_run
@@ -708,6 +852,9 @@ class ExecuteProcedureGenerator:
                         raise
                     except BaseException as e:
                         error_path = PyriSandboxContext.error_call_path
+                        if not self._is_stopped:
+                            # A debugger's "uncaught" exception filter: pause where it was raised
+                            tracker.post_mortem(e)
                         if self._is_stopped:
                             # Stop aborted an action: the procedure sees the action's error, but the run was stopped
                             final_state = RUN_STATE_STOPPED
