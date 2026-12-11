@@ -13,8 +13,8 @@
         </div>
     </b-modal>
 
-    <b-modal id="device-info-modal" title="Device Info" ok-only ok-title="Close" hide-header-close modal-class="modal-fullscreen">
-        <div style="height: calc(100vh - 10rem)">
+    <b-modal id="device-info-modal" title="Device Info" ok-only ok-title="Close" hide-header-close modal-class="modal-fullscreen2 pyri-modal-fill">
+        <div class="pyri-device-info-table" style="flex: 1 1 auto; min-height: 0; overflow: auto">
         <bootstrap-table :columns="selected_device_info_columns" :data="selected_device_info" :options="selected_device_options" ></bootstrap-table>
         </div>
     </b-modal>

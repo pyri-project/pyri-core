@@ -446,20 +446,6 @@
     width: unset ;
   }
 
-  .modal-fullscreen .modal-dialog {
-    max-width: 100%;
-    margin: 20;
-    top: 20;
-    bottom: 20;
-    left: 20;
-    right: 20;
-    height: calc(100vh - 3.5rem);
-    max-height: calc(100vh - 3.5rem);
-    display: flex;
-    position: fixed;
-    z-index: 100000;
-}
-
 .modal-fullscreen2  .modal {
   padding: 0 !important;
 }
