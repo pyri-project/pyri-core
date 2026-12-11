@@ -58,6 +58,9 @@ async def add_default_devices(default_devices, exit_event, delay_seconds=5):
         while not exit_event.is_set():
             failed = await _try_add_default_devices(default_devices, device_manager_sub)
             if failed is not None and len(failed) == 0:
+                # Keep the connection until PyRI exits: closing it now races with the device_added events of the
+                # devices just added, and Robot Raconteur prints a traceback for an event that arrives as it closes
+                await exit_event.wait()
                 return
             print("Retrying add default devices...")
             await asyncio.sleep(5)
