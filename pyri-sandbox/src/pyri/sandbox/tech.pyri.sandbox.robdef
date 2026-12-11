@@ -50,6 +50,8 @@ struct ProcedureOutput
     field ProcedureOutputTypeCode output_type
     field DateTimeUTC time
     field string procedure_name
+    # The run the output belongs to: the procedure_run_number of getf_execution_state, counted from 1. 0 for output
+    # that belongs to no run.
     field uint32 procedure_run_number
     field string output
     # The procedures that were running, outermost first, when the output was made

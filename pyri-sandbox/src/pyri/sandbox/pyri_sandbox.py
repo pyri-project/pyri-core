@@ -130,6 +130,7 @@ class PyriSandbox:
         return self._execute_procedure(procedure_name, params)
 
     def _execute_procedure(self, procedure_name, params, stepping=False):
+        run_number = 0
         try:
             if _valid_name_re.fullmatch(procedure_name) is None:
                 raise RR.InvalidArgumentException("Procedure name is invalid")
@@ -163,13 +164,19 @@ class PyriSandbox:
                 if self._stopped:
                     raise RR.InvalidOperationException("Sandbox is stopping")
                 self._executors.append(executor)
-            self._send_print(f'Procedure "{procedure_name}" started', procedure_name, self._output_codes["status"])
+            self._send_print(
+                f'Procedure "{procedure_name}" started',
+                procedure_name,
+                self._output_codes["status"],
+                run_number=run_number,
+            )
             return executor
         except Exception:
             self._send_print(
                 f'Execute procedure "{procedure_name}" failed:\n\n{traceback.format_exc()}',
                 procedure_name,
                 self._output_codes["error"],
+                run_number=run_number,
             )
             raise
 
@@ -287,7 +294,8 @@ class PyriSandbox:
                 self._stopped = False
                 self._running = False
 
-    def _send_print(self, text, procedure_name, status, call_path=None):
+    def _send_print(self, text, procedure_name, status, call_path=None, run_number=0):
+        """Add an output. run_number is the run it belongs to (execute_procedure counts runs from 1), or 0."""
         with self._output_evt:
             o = self._procedure_output_type()
             o.output_number = 1
@@ -296,7 +304,7 @@ class PyriSandbox:
             o.output_type = status
             o.time = self._datetime_util.UtcNow(self.device_info)
             o.procedure_name = procedure_name
-            o.procedure_run_number = 0
+            o.procedure_run_number = run_number
             o.output = text
             o.call_path = list(call_path) if call_path else [procedure_name]
 
@@ -800,7 +808,7 @@ class ExecuteProcedureGenerator:
     def _local_print(self, text):
         stack = PyriSandboxContext.call_stack
         name = stack[-1] if stack else self._procedure_name
-        self._parent._send_print(text, name, self._parent._output_codes["output"], stack)
+        self._parent._send_print(text, name, self._parent._output_codes["output"], stack, self._run_number)
 
     def Next(self):
         error_path = None
@@ -850,7 +858,12 @@ class ExecuteProcedureGenerator:
                             with self._parent._lists_lock:
                                 self._parent._active_registry = registry
                             for d in run.diagnostics:
-                                self._parent._send_print(d, self._procedure_name, self._parent._output_codes["error"])
+                                self._parent._send_print(
+                                    d,
+                                    self._procedure_name,
+                                    self._parent._output_codes["error"],
+                                    run_number=self._run_number,
+                                )
                             fn, args = run.resolve(self._procedure_name, self._params)
                             fn(*args)
 
@@ -882,6 +895,7 @@ class ExecuteProcedureGenerator:
                         f'Procedure "{self._procedure_name}" complete',
                         self._procedure_name,
                         self._parent._output_codes["status"],
+                        run_number=self._run_number,
                     )
 
                     return ret
@@ -902,6 +916,7 @@ class ExecuteProcedureGenerator:
                     self._procedure_name,
                     self._parent._output_codes["error"],
                     error_path,
+                    self._run_number,
                 )
             raise
 
