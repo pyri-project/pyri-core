@@ -1,4 +1,5 @@
 from pyri.webui_browser import dialogs
+from pyri.util.procedures import ACTION_STATUS_RUNNING
 import traceback
 import js
 from ..util import to_js2
@@ -31,7 +32,10 @@ async def run_procedure(device_manager, name, vue_py_obj, stepping=False):
         else:
             gen = await c.async_execute_procedure(name, [], None)
 
+        # The first status (action_status running) only gives the run number: the next one is the result
         res = await gen.AsyncNext(None, None)
+        while res.action_status == ACTION_STATUS_RUNNING:
+            res = await gen.AsyncNext(None, None)
         await gen.AsyncClose(None)
 
         if len(res.printed) > 12:

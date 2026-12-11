@@ -22,6 +22,7 @@ from pyri.sandbox.execution_state import (
     STEP_OVER,
 )
 from pyri.sandbox.pyri_sandbox import PyriSandbox
+from pyri.util.procedures import ACTION_STATUS_COMPLETE, ACTION_STATUS_RUNNING
 from test_execution_state import _FakeDeviceManager, _FakeVariableStorage
 
 pytestmark = pytest.mark.skipif(not HAS_MONITORING, reason="debugging needs Python 3.12+")
@@ -54,10 +55,16 @@ def _debug(sandbox):
 def _run(sandbox, name, stepping=False):
     gen = _debug(sandbox).execute_procedure_stepping(name, []) if stepping else sandbox.execute_procedure(name, [])
     out = {}
+    # The first status comes at once, before the procedure starts, with the run's number
+    first = gen.Next()
+    assert first.action_status == ACTION_STATUS_RUNNING and first.procedure_run_number > 0
+    out["run_number"] = first.procedure_run_number
 
     def body():
         try:
             out["result"] = gen.Next()
+            assert out["result"].action_status == ACTION_STATUS_COMPLETE
+            assert out["result"].procedure_run_number == out["run_number"]
         except BaseException as e:  # noqa: B036
             out["exc"] = e
 

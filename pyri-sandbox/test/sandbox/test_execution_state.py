@@ -26,6 +26,7 @@ from pyri.sandbox.execution_state import (
 from pyri.sandbox.pyri_sandbox import PyriSandbox, PyriSandboxExecutionStateGenerator
 from pyri.sandbox.restricting_transformer import PyriRestrictingNodeTransformer
 from pyri.sandbox.user_modules import UserModuleRegistry
+from pyri.util.procedures import ACTION_STATUS_COMPLETE, ACTION_STATUS_RUNNING
 
 needs_monitoring = pytest.mark.skipif(not HAS_MONITORING, reason="frames are tracked on Python 3.12+ only")
 
@@ -549,10 +550,16 @@ def gate():
 def _start(sandbox, name):
     gen = sandbox.execute_procedure(name, [])
     out = {}
+    # The first status comes at once, before the procedure starts, with the run's number
+    first = gen.Next()
+    assert first.action_status == ACTION_STATUS_RUNNING and first.procedure_run_number > 0
+    out["run_number"] = first.procedure_run_number
 
     def body():
         try:
             out["result"] = gen.Next()
+            assert out["result"].action_status == ACTION_STATUS_COMPLETE
+            assert out["result"].procedure_run_number == out["run_number"]
         except BaseException as e:  # noqa: B036
             out["exc"] = e
 
