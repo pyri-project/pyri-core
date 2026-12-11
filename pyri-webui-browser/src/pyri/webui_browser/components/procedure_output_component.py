@@ -27,7 +27,12 @@ class PyriProcedureOutputComponent(PyriVue):
         try:
             while True:
                 try:
-                    sandbox = self.core.device_manager.get_device_subscription("sandbox").GetDefaultClient()
+                    try:
+                        sandbox = self.core.device_manager.get_device_subscription("sandbox").GetDefaultClient()
+                    except RR.InvalidArgumentException:
+                        # "Subscription not found": the device manager hasn't reported the sandbox yet
+                        await asyncio.sleep(2)
+                        continue
                     output_type_consts = RRN.GetConstants("tech.pyri.sandbox", sandbox)["ProcedureOutputTypeCode"]
 
                     output_type_to_css_class = {

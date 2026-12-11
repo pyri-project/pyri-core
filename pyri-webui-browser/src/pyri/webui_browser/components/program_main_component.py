@@ -386,7 +386,8 @@ class PyriProgramMainComponent(PyriVue):
                                 if e.type == "tech.pyri.program_master.PyriProgramState":
                                     program_master_state = e.state_data.data
                 except KeyError:
-                    traceback.print_exc()
+                    # program_master is not in the devices states yet
+                    pass
                 else:
                     if program_master_state is not None:
                         current_step_uuid = str(rr_uuid_to_py_uuid(program_master_state.current_step))
