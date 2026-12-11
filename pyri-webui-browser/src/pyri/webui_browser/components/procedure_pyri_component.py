@@ -36,6 +36,8 @@ class PyriEditorComponent(ProcedureDebugMixin, PyriVue):
     insert_function_selected = vue_data()
     insert_function_options = vue_data(lambda: [])
     insert_function_selected_doc = vue_data("")
+    # "functions" (sandbox functions) or "procedures" (stored and user module procedures)
+    insert_function_mode = vue_data("functions")
 
     def __init__(self):
         super().__init__()
@@ -248,28 +250,54 @@ class PyriEditorComponent(ProcedureDebugMixin, PyriVue):
     @vue_method
     async def insert_function(self, evt):
         try:
-            res = await js.fetch("/sandbox_functions/all_functions.json", {"cache": "no-store"})
-            res_io = io.TextIOWrapper(io.BytesIO((await res.arrayBuffer()).to_py()), encoding="utf-8")
-            res_str = res_io.read()
+            await self._load_insert_items()
+            # By its ref: the modal of each open PyRI editor has the same id, and $bvModal.show(id) shows them all
+            self.refs.insert_function_modal.show()
+        except Exception:
+            dialogs.alert(f"Insert function failed:\n\n{traceback.format_exc()}")
 
-            res_json = json.loads(res_str)
+    @vue_method
+    async def set_insert_function_mode(self, mode):
+        data = getattr(self.vue, "$data")
+        if data.insert_function_mode == mode:
+            return
+        data.insert_function_mode = mode
+        data.insert_function_selected = None
+        data.insert_function_selected_doc = ""
+        try:
+            await self._load_insert_items()
+        except Exception:
+            dialogs.alert(f"Loading the {mode} failed:\n\n{traceback.format_exc()}")
 
-            all_functions_list = res_json["all_functions"]
-            all_functions = {}
-            for v in all_functions_list:
-                all_functions[v["name"]] = v
+    async def _fetch_json(self, url):
+        res = await js.fetch(url, {"cache": "no-store"})
+        if not res.ok:
+            raise Exception(f"{url}: HTTP {res.status}")
+        return json.loads(io.TextIOWrapper(io.BytesIO((await res.arrayBuffer()).to_py()), encoding="utf-8").read())
 
-            self.all_functions = all_functions
-
-            opts = []
-            for v in self.all_functions.values():
-                opts.append({"value": v["name"], "text": v["full_signature"]})
-
-            getattr(self.vue, "$data").insert_function_options = to_js2(opts)
-
-            getattr(self.vue, "$bvModal").show("insert-function-modal")
-        except:
-            traceback.print_exc()
+    async def _load_insert_items(self):
+        """Fill the list of the Insert Function dialog for its mode. Each item has the text shown, the docstring and
+        the text inserted."""
+        data = getattr(self.vue, "$data")
+        items = {}
+        if data.insert_function_mode == "procedures":
+            for p in await self._fetch_json("/sandbox_functions/procedures.json"):
+                if p["name"] == self._procedure_name:
+                    continue  # Calling itself only recurses
+                items[p["name"]] = {
+                    "text": procedure_signature(p),
+                    "docstring": p.get("doc") or p.get("error") or "",
+                    "insert": procedure_call_text(p),
+                }
+        else:
+            for v in (await self._fetch_json("/sandbox_functions/all_functions.json"))["all_functions"]:
+                items[v["name"]] = {
+                    "text": v["full_signature"],
+                    "docstring": v["docstring"] or "",
+                    "insert": v["full_signature"],
+                }
+        self.insert_items = items
+        data.insert_function_options = to_js2([{"value": k, "text": v["text"]} for k, v in items.items()])
 
     @vue_method
     def insert_function_selected_changed(self, value):
@@ -277,9 +305,9 @@ class PyriEditorComponent(ProcedureDebugMixin, PyriVue):
             return
 
         try:
-            v = self.all_functions[value]
-            getattr(self.vue, "$data").insert_function_selected_doc = v["docstring"] or ""
-        except:
+            v = self.insert_items[value]
+            getattr(self.vue, "$data").insert_function_selected_doc = v["docstring"]
+        except Exception:
             traceback.print_exc()
 
     @vue_method
@@ -288,12 +316,8 @@ class PyriEditorComponent(ProcedureDebugMixin, PyriVue):
             value = getattr(self.vue, "$data").insert_function_selected
             if value is None:
                 return
-            v = self.all_functions[value]
-
-            iframe = self._get_iframe()
-            iframe.insertText(v["full_signature"])
-
-        except:
+            self._get_iframe().insertText(self.insert_items[value]["insert"])
+        except Exception:
             traceback.print_exc()
 
     @vue_method
@@ -335,6 +359,24 @@ class PyriEditorComponent(ProcedureDebugMixin, PyriVue):
     def insert_function_hidden(self, *args):
         getattr(self.vue, "$data").insert_function_selected_doc = ""
         getattr(self.vue, "$data").insert_function_selected = None
+
+
+def _parameter_text(p, with_type):
+    t = f"{p['name']}: {p['type']}" if with_type and p.get("type", "any") != "any" else p["name"]
+    if "default" in p:
+        t += f" = {p['default']!r}" if with_type else f"={p['default']!r}"
+    return t
+
+
+def procedure_signature(p):
+    """The signature shown for a procedure: name(a: int, b: str = 'x')"""
+    return f"{p['name']}({', '.join(_parameter_text(a, True) for a in p['parameters'])})"
+
+
+def procedure_call_text(p):
+    """The call inserted for a procedure: name(a, b='x'). Stored procedures are called by name, user module
+    procedures as module.name."""
+    return f"{p['name']}({', '.join(_parameter_text(a, False) for a in p['parameters'])})"
 
 
 def register_vue_components():
