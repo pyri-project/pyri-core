@@ -63,12 +63,16 @@ class BlocklyCompiler:
         ctx.get("pyri_load_blocks")(blocks_json)
         return ctx
 
-    def compile(self, procedure_name, procedure_src, blockly_blocks=None, statement_markers=False):
+    def compile(
+        self, procedure_name, procedure_src, blockly_blocks=None, statement_markers=False, variable_names=False
+    ):
         """Compile a procedure (Blockly JSON serialization, as a str or dict) and return the Python source.
 
         blockly_blocks: the PyRI blocks (name -> PyriBlocklyBlock), by default all blocks from the installed
         plugins. statement_markers: wrap each statement block in _begin_blockly_statement_('<block id>') and
-        _end_blockly_statement_('<block id>') calls, which the sandbox uses to know the running block."""
+        _end_blockly_statement_('<block id>') calls, which the sandbox uses to know the running block.
+        variable_names: return (source, {python_name: blockly_name}) instead, the Python name of each workspace
+        variable (the generator renames names that are not Python identifiers, reserved words and collisions)."""
         if blockly_blocks is None:
             from pyri.plugins.blockly import get_all_blockly_blocks
 
@@ -85,7 +89,11 @@ class BlocklyCompiler:
                 self._context_blocks_json = blocks_json
             self._context.set_time_limit(_TIME_LIMIT_SECONDS)
             try:
-                return self._context.get("pyri_compile")(src_json, bool(statement_markers))
+                ret = self._context.get("pyri_compile")(src_json, bool(statement_markers), bool(variable_names))
+                if variable_names:
+                    ret = json.loads(ret)
+                    return ret["code"], dict(ret["variables"])
+                return ret
             except quickjs.JSException as e:
                 raise Exception(f"Blockly compilation failed for procedure {procedure_name}: {e}") from e
             finally:

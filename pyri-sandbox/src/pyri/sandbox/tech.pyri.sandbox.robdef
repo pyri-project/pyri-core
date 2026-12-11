@@ -31,6 +31,14 @@ enum ProcedureRunStateCode
     paused
 end
 
+# debug.step: over the next line (Python) or block (Blockly) in the same frame or its caller; into calls of
+# procedures and stored user modules; out to the caller
+enum DebugStepKind
+    over = 0,
+    into,
+    out
+end
+
 struct ProcedureExecutionStatus
     field ActionStatusCode action_status
     field string{list} printed
@@ -75,11 +83,26 @@ struct ProcedureExecutionState
     field uint32 procedure_run_number
     field ProcedureExecutionFrame{list} frames
     field string error_message
-    # Reserved for debugging: why the run is paused, and an id that changes on each pause
+    # While paused: why ("pause", "step", "breakpoint", "exception" or "entry"), and an id that changes on each
+    # pause (debug.getf_frame_variables takes it)
     field string pause_reason
     field uint32 pause_id
-    # True if this sandbox supports debugging
+    # True if the debug object can be used: Python 3.12+, and debugging not disabled for this sandbox
     field bool debug_supported
+end
+
+# A variable of a paused frame (debug.getf_frame_variables)
+struct DebugVariable
+    # The Python name, or the item ("[0]", "['key']") or attribute of an expanded value
+    field string name
+    # The name to show: the Blockly variable name in Blockly frames, otherwise the same as name
+    field string display_name
+    field string type_name
+    # repr of the value, truncated
+    field string value
+    # True if the value has items or attributes: pass path to getf_frame_variables for them
+    field bool expandable
+    field string path
 end
 
 object PyriSandbox
@@ -111,5 +134,42 @@ object PyriSandbox
     function string getf_procedures()
     # A list of messages: user modules that failed to load, name conflicts, procedures that can't be read
     function string getf_user_module_diagnostics()
+
+    # Debugging (Python 3.12+). Fails when debugging is disabled for this sandbox (pyri-sandbox --disable-debug).
+    # stop_all and getf_execution_state stay here, so stopping and highlighting work without it.
+    objref PyriSandboxDebug debug
+
+end
+
+# Pause, step and inspect procedures and stored user modules. Pausing does not hold robots: a motion that is running
+# completes, and a pause takes effect between lines or blocks.
+object PyriSandboxDebug
+
+    # Run a procedure as execute_procedure does, paused before its first line or block
+    function ProcedureExecutionStatus{generator} execute_procedure_stepping(string procedure_name, \
+        string{list} parameters)
+
+    # Pause the running procedure at its next line or block
+    function void pause()
+    # Continue a paused procedure ("continue" is a Python keyword)
+    function void resume()
+    # Step a paused procedure
+    function void step(DebugStepKind kind)
+
+    # The breakpoints of one client (a debugger session) in one procedure or stored user module: source_type
+    # "procedure" or "user_module". lines for Python, block_ids for Blockly procedures. Replaces the client's earlier
+    # breakpoints there. Returns the lines that have code (the others never break). A client's breakpoints and
+    # exception filters expire 30 s after its last call: call keepalive while attached.
+    function int32[] setf_breakpoints(string client_id, string source_type, string source_name, int32[] lines, \
+        string{list} block_ids)
+    # Pause on exceptions: "uncaught" (before the run ends with the error) and "raised" (where raised)
+    function void setf_exception_breakpoints(string client_id, string{list} filters)
+    function void clear_breakpoints(string client_id)
+    function void keepalive(string client_id)
+
+    # The variables of a frame of the paused procedure: frame_index into ProcedureExecutionState.frames (outermost
+    # first), for its pause_id. path "" for the scopes ("locals" and, for user modules, "globals"), a scope, or the
+    # path of an expandable variable for its items or attributes.
+    function DebugVariable{list} getf_frame_variables(uint32 pause_id, uint32 frame_index, string path)
 
 end

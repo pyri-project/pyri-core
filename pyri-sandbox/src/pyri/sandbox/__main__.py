@@ -22,6 +22,13 @@ def main():
         default=None,
         help="Directory with the Blockly compiler JavaScript files to use instead of the installed ones (development)",
     )
+    parser.add_argument(
+        "--disable-debug",
+        action="store_true",
+        default=False,
+        help="Disable debugging procedures (the debug object: pause, step, breakpoints, variables), such as on a "
+        "production cell. Also PYRI_SANDBOX_DISABLE_DEBUG=1.",
+    )
 
     with PyriServiceNodeSetup(
         "tech.pyri.sandbox",
@@ -45,6 +52,7 @@ def main():
             device_info=service_node_setup.device_info_struct,
             node=RRN,
             blockly_compiler_dir=blockly_compiler_dir,
+            debug_enabled=not (args.disable_debug or os.environ.get("PYRI_SANDBOX_DISABLE_DEBUG", "") == "1"),
         )
 
         service_node_setup.register_service("sandbox", "tech.pyri.sandbox.PyriSandbox", sandbox)

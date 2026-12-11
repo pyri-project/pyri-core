@@ -142,17 +142,37 @@
     // statementMarkers: wrap each statement block in _begin_blockly_statement_('<block id>') and
     // _end_blockly_statement_('<block id>') calls, so the sandbox knows which block is running. They mean "current
     // block", not a strict pairing: break, continue and return leave a block without its end call.
-    globalThis.pyri_compile = function (srcJson, statementMarkers) {
+    //
+    // withNames: return JSON text {"code": ..., "variables": {python_name: blockly_name}}, the Python name each
+    // workspace variable got (the generator renames names with spaces, reserved words and collisions), for the
+    // debugger's variables view.
+    globalThis.pyri_compile = function (srcJson, statementMarkers, withNames) {
         Blockly.Events.disable();
         const workspace = new Blockly.Workspace();
         if (statementMarkers) {
             generator.STATEMENT_PREFIX = '_begin_blockly_statement_(%1)\n';
             generator.STATEMENT_SUFFIX = '_end_blockly_statement_(%1)\n';
         }
+        const finish = generator.finish;
+        const variables = {};
+        if (withNames) {
+            // The names, before finish resets the name database
+            generator.finish = function (code) {
+                const all = workspace.getVariableMap ? workspace.getVariableMap().getAllVariables()
+                    : workspace.getAllVariables();
+                for (const v of all) {
+                    const name = v.getName ? v.getName() : v.name;
+                    variables[this.nameDB_.getName(v.getId(), Blockly.Names.NameType.VARIABLE)] = name;
+                }
+                return finish.call(this, code);
+            };
+        }
         try {
             Blockly.serialization.workspaces.load(JSON.parse(srcJson), workspace);
-            return generator.workspaceToCode(workspace);
+            const code = generator.workspaceToCode(workspace);
+            return withNames ? JSON.stringify({ code: code, variables: variables }) : code;
         } finally {
+            generator.finish = finish;
             generator.STATEMENT_PREFIX = null;
             generator.STATEMENT_SUFFIX = null;
             workspace.dispose();
