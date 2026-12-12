@@ -728,3 +728,92 @@ def test_lists_wait_for_another_lister(sandbox):
     names = [p["name"] for p in json.loads(sandbox.getf_procedures())]
     assert "late_mod.hi" in names
     assert 0.3 < time.monotonic() - t0 < 4
+
+
+def test_service_stop_during_time_wait(sandbox):
+    """Stop wakes time_wait at once, and the run ends stopped, not with the error time_wait raises"""
+    sandbox.storage.add("procedure", "tw", ["procedure:pyri"], "def tw():\n    time_wait(30)\n    print('after')\n")
+    t, out = _start(sandbox, "tw")
+    assert _wait_for(lambda: sandbox._execution_state().run_state == RUN_STATE_RUNNING)
+    time.sleep(0.3)
+    t0 = time.monotonic()
+    sandbox.stop_all()
+    t.join(5)
+    assert not t.is_alive()
+    assert time.monotonic() - t0 < 2
+    assert isinstance(out.get("exc"), RR.OperationAbortedException), out
+    s = sandbox._execution_state()
+    assert s.run_state == RUN_STATE_STOPPED, s.error_message
+
+
+ACTIONS_MODULE = "actions_for_test_execution_state"
+
+
+class _FailingGen:
+    """A device action whose first step fails, as when the robot faults"""
+
+    def AsyncNext(self, param, handler):
+        threading.Thread(target=handler, args=(None, RR.OperationFailedException("robot fault")), daemon=True).start()
+
+    def AsyncAbort(self, handler):
+        pass
+
+
+@pytest.fixture
+def actions():
+    from pyri.sandbox_context import PyriSandboxContext
+
+    mod = types.ModuleType(ACTIONS_MODULE)
+
+    def start_failing(nickname):
+        PyriSandboxContext.action_runner.run_action(nickname, _FailingGen(), False)
+
+    mod.start_failing = start_failing
+    sys.modules[ACTIONS_MODULE] = mod
+    yield mod
+    del sys.modules[ACTIONS_MODULE]
+
+
+def test_service_unwaited_action_error_fails_run(sandbox, actions):
+    """A background action failed and the procedure never waited for it: the run ends with an error"""
+    sandbox.storage.add(
+        "user_module",
+        "acts",
+        ["user_module:python"],
+        f"import {ACTIONS_MODULE}\nfrom pyri.user_module import procedure\n\n@procedure\ndef start():\n"
+        f"    {ACTIONS_MODULE}.start_failing('robot')\n",
+    )
+    sandbox.storage.add(
+        "procedure", "bg", ["procedure:pyri"], "def bg():\n    acts.start()\n    time_wait(0.3)\n    print('done')\n"
+    )
+    t, out = _start(sandbox, "bg")
+    t.join(10)
+    assert isinstance(out.get("exc"), RR.OperationFailedException), out
+    s = sandbox._execution_state()
+    assert s.run_state == RUN_STATE_ERROR
+    assert 'device "robot" failed' in s.error_message and "robot fault" in s.error_message
+
+
+def test_service_waited_action_error(sandbox, actions):
+    """time_wait_for_completion raises the background action's error"""
+    sandbox.storage.add(
+        "user_module",
+        "acts",
+        ["user_module:python"],
+        f"import {ACTIONS_MODULE}\nfrom pyri.user_module import procedure\n\n@procedure\ndef start():\n"
+        f"    {ACTIONS_MODULE}.start_failing('robot')\n",
+    )
+    sandbox.storage.add(
+        "procedure",
+        "bgw",
+        ["procedure:pyri"],
+        "def bgw():\n    acts.start()\n    time_wait(0.3)\n    time_wait_for_completion('robot', 5)\n    print('done')\n",
+    )
+    t, out = _start(sandbox, "bgw")
+    t.join(10)
+    assert isinstance(out.get("exc"), RR.OperationFailedException), out
+    s = sandbox._execution_state()
+    assert s.run_state == RUN_STATE_ERROR
+    assert s.error_message.startswith("OperationFailedException") and "robot fault" in s.error_message
+    if HAS_MONITORING:
+        assert [(f.function_name, f.line_number) for f in s.frames][0] == ("bgw", 4)

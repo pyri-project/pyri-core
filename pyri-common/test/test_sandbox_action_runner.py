@@ -1,11 +1,13 @@
 """PyriSandboxActionRunner: device actions (Robot Raconteur generators) run by sandbox procedures"""
 
 import threading
+import time
 
 import pytest
 import RobotRaconteur as RR
 
 from pyri.sandbox_context import PyriSandboxActionRunner, PyriSandboxContextScope
+from pyri.sandbox_functions.sandbox_functions import time_wait
 
 
 class FakeGen:
@@ -310,3 +312,50 @@ def test_abort_during_blocking_action():
     assert not t.is_alive()
     assert len(errors) == 1 and isinstance(errors[0], RR.OperationAbortedException)
     assert runner._runners == {}
+
+
+def test_sleep_wakes_on_abort():
+    runner = PyriSandboxActionRunner()
+    t0 = time.monotonic()
+    t, errors = _wait_in_thread(lambda: runner.sleep(30))
+    time.sleep(0.1)
+    runner.abort()
+    t.join(2)
+    assert not t.is_alive()
+    assert time.monotonic() - t0 < 1
+    assert len(errors) == 1 and isinstance(errors[0], RR.OperationAbortedException)
+    # Already stopped: raises at once
+    with pytest.raises(RR.OperationAbortedException):
+        runner.sleep(30)
+
+
+def test_sleep_runs_full_time():
+    runner = PyriSandboxActionRunner()
+    t0 = time.monotonic()
+    runner.sleep(0.2)
+    assert time.monotonic() - t0 >= 0.19
+    runner.sleep(0)
+    runner.sleep(-1)
+
+
+def test_time_wait_wakes_on_abort():
+    runner = PyriSandboxActionRunner()
+
+    def proc():
+        with PyriSandboxContextScope(None, None, print, runner):
+            time_wait(30)
+
+    t0 = time.monotonic()
+    t, errors = _wait_in_thread(proc)
+    time.sleep(0.1)
+    runner.abort()
+    t.join(2)
+    assert not t.is_alive()
+    assert time.monotonic() - t0 < 1
+    assert len(errors) == 1 and isinstance(errors[0], RR.OperationAbortedException)
+
+
+def test_time_wait_without_action_runner():
+    t0 = time.monotonic()
+    time_wait(0.2)
+    assert time.monotonic() - t0 >= 0.19

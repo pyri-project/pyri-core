@@ -965,6 +965,7 @@ class ExecuteProcedureGenerator:
                 self._run = True
                 self._parent._execution_complete(self)
                 return
-        self._action_runner.abort()
+        # Before the abort: a wait the abort wakes raises in the run thread, which then needs to see the run stopped
         self._is_stopped = True
+        self._action_runner.abort()
         self._parent._tracker.stop()

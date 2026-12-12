@@ -94,6 +94,8 @@ class PyriSandboxActionRunner:
         # they failed. The next wait for the device, the next action on it, or the end of the run raises the error.
         self._failed = dict()
         self._abort = False
+        # Set by abort(): wakes sleep()
+        self._abort_evt = threading.Event()
 
     def run_action(self, nickname, gen, wait=False):
         with self.lock:
@@ -172,9 +174,15 @@ class PyriSandboxActionRunner:
                 f'Action on device "{nickname}" failed, and the procedure didn\'t wait for it: {type(e).__name__}: {e}'
             ) from e
 
+    def sleep(self, seconds):
+        """Wait, waking as soon as the procedure is stopped"""
+        if self._abort_evt.wait(max(float(seconds), 0.0)):
+            raise RR.OperationAbortedException("Procedure has been stopped")
+
     def abort(self):
         with self.lock:
             self._abort = True
+            self._abort_evt.set()
             for v in self._runners.values():
                 v.abort()
 

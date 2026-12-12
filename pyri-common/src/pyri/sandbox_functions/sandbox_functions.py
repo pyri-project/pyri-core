@@ -61,7 +61,12 @@ def time_wait(seconds: float):
     * seconds (float) Time to wait in seconds
 
     """
-    time.sleep(seconds)
+    action_runner = PyriSandboxContext.action_runner
+    if action_runner is None:
+        time.sleep(seconds)
+        return
+    # Wakes when the procedure is stopped
+    action_runner.sleep(seconds)
 
 
 def linalg_vector(string_vector: str):
