@@ -104,10 +104,12 @@ class PyriSandboxActionRunner:
             self._runners[nickname] = r
             r.run()
 
-    def _run_complete(self, nickname, err):
+    def _run_complete(self, inst, err):
         # TODO: Stop all on errors?
         with self.lock:
-            del self._runners[nickname]
+            # Only if the entry is still this instance: a newer action on the device may have replaced it
+            if self._runners.get(inst.nickname) is inst:
+                del self._runners[inst.nickname]
 
     def wait_for_completion(self, nickname, timeout):
         with self.lock:
@@ -170,26 +172,32 @@ class PyriSandboxActionRunnerInst:
         with self._parent.lock:
             if not self.running:
                 return
+            if err:
+                # StopIterationException is the normal end
+                self._done(err)
+                return
+            if self._parent._abort:
+                self._done(RR.OperationAbortedException("Operation aborted"))
+                try:
+                    self._gen.AsyncAbort(lambda e: None)
+                except Exception:
+                    pass
+                return
             try:
-                if err:
-                    self._done(err)
-                if self._parent._abort:
-                    self._done(RR.OperationAbortedException("Operation aborted"))
-                    try:
-                        self._gen.AsyncAbort(lambda e: None)
-                    except Exception:
-                        pass
                 # TODO: Show user verification before Next?
                 self._gen.AsyncNext(None, self._async_next_handler)
             except Exception as e:
                 self._done(e)
 
     def _done(self, err):
+        """End the action. Call with the parent's lock held. Only the first call has an effect."""
+        if not self.running:
+            return
         if err is not None:
             if not isinstance(err, RR.StopIterationException):
                 self.error = err
         self.running = False
-        self._parent._run_complete(self.nickname, err)
+        self._parent._run_complete(self, err)
         self.evt.set()
 
     def wait_for_completion(self, timeout=15.0):
