@@ -109,7 +109,8 @@ class PyriSandboxActionRunner:
                     raise RR.InvalidOperationException(f"Device {nickname} already running action")
             r = PyriSandboxActionRunnerInst(self, nickname, gen, wait)
             self._runners[nickname] = r
-            r.run()
+        # Outside the lock: with wait=True this blocks for the whole action, and abort() needs the lock
+        r.run()
 
     def _run_complete(self, inst, err):
         # TODO: Stop all on errors?
@@ -199,6 +200,8 @@ class PyriSandboxActionRunnerInst:
                 return
 
             while True:
+                if self._parent._abort:
+                    raise RR.OperationAbortedException("Procedure has been stopped")
                 try:
                     # TODO: Watch for motion verification requests
                     self._gen.Next()

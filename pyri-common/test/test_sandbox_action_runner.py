@@ -280,3 +280,33 @@ def test_errors_raised_directly_arent_reported_again():
     runner.wait_for_completion_all(1)
     runner.raise_unreported_errors()
     runner.run_action("robot", FakeGen(), True)
+
+
+def test_abort_during_blocking_action():
+    """abort() reaches an action run with wait=True while Next blocks in the procedure's thread"""
+    runner = PyriSandboxActionRunner()
+    in_next = threading.Event()
+    aborted = threading.Event()
+
+    class BlockingGen(FakeGen):
+        def Next(self):
+            in_next.set()
+            if not aborted.wait(5):
+                raise RR.StopIterationException("done")
+            raise RR.OperationAbortedException("aborted by the service")
+
+        def AsyncAbort(self, handler):
+            super().AsyncAbort(handler)
+            aborted.set()
+
+    gen = BlockingGen()
+    t, errors = _wait_in_thread(lambda: runner.run_action("robot", gen, True))
+    assert in_next.wait(2)
+    t_abort, abort_errors = _wait_in_thread(runner.abort)
+    t_abort.join(1)
+    assert not t_abort.is_alive(), "abort() blocked until the action ended"
+    assert gen.async_abort_calls == 1
+    t.join(2)
+    assert not t.is_alive()
+    assert len(errors) == 1 and isinstance(errors[0], RR.OperationAbortedException)
+    assert runner._runners == {}
