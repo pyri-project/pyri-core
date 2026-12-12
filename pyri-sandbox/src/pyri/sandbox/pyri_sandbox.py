@@ -894,6 +894,8 @@ class ExecuteProcedureGenerator:
                                 )
                             fn, args = run.resolve(self._procedure_name, self._params)
                             fn(*args)
+                        # A background action failed and the procedure never waited for it: the run fails
+                        self._action_runner.raise_unreported_errors()
 
                         res = PyriSandboxContext.proc_result
                     except PyriSandboxStoppedError:

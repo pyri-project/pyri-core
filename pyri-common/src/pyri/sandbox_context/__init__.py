@@ -90,12 +90,19 @@ class PyriSandboxActionRunner:
     def __init__(self):
         self.lock = threading.RLock()
         self._runners = dict()
+        # Background actions that ended with an error the procedure hasn't seen yet, by device nickname, in the order
+        # they failed. The next wait for the device, the next action on it, or the end of the run raises the error.
+        self._failed = dict()
         self._abort = False
 
     def run_action(self, nickname, gen, wait=False):
         with self.lock:
             if self._abort:
                 raise RR.OperationAbortedException("Procedure has been aborted")
+            failed = self._failed.pop(nickname, None)
+            if failed is not None:
+                failed.reported = True
+                raise failed.error
             current_r = self._runners.get(nickname, None)
             if current_r is not None:
                 if current_r.running:
@@ -110,17 +117,39 @@ class PyriSandboxActionRunner:
             # Only if the entry is still this instance: a newer action on the device may have replaced it
             if self._runners.get(inst.nickname) is inst:
                 del self._runners[inst.nickname]
+            if inst.error is not None and not inst.reported:
+                self._failed[inst.nickname] = inst
+
+    def _report(self, insts):
+        """Raise the first error of insts the procedure hasn't seen, and print the others (only one can be raised)"""
+        with self.lock:
+            errors = []
+            for inst in insts:
+                if inst.error is None or inst.reported:
+                    continue
+                inst.reported = True
+                if self._failed.get(inst.nickname) is inst:
+                    del self._failed[inst.nickname]
+                errors.append(inst)
+        if not errors:
+            return
+        print_func = PyriSandboxContext.print_func
+        if print_func is not None:
+            for inst in errors[1:]:
+                print_func(f'Action on device "{inst.nickname}" failed: {type(inst.error).__name__}: {inst.error}')
+        raise errors[0].error
 
     def wait_for_completion(self, nickname, timeout):
         with self.lock:
-            d = self._runners.get(nickname, None)
+            d = self._runners.get(nickname, None) or self._failed.get(nickname, None)
             if d is None:
                 return
         d.wait_for_completion(timeout)
+        self._report([d])
 
     def wait_for_completion_all(self, timeout):
         with self.lock:
-            runners = list(self._runners.values())
+            runners = list(self._failed.values()) + list(self._runners.values())
 
         t_start = time.time()
         for r in runners:
@@ -128,6 +157,19 @@ class PyriSandboxActionRunner:
             if t_remaining < 0:
                 raise RR.OperationTimeoutException("Timeout waiting for all actions to finish")
             r.wait_for_completion(t_remaining)
+        self._report(runners)
+
+    def raise_unreported_errors(self):
+        """At the end of a run: fail it if a background action failed and the procedure never waited for it"""
+        with self.lock:
+            failed = list(self._failed.values())
+        try:
+            self._report(failed)
+        except Exception as e:
+            nickname = next(inst.nickname for inst in failed if inst.error is e)
+            raise RR.OperationFailedException(
+                f'Action on device "{nickname}" failed, and the procedure didn\'t wait for it: {type(e).__name__}: {e}'
+            ) from e
 
     def abort(self):
         with self.lock:
@@ -144,6 +186,8 @@ class PyriSandboxActionRunnerInst:
         self.running = True
         self.nickname = nickname
         self.error = None
+        # The procedure has seen self.error: raised from run(), a wait, or the next action on the device
+        self.reported = False
         self.evt = threading.Event()
 
     def run(self):
@@ -162,6 +206,8 @@ class PyriSandboxActionRunnerInst:
                     break
         except Exception as e:
             with self._parent.lock:
+                # Raised here, so the procedure sees it
+                self.reported = True
                 self._done(e)
                 raise
         else:
@@ -201,11 +247,9 @@ class PyriSandboxActionRunnerInst:
         self.evt.set()
 
     def wait_for_completion(self, timeout=15.0):
+        """Wait for the action to end (or be aborted). The parent raises its error."""
         if not self.evt.wait(timeout):
             raise RR.OperationTimeoutException(f"Wait for device {self.nickname} timed out")
-        with self._parent.lock:
-            if self.error is not None:
-                raise self.error
 
     def abort(self):
         self.error = RR.OperationAbortedException("Procedure has been stopped")

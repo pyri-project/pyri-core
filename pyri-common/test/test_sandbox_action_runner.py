@@ -5,7 +5,7 @@ import threading
 import pytest
 import RobotRaconteur as RR
 
-from pyri.sandbox_context import PyriSandboxActionRunner
+from pyri.sandbox_context import PyriSandboxActionRunner, PyriSandboxContextScope
 
 
 class FakeGen:
@@ -87,6 +87,8 @@ def test_async_next_raises_after_step():
     gen.async_next_error = RR.ConnectionException("lost")
     gen.step()
     assert runner._runners == {}
+    with pytest.raises(RR.ConnectionException):
+        runner.wait_for_completion("robot", 1)
     gen2 = FakeGen()
     runner.run_action("robot", gen2, False)
     assert runner._runners["robot"].running
@@ -154,3 +156,127 @@ def test_abort_background_action():
     assert runner._runners == {}
     with pytest.raises(RR.OperationAbortedException):
         runner.run_action("robot", FakeGen(), False)
+
+
+def _wait_in_thread(fn):
+    """Start fn in a thread; returns (thread, list that gets fn's exception)"""
+    errors = []
+
+    def run():
+        try:
+            fn()
+        except Exception as e:
+            errors.append(e)
+
+    t = threading.Thread(target=run)
+    t.start()
+    return t, errors
+
+
+def test_background_fails_before_wait():
+    """The robot faults before the procedure waits: the wait raises the error, once"""
+    runner = PyriSandboxActionRunner()
+    gen = FakeGen()
+    runner.run_action("robot", gen, False)
+    gen.step()
+    fault = RR.OperationFailedException("robot fault")
+    gen.fail(fault)
+    assert runner._runners == {}
+    with pytest.raises(RR.OperationFailedException) as e:
+        runner.wait_for_completion("robot", 1)
+    assert e.value is fault
+    runner.wait_for_completion("robot", 1)
+    runner.wait_for_completion_all(1)
+    runner.raise_unreported_errors()
+
+
+def test_background_fails_during_wait():
+    runner = PyriSandboxActionRunner()
+    gen = FakeGen()
+    runner.run_action("robot", gen, False)
+    t, errors = _wait_in_thread(lambda: runner.wait_for_completion("robot", 10))
+    gen.step()
+    gen.fail(RR.OperationFailedException("robot fault"))
+    t.join(2)
+    assert not t.is_alive()
+    assert len(errors) == 1 and isinstance(errors[0], RR.OperationFailedException)
+    runner.raise_unreported_errors()
+
+
+def test_wait_all_fails_during_wait():
+    runner = PyriSandboxActionRunner()
+    gen1 = FakeGen()
+    gen2 = FakeGen()
+    runner.run_action("robot", gen1, False)
+    runner.run_action("gripper", gen2, False)
+    t, errors = _wait_in_thread(lambda: runner.wait_for_completion_all(10))
+    gen2.finish()
+    gen1.fail(RR.OperationFailedException("robot fault"))
+    t.join(2)
+    assert not t.is_alive()
+    assert len(errors) == 1 and isinstance(errors[0], RR.OperationFailedException)
+    runner.wait_for_completion_all(1)
+
+
+def test_wait_all_several_failures():
+    """wait_for_completion_all raises the first failure and prints the others"""
+    printed = []
+    runner = PyriSandboxActionRunner()
+    with PyriSandboxContextScope(None, None, printed.append, runner):
+        gen1 = FakeGen()
+        gen2 = FakeGen()
+        runner.run_action("robot", gen1, False)
+        runner.run_action("gripper", gen2, False)
+        gen1.fail(RR.OperationFailedException("robot fault"))
+        gen2.fail(RR.OperationFailedException("gripper fault"))
+        with pytest.raises(RR.OperationFailedException, match="robot fault"):
+            runner.wait_for_completion_all(1)
+        assert len(printed) == 1 and "gripper" in printed[0] and "gripper fault" in printed[0]
+        runner.wait_for_completion_all(1)
+        runner.raise_unreported_errors()
+
+
+def test_next_action_raises_pending_error():
+    """The next action on a device whose background action failed raises that error, once"""
+    runner = PyriSandboxActionRunner()
+    gen = FakeGen()
+    runner.run_action("robot", gen, False)
+    gen.fail(RR.OperationFailedException("robot fault"))
+    gen2 = FakeGen()
+    with pytest.raises(RR.OperationFailedException, match="robot fault"):
+        runner.run_action("robot", gen2, False)
+    assert gen2.async_next_calls == 0
+    runner.run_action("robot", gen2, False)
+    assert gen2.async_next_calls == 1
+    # Other devices aren't affected
+    runner.run_action("gripper", FakeGen(), True)
+
+
+def test_unreported_error_at_end_of_run():
+    runner = PyriSandboxActionRunner()
+    gen = FakeGen()
+    runner.run_action("robot", gen, False)
+    gen.fail(RR.OperationFailedException("robot fault"))
+    with pytest.raises(RR.OperationFailedException, match='device "robot" failed.*robot fault'):
+        runner.raise_unreported_errors()
+    runner.raise_unreported_errors()
+
+
+def test_errors_raised_directly_arent_reported_again():
+    """wait=True, or a background action whose first AsyncNext raises: run_action raises the error itself"""
+    runner = PyriSandboxActionRunner()
+
+    class FailingGen(FakeGen):
+        def Next(self):
+            raise RR.OperationFailedException("robot fault")
+
+    with pytest.raises(RR.OperationFailedException):
+        runner.run_action("robot", FailingGen(), True)
+    gen = FakeGen()
+    gen.async_next_error = RR.ConnectionException("lost")
+    with pytest.raises(RR.ConnectionException):
+        runner.run_action("gripper", gen, False)
+    runner.wait_for_completion("robot", 1)
+    runner.wait_for_completion_all(1)
+    runner.raise_unreported_errors()
+    runner.run_action("robot", FakeGen(), True)
