@@ -23,6 +23,16 @@ globalThis.__pyri_drain_timers = function () {
 
 // QuickJS has no Intl. Blockly only uses new Intl.Collator(undefined, {sensitivity: "base"}).compare() to compare
 // variable names ignoring case and accents.
+// Blockly warns (console.warn) about values it ignores, such as an invalid dropdown value: keep the messages, for
+// the checks of pyri_check_compile
+globalThis.__pyri_console_messages = [];
+if (typeof globalThis.console === 'undefined') {
+    const keep = function (...args) {
+        globalThis.__pyri_console_messages.push(args.map((a) => String(a)).join(' '));
+    };
+    globalThis.console = { log: keep, info: keep, warn: keep, error: keep, debug: keep };
+}
+
 if (typeof globalThis.Intl === 'undefined') {
     globalThis.Intl = {
         Collator: class {

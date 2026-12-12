@@ -134,6 +134,15 @@ object PyriSandbox
     function string getf_blockly_blocks()
     # The Blockly toolbox, with a Procedures category of the procedure call blocks
     function string getf_blockly_toolbox()
+    # The fields and inputs of the blocks the Blockly editor offers (standard, plugin and procedure call blocks), from
+    # Blockly: JSON [{type, output, output_check, statement, text, tooltip, category, doc, sandbox_function, fields:
+    # [{name, kind, options, default}], inputs: [{name, kind, check}]}]
+    function string getf_blockly_block_catalog()
+    # Check a Blockly procedure (its JSON serialization) and compile it to the Python the sandbox would run, without
+    # storing or running it: JSON {python (null if it can't be loaded), problems, warnings, saved (the procedure as
+    # Blockly saves it)}. problems: unknown block types, fields, inputs and dropdown values, blocks in the wrong kind
+    # of input, Python the sandbox refuses. Blocks are named by their id
+    function string compile_blockly_procedure(string blockly_json)
     # {"all_functions": [{name, full_signature, docstring}]}: the plugin and user module sandbox functions
     function string getf_sandbox_functions()
     # [{name, kind (pyri, blockly or module), module, parameters: [{name, type}], doc}]: the procedures that

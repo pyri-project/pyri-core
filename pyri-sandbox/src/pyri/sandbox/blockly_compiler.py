@@ -99,6 +99,51 @@ class BlocklyCompiler:
             finally:
                 self._context.set_time_limit(-1)
 
+    def _context_for(self, blockly_blocks):
+        """The context with these blocks loaded. Call with the lock held"""
+        blocks_json = json.dumps([blockly_block_to_json(b) for b in blockly_blocks.values()])
+        if self._context is None or self._context_blocks_json != blocks_json:
+            self._context = None
+            self._context = self._new_context(blocks_json)
+            self._context_blocks_json = blocks_json
+        return self._context
+
+    def check_compile(self, procedure_src, blockly_blocks=None):
+        """Load and compile a procedure, and say what is wrong with it: {"code" (the Python source, or None if it
+        can't be loaded), "problems" (unknown block types, fields, inputs and dropdown values, blocks in the wrong
+        kind of input), "warnings" (empty value inputs)}. Block ids name the blocks in the messages."""
+        if blockly_blocks is None:
+            from pyri.plugins.blockly import get_all_blockly_blocks
+
+            blockly_blocks = get_all_blockly_blocks()
+        if not isinstance(procedure_src, str):
+            procedure_src = json.dumps(procedure_src)
+        with self._lock:
+            ctx = self._context_for(blockly_blocks)
+            ctx.set_time_limit(_TIME_LIMIT_SECONDS)
+            try:
+                return json.loads(ctx.get("pyri_check_compile")(procedure_src))
+            except quickjs.JSException as e:
+                return {"code": None, "problems": [str(e)], "warnings": []}
+            finally:
+                ctx.set_time_limit(-1)
+
+    def block_catalog(self, block_types, blockly_blocks=None):
+        """The fields and inputs of block types, from Blockly: [{type, output, statement, text, tooltip, fields:
+        [{name, kind, options, default}], inputs: [{name, kind (value or statement), check}]}]. Unknown types are
+        left out."""
+        if blockly_blocks is None:
+            from pyri.plugins.blockly import get_all_blockly_blocks
+
+            blockly_blocks = get_all_blockly_blocks()
+        with self._lock:
+            ctx = self._context_for(blockly_blocks)
+            ctx.set_time_limit(_TIME_LIMIT_SECONDS)
+            try:
+                return json.loads(ctx.get("pyri_block_catalog")(json.dumps(list(block_types))))
+            finally:
+                ctx.set_time_limit(-1)
+
     def close(self):
         with self._lock:
             self._context = None

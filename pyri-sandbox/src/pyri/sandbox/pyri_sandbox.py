@@ -51,6 +51,9 @@ from RobotRaconteurCompanion.Util.DateTimeUtil import DateTimeUtil
 _valid_name_re = re.compile(r"[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)?")
 _policy = PyriRestrictingNodeTransformer
 
+# Blocks the editor uses that are not in the toolbox (the Variables category is filled in by Blockly)
+_BLOCKLY_EXTRA_TYPES = ["variables_get", "variables_set", "procedures_defnoreturn", "procedures_defreturn"]
+
 # safe_builtins = copy.deepcopy(safe_builtins_zope)
 
 
@@ -255,6 +258,50 @@ class PyriSandbox:
 
     def getf_sandbox_functions(self):
         return self._get_lists().functions_json
+
+    def getf_blockly_block_catalog(self):
+        lists = self._get_lists()
+        categories = {}
+
+        def walk(contents, category):
+            for c in contents or []:
+                kind = str(c.get("kind", "")).lower()
+                if kind == "category":
+                    walk(c.get("contents"), c.get("name") or category)
+                elif kind == "block" and c.get("type"):
+                    categories.setdefault(c["type"], category)
+
+        walk(json.loads(lists.toolbox_json).get("contents"), None)
+        types = list(categories)
+        types += [t for t in lists.blocks if t not in categories]
+        types += [t for t in _BLOCKLY_EXTRA_TYPES if t not in types]
+        catalog = self._blockly_compiler.block_catalog(types, lists.blocks)
+        for c in catalog:
+            b = lists.blocks.get(c["type"])
+            c["category"] = b.category if b is not None else categories.get(c["type"], "Variables")
+            if b is not None:
+                c["doc"] = b.docstring or ""
+                if b.sandbox_function_name:
+                    c["sandbox_function"] = b.sandbox_function_name
+                elif b.sandbox_function_name_selector:
+                    sel = b.sandbox_function_name_selector
+                    c["sandbox_function"] = {
+                        "selector_field": sel.selector_field,
+                        "functions": dict(sel.sandbox_function_names),
+                    }
+        return json.dumps(catalog)
+
+    def compile_blockly_procedure(self, blockly_json):
+        lists = self._get_lists()
+        res = self._blockly_compiler.check_compile(blockly_json, lists.blocks)
+        code = res.pop("code", None)
+        if code is not None and not res["problems"]:
+            try:
+                compile_restricted(code, "<blockly procedure>", "exec", policy=_policy)
+            except SyntaxError as e:
+                res["problems"].append(f"The sandbox refuses the Python it compiles to: {e}")
+        res["python"] = code
+        return json.dumps(res)
 
     def getf_procedures(self):
         return self._get_lists().procedures_json
