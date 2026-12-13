@@ -1,0 +1,139 @@
+"""The pyri.plugins.mcp_tools plugin type: tools that plugins add to the PyRI MCP server (pyri-mcp).
+
+pyri-mcp doesn't add these to its own tool list. It lists them with list_plugin_tools and runs them through
+plugin_read and plugin_action, so installing a plugin doesn't make the MCP client's tool list longer. They are
+called subtools, and are named "<prefix>.<name>", such as "robotics.get_robot_state".
+
+A subtool is a plain Python function. Its type hints give the argument schema (pyri-mcp makes the JSON schema, so
+plugins don't depend on the MCP SDK), and its docstring is the description the model reads. It returns data that can
+be written as JSON: dicts, lists, strings, numbers, bools and None. numpy arrays and numbers are converted to lists
+and numbers.
+
+Each subtool has a kind, the same as pyri-mcp's own tools:
+
+- "read": doesn't change anything (reading a robot's state);
+- "run": moves hardware or runs something (a robot motion);
+- "write": changes stored data (saving an image to a global);
+- "stop": stops something (stopping a jog). Allowed even when pyri-mcp is read-only.
+
+and runs in one of two places:
+
+- "client": in pyri-mcp's process. The function's first argument is an McpToolContext: device clients by nickname
+  and the variable storage. For reads, and for operations that must not wait for the sandbox.
+- "sandbox": in the PyRI sandbox, as a run of its own, like a procedure, with PyriSandboxContext (the device manager,
+  the action runner, print). For anything that moves hardware through the motion service: the sandbox's stop button,
+  stop_all, the one-action-per-device rule and the run's output apply. The function takes only its own arguments.
+
+    def get_robot_state(ctx: McpToolContext, robot: str = "robot") -> dict:
+        \"\"\"The robot's joint positions and command mode\"\"\"
+        state, _ = ctx.device(robot).robot_state.PeekInValue()
+        return {"joint_position": state.joint_position}
+
+    class MyMcpTools(PyriMcpToolsPluginFactory):
+        def get_plugin_name(self):
+            return "my-plugin"
+
+        def get_tool_prefix(self):
+            return "my"
+
+        def get_tools(self):
+            return [McpTool("get_robot_state", get_robot_state, "read", "client")]
+
+    def get_mcp_tools_factory():
+        return MyMcpTools()
+
+and registers it in pyproject.toml:
+
+    [project.entry-points."pyri.plugins.mcp_tools"]
+    my-plugin-mcp-tools = "my_plugin.mcp_tools:get_mcp_tools_factory"
+"""
+
+import re
+from typing import Any, Callable, Dict, List, NamedTuple
+
+from . import util as plugin_util
+
+KINDS = ("read", "run", "write", "stop")
+RUNS_IN = ("client", "sandbox")
+
+_NAME_RE = re.compile(r"^[a-z][a-z0-9_]*$")
+
+
+class McpTool(NamedTuple):
+    # The subtool's name in its plugin, such as "get_robot_state" (lowercase letters, digits and "_")
+    name: str
+    function: Callable
+    # "read", "run", "write" or "stop"
+    kind: str
+    # "client" or "sandbox"
+    runs_in: str
+
+
+class McpToolContext:
+    """What a client subtool gets as its first argument, from pyri-mcp"""
+
+    @property
+    def node(self):
+        """The Robot Raconteur node"""
+        raise NotImplementedError()
+
+    def device(self, nickname: str, timeout: float = 5) -> Any:
+        """The client of an active device, by its nickname. Raises if it isn't connected within timeout seconds."""
+        raise NotImplementedError()
+
+    def variable_storage(self) -> Any:
+        """The variable storage client"""
+        raise NotImplementedError()
+
+
+class PyriMcpToolsPluginFactory:
+    def get_plugin_name(self) -> str:
+        return ""
+
+    def get_tool_prefix(self) -> str:
+        """The first part of the plugin's subtool names, such as "robotics" (lowercase letters, digits and "_")"""
+        return ""
+
+    def get_tools(self) -> List[McpTool]:
+        return []
+
+
+def get_mcp_tools_plugin_factories() -> List[PyriMcpToolsPluginFactory]:
+    return plugin_util.get_plugin_factories("pyri.plugins.mcp_tools")
+
+
+def _check_tool(prefix: str, tool: McpTool) -> None:
+    if not _NAME_RE.match(tool.name):
+        raise ValueError(f"MCP subtool {prefix}.{tool.name}: names are lowercase letters, digits and _")
+    if tool.kind not in KINDS:
+        raise ValueError(f"MCP subtool {prefix}.{tool.name}: kind must be one of {KINDS}, not {tool.kind!r}")
+    if tool.runs_in not in RUNS_IN:
+        raise ValueError(f"MCP subtool {prefix}.{tool.name}: runs_in must be one of {RUNS_IN}, not {tool.runs_in!r}")
+    if not callable(tool.function):
+        raise ValueError(f"MCP subtool {prefix}.{tool.name}: function is not callable")
+
+
+def get_all_mcp_tools() -> Dict[str, McpTool]:
+    """The subtools of the installed plugins, by full name ("<prefix>.<name>"). A plugin with a bad prefix or subtool is
+    skipped, with a warning, so it doesn't stop the others. If two plugins give the same full name, the later one is
+    used, with a warning."""
+    import logging
+
+    log = logging.getLogger("pyri.plugins")
+
+    def plugin_dicts():
+        for f in get_mcp_tools_plugin_factories():
+            try:
+                prefix = f.get_tool_prefix()
+                if not _NAME_RE.match(prefix or ""):
+                    raise ValueError(f"MCP tool prefix {prefix!r}: lowercase letters, digits and _")
+                tools = {}
+                for t in f.get_tools():
+                    _check_tool(prefix, t)
+                    tools[f"{prefix}.{t.name}"] = t
+            except Exception:
+                log.exception("Could not load the MCP subtools of plugin %r", f.get_plugin_name())
+                continue
+            yield f.get_plugin_name(), tools
+
+    return plugin_util.merge_plugin_dicts("MCP subtool", plugin_dicts())
