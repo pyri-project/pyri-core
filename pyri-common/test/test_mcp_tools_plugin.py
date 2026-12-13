@@ -87,3 +87,10 @@ def test_background_action_and_context_defaults():
     a.stop()
     assert calls == ["run", "stop"]
     assert McpToolContext().max_jog_speed == 100.0
+
+
+def test_mcp_image():
+    from pyri.plugins.mcp_tools import McpImage
+
+    i = McpImage(bytearray(b"\xff\xd8\xff"))
+    assert i.data == b"\xff\xd8\xff" and i.mime_type == "image/jpeg"

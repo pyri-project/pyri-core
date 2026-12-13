@@ -7,7 +7,7 @@ called subtools, and are named "<prefix>.<name>", such as "robotics.get_robot_st
 A subtool is a plain Python function. Its type hints give the argument schema (pyri-mcp makes the JSON schema, so
 plugins don't depend on the MCP SDK), and its docstring is the description the model reads. It returns data that can
 be written as JSON: dicts, lists, strings, numbers, bools and None. numpy arrays and numbers are converted to lists
-and numbers.
+and numbers. A client subtool's result can also hold McpImage values, which the model sees as images.
 
 Each subtool has a kind, the same as pyri-mcp's own tools:
 
@@ -96,6 +96,17 @@ class McpToolContext:
         """The highest speed, in percent of the maximum, at which client subtools may move hardware (pyri-mcp's
         --max-jog-speed). Subtools refuse a faster speed."""
         return 100.0
+
+
+class McpImage:
+    """An image in a client subtool's result, which the model sees as an image: a camera frame, a stored image. It can
+    be anywhere in the result (a dict's value, a list's item); pyri-mcp sends it as image content and puts
+    {"image": <its number in the result's images, from 1>, "mime_type": ...} in its place in the JSON. Keep images
+    small (about 1000 pixels across): each one fills the conversation. data: the encoded image (JPEG or PNG)."""
+
+    def __init__(self, data: bytes, mime_type: str = "image/jpeg"):
+        self.data = bytes(data)
+        self.mime_type = mime_type
 
 
 class McpBackgroundAction:
