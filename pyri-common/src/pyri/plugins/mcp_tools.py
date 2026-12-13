@@ -23,6 +23,10 @@ and runs in one of two places:
 - "sandbox": in the PyRI sandbox, as a run of its own, like a procedure, with PyriSandboxContext (the device manager,
   the action runner, print). For anything that moves hardware through the motion service: the sandbox's stop button,
   stop_all, the one-action-per-device rule and the run's output apply. The function takes only its own arguments.
+  Plugin code isn't traced like procedures, so stopping the run reaches the function only through the action runner:
+  run_action, run_call, cancel_scope and time_wait. A loop that uses none of them can't be stopped. The debugger
+  doesn't pause these runs. Mark functions that move hardware with pyri.sandbox_context.physical_action: read
+  subtools run with physical actions refused.
 
     def get_robot_state(ctx: McpToolContext, robot: str = "robot") -> dict:
         \"\"\"The robot's joint positions and command mode\"\"\"
