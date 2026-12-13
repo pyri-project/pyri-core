@@ -190,6 +190,41 @@ def test_stop_settrace_fallback(monkeypatch, name):
         t.close()
 
 
+@pytest.mark.parametrize("monitoring", [True, False])
+def test_stop_during_library_wait(monkeypatch, monitoring):
+    """Stop during a wait in library code (threading) that stop wakes, as time_wait and action waits do. The stop is
+    raised in procedure code, never inside the library, where it would break the library's state ("release unlocked
+    lock" from threading.Condition)."""
+    from pyri.sandbox import execution_state
+    from pyri.sandbox_context import PyriSandboxActionRunner
+
+    if monitoring and not HAS_MONITORING:
+        pytest.skip("needs sys.monitoring")
+    monkeypatch.setattr(execution_state, "HAS_MONITORING", monitoring)
+    t = ExecutionTracker()
+    try:
+        for _ in range(10):
+            runner = PyriSandboxActionRunner()
+            code = compile_restricted(
+                "def waiter():\n    x = 1\n    wait(30)\n    x = 2\n",
+                "<procedure waiter>",
+                "exec",
+                policy=PyriRestrictingNodeTransformer,
+            )
+            t.instrument(code)
+            g = {"__builtins__": guards.get_pyri_builtins_with_name_guard(["wait"]), "wait": runner.sleep}
+            exec(code, g)
+            r = _Run(t, g["waiter"])
+            time.sleep(0.05)
+            # As PyriSandboxExecutionGenerator._do_abort
+            runner.abort()
+            t.stop()
+            r.join()
+            assert isinstance(r.exc, (RR.OperationAbortedException, PyriSandboxStoppedError)), repr(r.exc)
+    finally:
+        t.close()
+
+
 def test_stop_user_module(tracker):
     mod = _module(tracker)
     r = _Run(tracker, mod.spin)

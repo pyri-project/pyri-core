@@ -648,11 +648,17 @@ class ExecutionTracker:
     # --- sys.settrace stop trap (Python 3.11) ---
 
     def _settrace_global(self, frame, event, arg):
+        # A call event for every function in the thread
+        sandbox_code = parse_source(frame.f_code.co_filename) is not None
         if self._stop_requested:
-            self._stop_point(frame)
+            # Only where procedure or user module code calls, or is called: raised in a call between library
+            # functions, the stop would break the library's state (threading.Condition.wait, as a stopped time_wait
+            # wakes, then fails with "release unlocked lock"). As with sys.monitoring, library code isn't stopped.
+            caller = frame.f_back
+            if sandbox_code or (caller is not None and parse_source(caller.f_code.co_filename) is not None):
+                self._stop_point(frame)
         # Procedure and user module code is traced line by line, so a loop that calls no function can be stopped.
-        # Other code (plugins, libraries) is only checked when it calls a function, which is cheaper.
-        if event == "call" and parse_source(frame.f_code.co_filename) is not None:
+        if event == "call" and sandbox_code:
             return self._settrace_local
         return None
 
