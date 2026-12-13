@@ -828,8 +828,18 @@ def actions():
         mod.endless.append(g)
         PyriSandboxContext.action_runner.run_action(nickname, g, False)
 
+    def blocking_call():
+        from pyri.sandbox_context import cancel_scope
+
+        cancelled = threading.Event()
+        mod.blocking_cancelled = cancelled
+        with cancel_scope(cancelled.set):
+            if cancelled.wait(10):
+                raise RR.OperationAbortedException("request cancelled")
+
     mod.start_failing = start_failing
     mod.start_endless = start_endless
+    mod.blocking_call = blocking_call
     sys.modules[ACTIONS_MODULE] = mod
     yield mod
     del sys.modules[ACTIONS_MODULE]
@@ -929,3 +939,27 @@ def test_service_action_failure_stops_others(sandbox, actions):
     s = sandbox._execution_state()
     assert s.run_state == RUN_STATE_ERROR
     assert 'device "robot" failed' in s.error_message and "robot fault" in s.error_message
+
+
+def test_service_stop_cancels_blocking_call(sandbox, actions):
+    """Stop calls the cancel callback of a sandbox function's blocking call; the run ends stopped at once"""
+    sandbox.storage.add(
+        "user_module",
+        "blk",
+        ["user_module:python"],
+        f"import {ACTIONS_MODULE}\nfrom pyri.user_module import procedure\n\n@procedure\ndef call():\n"
+        f"    {ACTIONS_MODULE}.blocking_call()\n",
+    )
+    sandbox.storage.add("procedure", "bcall", ["procedure:pyri"], "def bcall():\n    blk.call()\n    print('after')\n")
+    t, out = _start(sandbox, "bcall")
+    assert _wait_for(lambda: hasattr(actions, "blocking_cancelled"))
+    time.sleep(0.2)
+    t0 = time.monotonic()
+    sandbox.stop_all()
+    t.join(5)
+    assert not t.is_alive()
+    assert time.monotonic() - t0 < 1
+    assert actions.blocking_cancelled.is_set()
+    assert isinstance(out.get("exc"), RR.OperationAbortedException), out
+    s = sandbox._execution_state()
+    assert s.run_state == RUN_STATE_STOPPED, s.error_message

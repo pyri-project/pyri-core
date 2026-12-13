@@ -1,6 +1,9 @@
+import logging
 import threading
 import RobotRaconteur as RR
 import time
+
+_log = logging.getLogger(__name__)
 
 
 class PyriSandboxContext(threading.local):
@@ -96,6 +99,8 @@ class PyriSandboxActionRunner:
         self._abort = False
         # Set by abort(): wakes sleep()
         self._abort_evt = threading.Event()
+        # Open cancel scopes: abort() calls their callbacks
+        self._cancel_scopes = []
 
     def run_action(self, nickname, gen, wait=False):
         with self.lock:
@@ -197,12 +202,72 @@ class PyriSandboxActionRunner:
         if self._abort_evt.wait(max(float(seconds), 0.0)):
             raise RR.OperationAbortedException("Procedure has been stopped")
 
+    def cancel_scope(self, on_cancel):
+        """A context manager for a sandbox function that makes a blocking call. If the procedure is stopped while the
+        block runs, on_cancel() is called once, in the thread that stops the procedure; it must make the blocking call
+        return (a cancel request, a halt, closing a connection). The block then raises OperationAbortedException, as a
+        stopped action does. Entering the block after the procedure was stopped raises at once.
+
+            with PyriSandboxContext.action_runner.cancel_scope(lambda: camera.cancel_capture()):
+                image = camera.capture()
+        """
+        return _CancelScope(self, on_cancel)
+
     def abort(self):
         with self.lock:
             self._abort = True
             self._abort_evt.set()
             for v in self._runners.values():
                 v.abort(RR.OperationAbortedException("Procedure has been stopped"))
+            scopes = [c for c in self._cancel_scopes if not c.cancelled]
+            for c in scopes:
+                c.cancelled = True
+        # Outside the lock: a callback may make a request that waits for the procedure's thread
+        for c in scopes:
+            try:
+                c.on_cancel()
+            except Exception:
+                _log.exception("Cancel callback of a sandbox function failed")
+
+
+class _CancelScope:
+    def __init__(self, runner, on_cancel):
+        self._runner = runner
+        self.on_cancel = on_cancel
+        self.cancelled = False
+
+    def __enter__(self):
+        with self._runner.lock:
+            if self._runner._abort:
+                raise RR.OperationAbortedException("Procedure has been stopped")
+            self._runner._cancel_scopes.append(self)
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        with self._runner.lock:
+            self._runner._cancel_scopes.remove(self)
+            cancelled = self.cancelled
+        if cancelled:
+            # Whatever the cancelled call returned or raised: the procedure was stopped
+            raise RR.OperationAbortedException("Procedure has been stopped") from exc_value
+        return False
+
+
+class _NoCancelScope:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        return False
+
+
+def cancel_scope(on_cancel):
+    """PyriSandboxActionRunner.cancel_scope of the running procedure. Outside a procedure run (a sandbox function
+    called from a test or a script) the block just runs."""
+    runner = PyriSandboxContext.action_runner
+    if runner is None:
+        return _NoCancelScope()
+    return runner.cancel_scope(on_cancel)
 
 
 class PyriSandboxActionRunnerInst:
