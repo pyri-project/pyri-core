@@ -221,7 +221,8 @@ def test_wait_all_fails_during_wait():
 
 
 def test_wait_all_several_failures():
-    """wait_for_completion_all raises the first failure and prints the others"""
+    """wait_for_completion_all raises the first failure and prints the others. The first failure stops the other
+    actions, so their own later faults are replaced by why they were stopped."""
     printed = []
     runner = PyriSandboxActionRunner()
     with PyriSandboxContextScope(None, None, printed.append, runner):
@@ -230,10 +231,12 @@ def test_wait_all_several_failures():
         runner.run_action("robot", gen1, False)
         runner.run_action("gripper", gen2, False)
         gen1.fail(RR.OperationFailedException("robot fault"))
+        assert gen2.async_abort_calls == 1
         gen2.fail(RR.OperationFailedException("gripper fault"))
         with pytest.raises(RR.OperationFailedException, match="robot fault"):
             runner.wait_for_completion_all(1)
-        assert len(printed) == 1 and "gripper" in printed[0] and "gripper fault" in printed[0]
+        assert len(printed) == 1
+        assert 'device "gripper"' in printed[0] and 'Stopped because the action on device "robot" failed' in printed[0]
         runner.wait_for_completion_all(1)
         runner.raise_unreported_errors()
 
@@ -359,3 +362,108 @@ def test_time_wait_without_action_runner():
     t0 = time.monotonic()
     time_wait(0.2)
     assert time.monotonic() - t0 >= 0.19
+
+
+def test_failure_stops_other_actions():
+    """A failed action stops the other devices' actions; a wait for one of them raises why it was stopped"""
+    runner = PyriSandboxActionRunner()
+    robot = FakeGen()
+    gripper = FakeGen()
+    conveyor = FakeGen()
+    runner.run_action("robot", robot, False)
+    runner.run_action("gripper", gripper, False)
+    runner.run_action("conveyor", conveyor, False)
+    gripper.fail(RR.OperationFailedException("gripper fault"))
+    assert robot.async_abort_calls == 1 and conveyor.async_abort_calls == 1
+    assert gripper.async_abort_calls == 0
+    # The robot's service answers its pending AsyncNext: no new step
+    robot.step()
+    assert robot.async_next_calls == 1
+    with pytest.raises(RR.OperationAbortedException, match='Stopped because the action on device "gripper" failed'):
+        runner.wait_for_completion("robot", 1)
+    with pytest.raises(RR.OperationFailedException, match="gripper fault"):
+        runner.wait_for_completion("gripper", 1)
+    # The conveyor was stopped too, and never answered: the wait doesn't hang
+    with pytest.raises(RR.OperationAbortedException):
+        runner.wait_for_completion("conveyor", 1)
+    # New actions can start: the procedure may recover
+    runner.run_action("robot", FakeGen(), True)
+
+
+def test_blocking_failure_stops_background_actions():
+    """An action run with wait=True that fails raises in the procedure and stops the background actions"""
+    runner = PyriSandboxActionRunner()
+    gripper = FakeGen()
+    runner.run_action("gripper", gripper, False)
+
+    class FailingGen(FakeGen):
+        def Next(self):
+            raise RR.OperationFailedException("robot fault")
+
+    with pytest.raises(RR.OperationFailedException, match="robot fault"):
+        runner.run_action("robot", FailingGen(), True)
+    assert gripper.async_abort_calls == 1
+    gripper.step()
+    with pytest.raises(RR.OperationAbortedException, match='device "robot" failed'):
+        runner.wait_for_completion("gripper", 1)
+
+
+def test_actions_stopped_by_a_seen_failure_dont_fail_the_run():
+    """The procedure saw the failure (and handled it): the actions it stopped don't fail the run at the end"""
+    runner = PyriSandboxActionRunner()
+    robot = FakeGen()
+    gripper = FakeGen()
+    runner.run_action("robot", robot, False)
+    runner.run_action("gripper", gripper, False)
+    gripper.fail(RR.OperationFailedException("gripper fault"))
+    robot.step()
+    with pytest.raises(RR.OperationFailedException):
+        runner.wait_for_completion("gripper", 1)
+    runner.raise_unreported_errors()
+
+
+def test_unseen_failure_fails_the_run_not_the_stopped_actions():
+    runner = PyriSandboxActionRunner()
+    robot = FakeGen()
+    gripper = FakeGen()
+    runner.run_action("robot", robot, False)
+    runner.run_action("gripper", gripper, False)
+    gripper.fail(RR.OperationFailedException("gripper fault"))
+    robot.step()
+    with pytest.raises(RR.OperationFailedException, match='device "gripper" failed.*gripper fault'):
+        runner.raise_unreported_errors()
+
+
+def test_stop_running_actions_at_end():
+    """The procedure ends without waiting: its running actions are stopped, with a message, and that isn't an error"""
+    printed = []
+    runner = PyriSandboxActionRunner()
+    with PyriSandboxContextScope(None, None, printed.append, runner):
+        robot = FakeGen()
+        runner.run_action("robot", robot, False)
+        done = FakeGen()
+        runner.run_action("gripper", done, False)
+        done.finish()
+        runner.stop_running_actions()
+        assert robot.async_abort_calls == 1 and done.async_abort_calls == 0
+        assert printed == ['Stopped the action on device "robot": the procedure ended without waiting for it']
+        robot.step()
+        assert robot.async_next_calls == 1
+        assert runner._runners == {}
+        runner.raise_unreported_errors()
+        runner.stop_running_actions()
+        assert len(printed) == 1
+
+
+def test_procedure_stop_keeps_its_reason():
+    """Stopping the procedure after an action failed: the stopped actions keep the first reason"""
+    runner = PyriSandboxActionRunner()
+    robot = FakeGen()
+    gripper = FakeGen()
+    runner.run_action("robot", robot, False)
+    runner.run_action("gripper", gripper, False)
+    gripper.fail(RR.OperationFailedException("gripper fault"))
+    runner.abort()
+    assert robot.async_abort_calls == 1
+    with pytest.raises(RR.OperationAbortedException, match='device "gripper" failed'):
+        runner.wait_for_completion("robot", 1)

@@ -29,7 +29,12 @@ def util_copy(var):
 def time_wait_for_completion(nickname: str, timeout: float):
     """
     Wait for an asynchronous operation to complete for specified
-    device. Raises an error if timeout expires before completion.
+    device. Raises an error if timeout expires before completion, or
+    if the operation failed.
+
+    If an operation on any device fails, the operations on the other
+    devices are stopped too. Operations still running when the
+    procedure ends are stopped.
 
     Parameters:
 
@@ -42,7 +47,12 @@ def time_wait_for_completion(nickname: str, timeout: float):
 def time_wait_for_completion_all(timeout: float):
     """
     Wait for all asynchronous operations on all devices to complete.
-    Raises an error if timeout expires before completion.
+    Raises an error if timeout expires before completion, or if an
+    operation failed.
+
+    If an operation on any device fails, the operations on the other
+    devices are stopped too. Operations still running when the
+    procedure ends are stopped.
 
     Parameters:
 
