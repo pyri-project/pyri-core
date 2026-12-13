@@ -19,7 +19,9 @@ Each subtool has a kind, the same as pyri-mcp's own tools:
 and runs in one of two places:
 
 - "client": in pyri-mcp's process. The function's first argument is an McpToolContext: device clients by nickname
-  and the variable storage. For reads, and for operations that must not wait for the sandbox.
+  and the variable storage. For reads, and for operations that must not wait for the sandbox, such as jogging. A run
+  subtool that moves hardware for a while returns an McpBackgroundAction; pyri-mcp refuses run client subtools while
+  the sandbox runs something.
 - "sandbox": in the PyRI sandbox, as a run of its own, like a procedure, with PyriSandboxContext (the device manager,
   the action runner, print). For anything that moves hardware through the motion service: the sandbox's stop button,
   stop_all, the one-action-per-device rule and the run's output apply. The function takes only its own arguments.
@@ -53,7 +55,7 @@ and registers it in pyproject.toml:
 """
 
 import re
-from typing import Any, Callable, Dict, List, NamedTuple
+from typing import Any, Callable, Dict, List, NamedTuple, Optional
 
 from . import util as plugin_util
 
@@ -88,6 +90,40 @@ class McpToolContext:
     def variable_storage(self) -> Any:
         """The variable storage client"""
         raise NotImplementedError()
+
+    @property
+    def max_jog_speed(self) -> float:
+        """The highest speed, in percent of the maximum, at which client subtools may move hardware (pyri-mcp's
+        --max-jog-speed). Subtools refuse a faster speed."""
+        return 100.0
+
+
+class McpBackgroundAction:
+    """What a client subtool returns when its action goes on for a while, such as a jog that blocks until the robot
+    arrives. pyri-mcp runs run() in a thread of its own and waits for it like a sandbox subtool's run: up to the call's
+    wait, then it returns run()'s result (as JSON data), or that the action is still running, with progress() and an
+    action id that get_plugin_action follows.
+
+    stop() makes run() return soon (halting the hardware). pyri-mcp calls it, from another thread, when the call is
+    cancelled, by stop_all, and when the server closes. While an action runs, pyri-mcp refuses to start procedures, the
+    main program, sandbox subtools and other run subtools.
+
+        def jog_to(ctx: McpToolContext, joint_position_deg: List[float]) -> McpBackgroundAction:
+            jog = ctx.device("robotics_jog").get_jog("robot")
+            return McpBackgroundAction(
+                lambda: jog.jog_joints_to_angles(np.deg2rad(joint_position_deg), 10), jog.stop_joints
+            )
+    """
+
+    def __init__(
+        self,
+        run: Callable[[], Any],
+        stop: Callable[[], None],
+        progress: Optional[Callable[[], Any]] = None,
+    ):
+        self.run = run
+        self.stop = stop
+        self.progress = progress
 
 
 class PyriMcpToolsPluginFactory:

@@ -76,3 +76,14 @@ def test_duplicate_names_warn(factories):
     with pytest.warns(UserWarning, match="test.read_state"):
         tools = mcp_tools.get_all_mcp_tools()
     assert tools["test.read_state"].function is _move
+
+
+def test_background_action_and_context_defaults():
+    from pyri.plugins.mcp_tools import McpBackgroundAction, McpToolContext
+
+    calls = []
+    a = McpBackgroundAction(lambda: calls.append("run") or 1, lambda: calls.append("stop"))
+    assert a.run() == 1 and a.progress is None
+    a.stop()
+    assert calls == ["run", "stop"]
+    assert McpToolContext().max_jog_speed == 100.0
