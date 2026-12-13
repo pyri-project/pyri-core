@@ -6,7 +6,7 @@ import time
 import pytest
 import RobotRaconteur as RR
 
-from pyri.sandbox_context import PyriSandboxActionRunner, PyriSandboxContextScope
+from pyri.sandbox_context import PyriSandboxActionRunner, PyriSandboxContextScope, cancel_scope
 from pyri.sandbox_functions.sandbox_functions import time_wait
 
 
@@ -467,3 +467,312 @@ def test_procedure_stop_keeps_its_reason():
     assert robot.async_abort_calls == 1
     with pytest.raises(RR.OperationAbortedException, match='device "gripper" failed'):
         runner.wait_for_completion("robot", 1)
+
+
+class _BlockingCall:
+    """A synchronous call that blocks until cancelled (or 10 s); cancel makes it raise, as a cancelled request does"""
+
+    def __init__(self):
+        self.cancelled = threading.Event()
+        self.cancel_calls = 0
+
+    def __call__(self):
+        if self.cancelled.wait(10):
+            raise RR.OperationAbortedException("request cancelled")
+        return "done"
+
+    def cancel(self):
+        self.cancel_calls += 1
+        self.cancelled.set()
+
+
+def test_cancel_scope_cancels_blocking_call():
+    runner = PyriSandboxActionRunner()
+    call = _BlockingCall()
+
+    def proc():
+        with runner.cancel_scope(call.cancel):
+            return call()
+
+    t, errors = _wait_in_thread(proc)
+    time.sleep(0.1)
+    t0 = time.monotonic()
+    runner.abort()
+    t.join(2)
+    assert not t.is_alive()
+    assert time.monotonic() - t0 < 0.5
+    assert call.cancel_calls == 1
+    assert len(errors) == 1 and isinstance(errors[0], RR.OperationAbortedException)
+    assert "Procedure has been stopped" in str(errors[0])
+    assert isinstance(errors[0].__cause__, RR.OperationAbortedException)
+    runner.abort()
+    assert call.cancel_calls == 1
+    assert runner._cancel_scopes == []
+
+
+def test_cancel_scope_call_returns_anyway():
+    """The cancelled call returns normally (it ignored the cancel): the block still raises, the run was stopped"""
+    runner = PyriSandboxActionRunner()
+    called = []
+    with pytest.raises(RR.OperationAbortedException):
+        with runner.cancel_scope(lambda: called.append(1)):
+            runner.abort()
+    assert called == [1]
+
+
+def test_cancel_scope_not_stopped():
+    runner = PyriSandboxActionRunner()
+    call = _BlockingCall()
+    call.cancelled.set()
+    with pytest.raises(RR.OperationAbortedException, match="request cancelled"):
+        # The call's own error passes through
+        with runner.cancel_scope(call.cancel):
+            call()
+    with runner.cancel_scope(call.cancel):
+        pass
+    assert runner._cancel_scopes == []
+    # Closed scopes aren't called
+    runner.abort()
+    assert call.cancel_calls == 0
+
+
+def test_cancel_scope_after_stop():
+    runner = PyriSandboxActionRunner()
+    runner.abort()
+    ran = []
+    with pytest.raises(RR.OperationAbortedException):
+        with runner.cancel_scope(lambda: ran.append("cancel")):
+            ran.append("body")
+    assert ran == []
+
+
+def test_cancel_scope_nested_and_failing_callback():
+    """Every open scope is cancelled; a callback that raises doesn't keep the others, or the actions, from stopping"""
+    runner = PyriSandboxActionRunner()
+    gen = FakeGen()
+    runner.run_action("robot", gen, False)
+    called = []
+
+    def bad():
+        called.append("bad")
+        raise RuntimeError("cancel failed")
+
+    with pytest.raises(RR.OperationAbortedException):
+        with runner.cancel_scope(lambda: called.append("outer")):
+            with pytest.raises(RR.OperationAbortedException):
+                with runner.cancel_scope(bad):
+                    runner.abort()
+    assert sorted(called) == ["bad", "outer"]
+    assert gen.async_abort_calls == 1
+
+
+def test_cancel_callback_runs_outside_lock():
+    """The callback may wait for another thread that needs the runner's lock"""
+    runner = PyriSandboxActionRunner()
+    got_lock = []
+
+    def cancel():
+        def other():
+            ok = runner.lock.acquire(timeout=1)
+            got_lock.append(ok)
+            if ok:
+                runner.lock.release()
+
+        t = threading.Thread(target=other)
+        t.start()
+        t.join(2)
+
+    with pytest.raises(RR.OperationAbortedException):
+        with runner.cancel_scope(cancel):
+            runner.abort()
+    assert got_lock == [True]
+
+
+def test_cancel_scope_outside_run():
+    """Outside a procedure run, the module-level cancel_scope just runs the block"""
+    with cancel_scope(lambda: None):
+        x = 1
+    assert x == 1
+    runner = PyriSandboxActionRunner()
+    with PyriSandboxContextScope(None, None, print, runner):
+        with pytest.raises(RR.OperationAbortedException):
+            with cancel_scope(lambda: None):
+                runner.abort()
+
+
+class _Call:
+    """A run_call object: run() blocks until cancelled, finished, or 10 s"""
+
+    def __init__(self, cancel_delay=0.0):
+        self.release = threading.Event()
+        self.started = threading.Event()
+        self.cancel_calls = 0
+        self.cancel_done_at = None
+        self.cancel_delay = cancel_delay
+        self.fail_with = None
+        self.cancelled = False
+
+    def run(self):
+        self.started.set()
+        self.release.wait(10)
+        if self.cancelled:
+            raise RR.OperationAbortedException("request cancelled")
+        if self.fail_with is not None:
+            raise self.fail_with
+        return "result"
+
+    def cancel(self):
+        self.cancel_calls += 1
+        time.sleep(self.cancel_delay)
+        self.cancelled = True
+        self.cancel_done_at = time.monotonic()
+        self.release.set()
+
+
+def test_run_call_function():
+    runner = PyriSandboxActionRunner()
+    assert runner.run_call("camera", lambda: 42) == 42
+    assert runner._runners == {}
+    with pytest.raises(ZeroDivisionError):
+        runner.run_call("camera", lambda: 1 / 0)
+    # Raised at once: not again at a wait
+    runner.wait_for_completion("camera", 1)
+    runner.raise_unreported_errors()
+
+
+def test_run_call_object_wait():
+    runner = PyriSandboxActionRunner()
+    call = _Call()
+    call.release.set()
+    assert runner.run_call("camera", call) == "result"
+    assert call.cancel_calls == 0
+
+
+def test_run_call_stopped_while_running():
+    """Stop calls cancel once; run_call returns after cancel has returned, raising why it was stopped"""
+    runner = PyriSandboxActionRunner()
+    call = _Call(cancel_delay=0.2)
+    out = {}
+
+    def proc():
+        try:
+            runner.run_call("camera", call)
+        except Exception as e:
+            out["err"] = e
+        out["returned_at"] = time.monotonic()
+
+    t = threading.Thread(target=proc)
+    t.start()
+    assert call.started.wait(2)
+    runner.abort()
+    t.join(2)
+    assert not t.is_alive()
+    assert call.cancel_calls == 1
+    assert out["returned_at"] >= call.cancel_done_at
+    assert isinstance(out["err"], RR.OperationAbortedException)
+    assert "Procedure has been stopped" in str(out["err"])
+    assert "request cancelled" in str(out["err"].__cause__)
+    runner.abort()
+    assert call.cancel_calls == 1
+
+
+def test_run_call_function_with_cancel_argument():
+    runner = PyriSandboxActionRunner()
+    call = _Call()
+    t, errors = _wait_in_thread(lambda: runner.run_call("camera", call.run, cancel=call.cancel))
+    assert call.started.wait(2)
+    runner.abort()
+    t.join(2)
+    assert call.cancel_calls == 1
+    assert len(errors) == 1 and isinstance(errors[0], RR.OperationAbortedException)
+
+
+def test_run_call_arguments():
+    runner = PyriSandboxActionRunner()
+    with pytest.raises(TypeError):
+        runner.run_call("camera", _Call(), cancel=lambda: None)
+    with pytest.raises(TypeError):
+        runner.run_call("camera", 42)
+    with pytest.raises(RR.InvalidArgumentException):
+        runner.run_call("camera", lambda: None, wait=False)
+    assert runner._runners == {}
+
+
+def test_run_call_stopped_before_start():
+    """Stopped before run(): neither run nor cancel is called"""
+    runner = PyriSandboxActionRunner()
+    runner.abort()
+    call = _Call()
+    with pytest.raises(RR.OperationAbortedException):
+        runner.run_call("camera", call)
+    assert not call.started.is_set() and call.cancel_calls == 0
+
+
+def test_run_call_background():
+    runner = PyriSandboxActionRunner()
+    call = _Call()
+    assert runner.run_call("camera", call, wait=False) is None
+    assert call.started.wait(2)
+    with pytest.raises(RR.InvalidOperationException):
+        runner.run_call("camera", lambda: None)
+    t, errors = _wait_in_thread(lambda: runner.wait_for_completion("camera", 5))
+    time.sleep(0.1)
+    assert t.is_alive()
+    call.release.set()
+    t.join(2)
+    assert errors == []
+    assert runner._runners == {}
+    assert call.cancel_calls == 0
+
+
+def test_run_call_background_failure():
+    """A background call fails: the wait raises it, and the other devices' actions are stopped"""
+    runner = PyriSandboxActionRunner()
+    robot = FakeGen()
+    runner.run_action("robot", robot, False)
+    call = _Call()
+    call.fail_with = RR.OperationFailedException("camera fault")
+    runner.run_call("camera", call, wait=False)
+    call.release.set()
+    with pytest.raises(RR.OperationFailedException, match="camera fault"):
+        runner.wait_for_completion("camera", 5)
+    assert robot.async_abort_calls == 1
+
+
+def test_run_call_cancelled_by_other_failure():
+    """Another device's action fails: the background call is cancelled, and a wait for it raises why"""
+    runner = PyriSandboxActionRunner()
+    call = _Call()
+    runner.run_call("camera", call, wait=False)
+    assert call.started.wait(2)
+    robot = FakeGen()
+    runner.run_action("robot", robot, False)
+    robot.fail(RR.OperationFailedException("robot fault"))
+    with pytest.raises(RR.OperationAbortedException, match='Stopped because the action on device "robot" failed'):
+        runner.wait_for_completion("camera", 5)
+    assert _wait_for_value(lambda: call.cancel_calls == 1)
+    # The device is free once the call has returned
+    assert _wait_for_value(lambda: "camera" not in runner._runners)
+
+
+def test_run_call_background_stopped_when_procedure_ends():
+    printed = []
+    runner = PyriSandboxActionRunner()
+    with PyriSandboxContextScope(None, None, printed.append, runner):
+        call = _Call()
+        runner.run_call("camera", call, wait=False)
+        assert call.started.wait(2)
+        runner.stop_running_actions()
+        assert _wait_for_value(lambda: call.cancel_calls == 1)
+        assert printed == ['Stopped the action on device "camera": the procedure ended without waiting for it']
+        assert _wait_for_value(lambda: runner._runners == {})
+        runner.raise_unreported_errors()
+
+
+def _wait_for_value(fn, timeout=2):
+    t_end = time.monotonic() + timeout
+    while time.monotonic() < t_end:
+        if fn():
+            return True
+        time.sleep(0.01)
+    return False

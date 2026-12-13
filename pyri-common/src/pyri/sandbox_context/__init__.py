@@ -1,6 +1,9 @@
+import logging
 import threading
 import RobotRaconteur as RR
 import time
+
+_log = logging.getLogger(__name__)
 
 
 class PyriSandboxContext(threading.local):
@@ -96,6 +99,8 @@ class PyriSandboxActionRunner:
         self._abort = False
         # Set by abort(): wakes sleep()
         self._abort_evt = threading.Event()
+        # Open cancel scopes: abort() calls their callbacks
+        self._cancel_scopes = []
 
     def run_action(self, nickname, gen, wait=False):
         with self.lock:
@@ -197,12 +202,176 @@ class PyriSandboxActionRunner:
         if self._abort_evt.wait(max(float(seconds), 0.0)):
             raise RR.OperationAbortedException("Procedure has been stopped")
 
+    def run_call(self, nickname, func, wait=True, cancel=None):
+        """Run a blocking call as an action of a device, for a sandbox function. It is handled like a device action
+        (run_action): one action per device at a time, its error is raised once (at once with wait=True, else at the
+        next wait for the device or action on it, or at the end of the run), it stops the other devices' actions when
+        it fails, and it is stopped when another device's action fails, when the procedure is stopped and, with
+        wait=False, when the procedure ends.
+
+        func is a function, run with no arguments, or an object with a run() method and an optional cancel() method.
+        cancel (for a function) or func.cancel() is called when the call is stopped: it must make the call return.
+        It is called at most once, in its own thread, and not at all if the call was stopped before it started. The
+        call, and with it the device's action, ends only after cancel has returned.
+
+        With wait=True the call runs in the procedure's thread, and run_call returns its result; a stopped call
+        raises OperationAbortedException. With wait=False it runs in a new thread, run_call returns None at once, and
+        cancel is required. The result of a background call isn't kept: the object can keep it.
+        """
+        run = getattr(func, "run", None)
+        if callable(run):
+            obj_cancel = getattr(func, "cancel", None)
+            if cancel is not None and obj_cancel is not None:
+                raise TypeError("run_call: pass cancel or an object with a cancel() method, not both")
+            cancel = cancel if cancel is not None else obj_cancel
+        elif callable(func):
+            run = func
+        else:
+            raise TypeError("run_call: func must be callable, or an object with a run() method")
+        if not wait and cancel is None:
+            raise RR.InvalidArgumentException(
+                "run_call with wait=False needs a cancel function: a background call must be stoppable"
+            )
+        call = _CallAction(run, cancel)
+        self.run_action(nickname, call, wait)
+        if wait:
+            return call.result
+        return None
+
+    def cancel_scope(self, on_cancel):
+        """A context manager for a sandbox function that makes a blocking call. If the procedure is stopped while the
+        block runs, on_cancel() is called once, in the thread that stops the procedure; it must make the blocking call
+        return (a cancel request, a halt, closing a connection). The block then raises OperationAbortedException, as a
+        stopped action does. Entering the block after the procedure was stopped raises at once.
+
+            with PyriSandboxContext.action_runner.cancel_scope(lambda: camera.cancel_capture()):
+                image = camera.capture()
+        """
+        return _CancelScope(self, on_cancel)
+
     def abort(self):
         with self.lock:
             self._abort = True
             self._abort_evt.set()
             for v in self._runners.values():
                 v.abort(RR.OperationAbortedException("Procedure has been stopped"))
+            scopes = [c for c in self._cancel_scopes if not c.cancelled]
+            for c in scopes:
+                c.cancelled = True
+        # Outside the lock: a callback may make a request that waits for the procedure's thread
+        for c in scopes:
+            try:
+                c.on_cancel()
+            except Exception:
+                _log.exception("Cancel callback of a sandbox function failed")
+
+
+class _CallAction:
+    """A blocking call (run_call), as a device action generator for PyriSandboxActionRunnerInst"""
+
+    def __init__(self, run, cancel):
+        self._run = run
+        self._cancel = cancel
+        self._lock = threading.Lock()
+        self._started = False
+        self._finished = False
+        self._cancel_requested = False
+        self._cancel_thread = None
+        self._next_called = False
+        self.result = None
+
+    def _execute(self):
+        with self._lock:
+            if self._cancel_requested:
+                raise RR.OperationAbortedException("Stopped before it started")
+            self._started = True
+        try:
+            self.result = self._run()
+        finally:
+            with self._lock:
+                self._finished = True
+                t = self._cancel_thread
+            # The call ends only after its cancel has returned
+            if t is not None:
+                t.join()
+
+    def _do_cancel(self):
+        try:
+            self._cancel()
+        except Exception:
+            _log.exception("Cancel callback of a sandbox function failed")
+
+    # Generator, as PyriSandboxActionRunnerInst uses it
+
+    def Next(self):
+        # wait=True: the first Next runs the call, the second ends the action
+        if self._next_called:
+            raise RR.StopIterationException("")
+        self._next_called = True
+        self._execute()
+
+    def AsyncNext(self, param, handler):
+        # wait=False: the call runs in its own thread, then ends the action
+        def run():
+            try:
+                self._execute()
+            except Exception as e:
+                handler(None, e)
+                return
+            handler(None, RR.StopIterationException(""))
+
+        threading.Thread(target=run, daemon=True, name="pyri-sandbox-run-call").start()
+
+    def AsyncAbort(self, handler):
+        # Called with the action runner's lock held: cancel runs in its own thread
+        with self._lock:
+            if self._cancel_requested:
+                return
+            self._cancel_requested = True
+            if not self._started or self._finished or self._cancel is None:
+                return
+            self._cancel_thread = threading.Thread(target=self._do_cancel, daemon=True, name="pyri-sandbox-cancel")
+            self._cancel_thread.start()
+
+
+class _CancelScope:
+    def __init__(self, runner, on_cancel):
+        self._runner = runner
+        self.on_cancel = on_cancel
+        self.cancelled = False
+
+    def __enter__(self):
+        with self._runner.lock:
+            if self._runner._abort:
+                raise RR.OperationAbortedException("Procedure has been stopped")
+            self._runner._cancel_scopes.append(self)
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        with self._runner.lock:
+            self._runner._cancel_scopes.remove(self)
+            cancelled = self.cancelled
+        if cancelled:
+            # Whatever the cancelled call returned or raised: the procedure was stopped
+            raise RR.OperationAbortedException("Procedure has been stopped") from exc_value
+        return False
+
+
+class _NoCancelScope:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        return False
+
+
+def cancel_scope(on_cancel):
+    """PyriSandboxActionRunner.cancel_scope of the running procedure. Outside a procedure run (a sandbox function
+    called from a test or a script) the block just runs."""
+    runner = PyriSandboxContext.action_runner
+    if runner is None:
+        return _NoCancelScope()
+    return runner.cancel_scope(on_cancel)
 
 
 class PyriSandboxActionRunnerInst:
@@ -236,12 +405,17 @@ class PyriSandboxActionRunnerInst:
                     self._gen.Next()
                 except RR.StopIterationException:
                     break
-        except Exception as e:
+        except BaseException as e:
             with self._parent.lock:
                 # Raised here, so the procedure sees it
                 self.reported = True
                 self._done(e)
-                raise
+                stopping = self.stopping
+                error = self.error
+            if stopping and isinstance(e, Exception) and error is not e:
+                # Stopped: the procedure sees why, whatever the stopped action raised
+                raise error from e
+            raise
         else:
             with self._parent.lock:
                 self._done(None)
