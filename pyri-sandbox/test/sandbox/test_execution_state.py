@@ -837,9 +837,27 @@ def actions():
             if cancelled.wait(10):
                 raise RR.OperationAbortedException("request cancelled")
 
+    class Capture:
+        def __init__(self):
+            self.cancelled = threading.Event()
+
+        def run(self):
+            if self.cancelled.wait(10):
+                raise RR.OperationAbortedException("capture cancelled")
+            return "image"
+
+        def cancel(self):
+            self.cancelled.set()
+
+    def capture():
+        c = Capture()
+        mod.capture = c
+        return PyriSandboxContext.action_runner.run_call("camera", c)
+
     mod.start_failing = start_failing
     mod.start_endless = start_endless
     mod.blocking_call = blocking_call
+    mod.capture_call = capture
     sys.modules[ACTIONS_MODULE] = mod
     yield mod
     del sys.modules[ACTIONS_MODULE]
@@ -960,6 +978,30 @@ def test_service_stop_cancels_blocking_call(sandbox, actions):
     assert not t.is_alive()
     assert time.monotonic() - t0 < 1
     assert actions.blocking_cancelled.is_set()
+    assert isinstance(out.get("exc"), RR.OperationAbortedException), out
+    s = sandbox._execution_state()
+    assert s.run_state == RUN_STATE_STOPPED, s.error_message
+
+
+def test_service_stop_cancels_run_call(sandbox, actions):
+    """Stop during a sandbox function's run_call: the call's cancel() runs, and the run ends stopped at once"""
+    sandbox.storage.add(
+        "user_module",
+        "cam",
+        ["user_module:python"],
+        f"import {ACTIONS_MODULE}\nfrom pyri.user_module import procedure\n\n@procedure\ndef grab():\n"
+        f"    print({ACTIONS_MODULE}.capture_call())\n",
+    )
+    sandbox.storage.add("procedure", "rcall", ["procedure:pyri"], "def rcall():\n    cam.grab()\n")
+    t, out = _start(sandbox, "rcall")
+    assert _wait_for(lambda: hasattr(actions, "capture"))
+    time.sleep(0.2)
+    t0 = time.monotonic()
+    sandbox.stop_all()
+    t.join(5)
+    assert not t.is_alive()
+    assert time.monotonic() - t0 < 1
+    assert actions.capture.cancelled.is_set()
     assert isinstance(out.get("exc"), RR.OperationAbortedException), out
     s = sandbox._execution_state()
     assert s.run_state == RUN_STATE_STOPPED, s.error_message
