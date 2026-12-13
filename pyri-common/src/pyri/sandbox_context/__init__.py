@@ -115,13 +115,18 @@ class PyriSandboxActionRunner:
         r.run()
 
     def _run_complete(self, inst, err):
-        # TODO: Stop all on errors?
         with self.lock:
             # Only if the entry is still this instance: a newer action on the device may have replaced it
             if self._runners.get(inst.nickname) is inst:
                 del self._runners[inst.nickname]
             if inst.error is not None and not inst.reported:
                 self._failed[inst.nickname] = inst
+            if inst.error is not None and not inst.stopping and not self._abort:
+                # The action failed on its own (a robot fault): stop the other devices' actions too
+                for v in list(self._runners.values()):
+                    v.abort(
+                        RR.OperationAbortedException(f'Stopped because the action on device "{inst.nickname}" failed')
+                    )
 
     def _report(self, insts):
         """Raise the first error of insts the procedure hasn't seen, and print the others (only one can be raised)"""
@@ -163,9 +168,10 @@ class PyriSandboxActionRunner:
         self._report(runners)
 
     def raise_unreported_errors(self):
-        """At the end of a run: fail it if a background action failed and the procedure never waited for it"""
+        """At the end of a run: fail it if a background action failed and the procedure never waited for it. Actions
+        stopped because another one failed don't count: the run fails for the one that failed, if it wasn't seen."""
         with self.lock:
-            failed = list(self._failed.values())
+            failed = [inst for inst in self._failed.values() if not inst.stopping]
         try:
             self._report(failed)
         except Exception as e:
@@ -173,6 +179,18 @@ class PyriSandboxActionRunner:
             raise RR.OperationFailedException(
                 f'Action on device "{nickname}" failed, and the procedure didn\'t wait for it: {type(e).__name__}: {e}'
             ) from e
+
+    def stop_running_actions(self):
+        """At the end of a run: stop the actions still running. The procedure ended without waiting for them."""
+        with self.lock:
+            running = [v for v in self._runners.values() if v.running and not v.stopping]
+            for v in running:
+                v.abort(RR.OperationAbortedException("Stopped because the procedure ended"))
+                v.reported = True
+        print_func = PyriSandboxContext.print_func
+        if print_func is not None:
+            for v in running:
+                print_func(f'Stopped the action on device "{v.nickname}": the procedure ended without waiting for it')
 
     def sleep(self, seconds):
         """Wait, waking as soon as the procedure is stopped"""
@@ -184,7 +202,7 @@ class PyriSandboxActionRunner:
             self._abort = True
             self._abort_evt.set()
             for v in self._runners.values():
-                v.abort()
+                v.abort(RR.OperationAbortedException("Procedure has been stopped"))
 
 
 class PyriSandboxActionRunnerInst:
@@ -197,6 +215,8 @@ class PyriSandboxActionRunnerInst:
         self.error = None
         # The procedure has seen self.error: raised from run(), a wait, or the next action on the device
         self.reported = False
+        # The runner stopped the action (abort): self.error says why
+        self.stopping = False
         self.evt = threading.Event()
 
     def run(self):
@@ -208,8 +228,9 @@ class PyriSandboxActionRunnerInst:
                 return
 
             while True:
-                if self._parent._abort:
-                    raise RR.OperationAbortedException("Procedure has been stopped")
+                with self._parent.lock:
+                    if self.stopping:
+                        raise self.error
                 try:
                     # TODO: Watch for motion verification requests
                     self._gen.Next()
@@ -233,8 +254,8 @@ class PyriSandboxActionRunnerInst:
                 # StopIterationException is the normal end
                 self._done(err)
                 return
-            if self._parent._abort:
-                self._done(RR.OperationAbortedException("Operation aborted"))
+            if self.stopping:
+                self._done(self.error)
                 try:
                     self._gen.AsyncAbort(lambda e: None)
                 except Exception:
@@ -250,7 +271,8 @@ class PyriSandboxActionRunnerInst:
         """End the action. Call with the parent's lock held. Only the first call has an effect."""
         if not self.running:
             return
-        if err is not None:
+        # A stopped action keeps the reason it was stopped, whatever the service answers
+        if err is not None and self.error is None:
             if not isinstance(err, RR.StopIterationException):
                 self.error = err
         self.running = False
@@ -262,8 +284,12 @@ class PyriSandboxActionRunnerInst:
         if not self.evt.wait(timeout):
             raise RR.OperationTimeoutException(f"Wait for device {self.nickname} timed out")
 
-    def abort(self):
-        self.error = RR.OperationAbortedException("Procedure has been stopped")
+    def abort(self, error):
+        """Stop the action: error is why (call with the parent's lock held). Only the first call has an effect."""
+        if self.stopping or not self.running:
+            return
+        self.stopping = True
+        self.error = error
         self.evt.set()
         try:
             self._gen.AsyncAbort(lambda e: None)

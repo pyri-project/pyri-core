@@ -794,16 +794,42 @@ class _FailingGen:
         pass
 
 
+class _EndlessGen:
+    """A device action that runs until it is aborted"""
+
+    def __init__(self):
+        self.aborted = threading.Event()
+
+    def AsyncNext(self, param, handler):
+        def run():
+            if self.aborted.wait(10):
+                handler(None, RR.OperationAbortedException("aborted"))
+            else:
+                handler(None, None)
+
+        threading.Thread(target=run, daemon=True).start()
+
+    def AsyncAbort(self, handler):
+        self.aborted.set()
+
+
 @pytest.fixture
 def actions():
     from pyri.sandbox_context import PyriSandboxContext
 
     mod = types.ModuleType(ACTIONS_MODULE)
+    mod.endless = []
 
     def start_failing(nickname):
         PyriSandboxContext.action_runner.run_action(nickname, _FailingGen(), False)
 
+    def start_endless(nickname):
+        g = _EndlessGen()
+        mod.endless.append(g)
+        PyriSandboxContext.action_runner.run_action(nickname, g, False)
+
     mod.start_failing = start_failing
+    mod.start_endless = start_endless
     sys.modules[ACTIONS_MODULE] = mod
     yield mod
     del sys.modules[ACTIONS_MODULE]
@@ -852,3 +878,54 @@ def test_service_waited_action_error(sandbox, actions):
     assert s.error_message.startswith("OperationFailedException") and "robot fault" in s.error_message
     if HAS_MONITORING:
         assert [(f.function_name, f.line_number) for f in s.frames][0] == ("bgw", 4)
+
+
+ACTS_MODULE_SRC = (
+    f"import {ACTIONS_MODULE}\nfrom pyri.user_module import procedure\n\n@procedure\ndef start():\n"
+    f"    {ACTIONS_MODULE}.start_endless('robot')\n"
+)
+
+
+def test_service_actions_stopped_when_procedure_ends(sandbox, actions):
+    """A background action still running when the procedure ends is stopped, with a message, and the run completes"""
+    sandbox.storage.add("user_module", "acts", ["user_module:python"], ACTS_MODULE_SRC)
+    sandbox.storage.add("procedure", "bgend", ["procedure:pyri"], "def bgend():\n    acts.start()\n")
+    t, out = _start(sandbox, "bgend")
+    t.join(10)
+    assert "result" in out, out
+    assert actions.endless[0].aborted.is_set()
+    assert any('Stopped the action on device "robot"' in p for p in out["result"].printed), out["result"].printed
+    assert sandbox._execution_state().run_state == RUN_STATE_COMPLETED
+
+
+def test_service_actions_stopped_on_procedure_error(sandbox, actions):
+    """The procedure fails while a background action runs: the action is stopped"""
+    sandbox.storage.add("user_module", "acts", ["user_module:python"], ACTS_MODULE_SRC)
+    sandbox.storage.add("procedure", "bgerr", ["procedure:pyri"], "def bgerr():\n    acts.start()\n    x = 1 / 0\n")
+    t, out = _start(sandbox, "bgerr")
+    t.join(10)
+    assert "exc" in out
+    assert actions.endless[0].aborted.is_set()
+    s = sandbox._execution_state()
+    assert s.run_state == RUN_STATE_ERROR and s.error_message.startswith("ZeroDivisionError")
+
+
+def test_service_action_failure_stops_others(sandbox, actions):
+    """A failed background action stops the others; the run fails with the failure"""
+    sandbox.storage.add(
+        "user_module",
+        "acts2",
+        ["user_module:python"],
+        f"import {ACTIONS_MODULE}\nfrom pyri.user_module import procedure\n\n@procedure\ndef start():\n"
+        f"    {ACTIONS_MODULE}.start_endless('conveyor')\n    {ACTIONS_MODULE}.start_failing('robot')\n",
+    )
+    sandbox.storage.add(
+        "procedure", "bgfail", ["procedure:pyri"], "def bgfail():\n    acts2.start()\n    time_wait(0.5)\n"
+    )
+    t, out = _start(sandbox, "bgfail")
+    t.join(10)
+    assert isinstance(out.get("exc"), RR.OperationFailedException), out
+    assert actions.endless[0].aborted.is_set()
+    s = sandbox._execution_state()
+    assert s.run_state == RUN_STATE_ERROR
+    assert 'device "robot" failed' in s.error_message and "robot fault" in s.error_message

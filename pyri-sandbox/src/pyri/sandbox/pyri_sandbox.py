@@ -896,6 +896,8 @@ class ExecuteProcedureGenerator:
                             fn(*args)
                         # A background action failed and the procedure never waited for it: the run fails
                         self._action_runner.raise_unreported_errors()
+                        # Actions the procedure didn't wait for end with it
+                        self._action_runner.stop_running_actions()
 
                         res = PyriSandboxContext.proc_result
                     except PyriSandboxStoppedError:
@@ -903,6 +905,8 @@ class ExecuteProcedureGenerator:
                         raise
                     except BaseException as e:
                         error_path = PyriSandboxContext.error_call_path
+                        # Before a debugger pauses on the error: the robot doesn't keep moving
+                        self._action_runner.stop_running_actions()
                         if not self._is_stopped:
                             # A debugger's "uncaught" exception filter: pause where it was raised
                             tracker.post_mortem(e)
@@ -912,6 +916,8 @@ class ExecuteProcedureGenerator:
                         else:
                             error_message = f"{type(e).__name__}: {e}"
                         raise
+                    finally:
+                        self._action_runner.stop_running_actions()
 
                     assert isinstance(res, str) or res is None, "Result of procedure must be string"
                     final_state = RUN_STATE_COMPLETED
