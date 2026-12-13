@@ -1009,6 +1009,10 @@ class ExecuteProcedureGenerator:
     def _label(self):
         return f'Procedure "{self._procedure_name}"'
 
+    # The start of the run's failure output, which clients look for: 'Execute procedure "name"'
+    def _failed_label(self):
+        return f'Execute procedure "{self._procedure_name}"'
+
     def _running_status(self):
         ret = self._status_type()
         ret.action_status = ACTION_STATUS_RUNNING
@@ -1143,7 +1147,7 @@ class ExecuteProcedureGenerator:
                 if error_path and len(error_path) > 1:
                     where = f" in {' > '.join(error_path)}"
                 self._parent._send_print(
-                    f"{self._label()} failed{where}:\n\n{traceback.format_exc()}",
+                    f"{self._failed_label()} failed{where}:\n\n{traceback.format_exc()}",
                     self._procedure_name,
                     self._parent._output_codes["error"],
                     error_path,
@@ -1206,6 +1210,9 @@ class ExecuteMcpToolGenerator(ExecuteProcedureGenerator):
 
     def _label(self):
         return f'MCP subtool "{self._tool_name}"'
+
+    def _failed_label(self):
+        return self._label()
 
     def _running_status(self):
         ret = self._status_type()
