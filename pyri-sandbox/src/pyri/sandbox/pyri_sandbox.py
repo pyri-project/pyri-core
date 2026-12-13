@@ -14,6 +14,9 @@ from pyri.sandbox_context import call_procedure  # noqa: F401  (re-exported for 
 from pyri import user_module as um
 from pyri.plugins.blockly import get_all_blockly_categories, blockly_block_to_json, build_blockly_toolbox
 from pyri.plugins.sandbox_functions import sandbox_functions_info
+from pyri.plugins.mcp_tools import get_all_mcp_tools
+from pyri.util import mcp_schema
+import inspect
 from .execution_state import (
     DebugClients,
     ExecutionTracker,
@@ -49,6 +52,10 @@ from RobotRaconteurCompanion.Util.DateTimeUtil import DateTimeUtil
 
 # A stored procedure, or "module.procedure" for a procedure in a user module
 _valid_name_re = re.compile(r"[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)?")
+# An MCP subtool: "<plugin prefix or user module>.<name>"
+_valid_mcp_tool_re = re.compile(r"[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*")
+# The names of MCP subtool runs: "mcp:<tool>"
+MCP_RUN_PREFIX = "mcp:"
 _policy = PyriRestrictingNodeTransformer
 
 # Blocks the editor uses that are not in the toolbox (the Variables category is filled in by Blockly)
@@ -94,6 +101,7 @@ class PyriSandbox:
         self._blockly_compiler_dir = blockly_compiler_dir
 
         self._status_type = self._node.GetStructureType("tech.pyri.sandbox.ProcedureExecutionStatus")
+        self._mcp_status_type = self._node.GetStructureType("tech.pyri.sandbox.McpToolStatus")
         self._action_const = self._node.GetConstants("com.robotraconteur.action")
         self._sandbox_const = self._node.GetConstants("tech.pyri.sandbox")
         self._output_codes = self._sandbox_const["ProcedureOutputTypeCode"]
@@ -185,6 +193,66 @@ class PyriSandbox:
             )
             raise
 
+    def execute_mcp_tool(self, tool_name, arguments_json):
+        run_name = MCP_RUN_PREFIX + str(tool_name)
+        run_number = 0
+        try:
+            if _valid_mcp_tool_re.fullmatch(tool_name) is None:
+                raise RR.InvalidArgumentException(f'Invalid MCP subtool name "{tool_name}"')
+            try:
+                arguments = json.loads(arguments_json) if arguments_json else {}
+            except ValueError as e:
+                raise RR.InvalidArgumentException(f"The arguments are not JSON: {e}") from None
+            if not isinstance(arguments, dict):
+                raise RR.InvalidArgumentException("The arguments must be a JSON object")
+            prefix = tool_name.split(".", 1)[0]
+            plugin_tools = get_all_mcp_tools()
+            plugin_tool = plugin_tools.get(tool_name)
+            if plugin_tool is not None:
+                # Fail early, before a run starts
+                if plugin_tool.runs_in != "sandbox":
+                    raise RR.InvalidArgumentException(
+                        f"MCP subtool {tool_name} runs in the MCP server, not in the sandbox"
+                    )
+                _bind_mcp_arguments(tool_name, plugin_tool.function, arguments)
+            elif any(n.split(".", 1)[0] == prefix for n in plugin_tools):
+                raise RR.InvalidArgumentException(f"There is no MCP subtool {tool_name}")
+
+            variable_manager = self._device_manager.get_device_client("variable_storage", 1)
+            print_collector = PrintCollector()
+            self._run_number += 1
+            run_number = self._run_number
+            executor = ExecuteMcpToolGenerator(
+                self,
+                tool_name,
+                arguments,
+                variable_manager,
+                print_collector,
+                self._node,
+                self._device_manager,
+                self._mcp_status_type,
+                run_number,
+            )
+            with self._lock:
+                if self._stopped:
+                    raise RR.InvalidOperationException("Sandbox is stopping")
+                self._executors.append(executor)
+            self._send_print(
+                f'MCP subtool "{tool_name}" started',
+                run_name,
+                self._output_codes["status"],
+                run_number=run_number,
+            )
+            return executor
+        except Exception:
+            self._send_print(
+                f'MCP subtool "{tool_name}" failed:\n\n{traceback.format_exc()}',
+                run_name,
+                self._output_codes["error"],
+                run_number=run_number,
+            )
+            raise
+
     # The lists of blocks, functions and procedures that editors use. They include the user modules and the generated
     # procedure call blocks, so they are built here and cached until a procedure or user module changes.
 
@@ -225,7 +293,9 @@ class PyriSandbox:
                 entered = reg.enter(timeout=0.1)
             if entered:
                 try:
-                    reg.load_all(reserved_names=self._reserved_names(var_storage))
+                    reg.load_all(
+                        reserved_names=self._reserved_names(var_storage), mcp_tool_prefixes=_mcp_tool_prefixes()
+                    )
                     lists = _SandboxLists(var_storage, reg)
                 finally:
                     reg.__exit__(None, None, None)
@@ -305,6 +375,9 @@ class PyriSandbox:
 
     def getf_procedures(self):
         return self._get_lists().procedures_json
+
+    def getf_mcp_tools(self):
+        return self._get_lists().mcp_tools_json
 
     def getf_user_module_diagnostics(self):
         """A JSON list of diagnostic records (diagnostics.Diagnostic.to_json)"""
@@ -757,6 +830,44 @@ class _SandboxLists:
         self.functions_json = json.dumps({"all_functions": functions_info})
         self.procedures_json = json.dumps(procedures)
 
+        # The MCP subtools that run in the sandbox: the plugins', then the user modules'
+        mcp_tools = []
+        for name, t in sorted(get_all_mcp_tools().items()):
+            if t.runs_in != "sandbox":
+                continue
+            try:
+                mcp_tools.append(_mcp_tool_entry(name, t.kind, t.function, "plugin", None))
+            except Exception as e:
+                self.diagnostics.append(Diagnostic(f"MCP subtool {name} of a plugin: {e}"))
+        for name, t in sorted(registry.mcp_tools.items()):
+            try:
+                mcp_tools.append(_mcp_tool_entry(name, t.kind, t.func, "user_module", name.split(".", 1)[0]))
+            except Exception as e:
+                self.diagnostics.append(Diagnostic(f"MCP subtool {name}: {e}"))
+        self.mcp_tools_json = json.dumps(mcp_tools)
+
+
+def _mcp_tool_prefixes():
+    return {n.split(".", 1)[0] for n in get_all_mcp_tools()}
+
+
+def _mcp_tool_entry(name, kind, func, source, module):
+    return {
+        "name": name,
+        "kind": kind,
+        "description": inspect.getdoc(func) or "",
+        "input_schema": mcp_schema.function_schema(func),
+        "source": source,
+        "module": module,
+    }
+
+
+def _bind_mcp_arguments(tool_name, func, arguments):
+    try:
+        return mcp_schema.bind_arguments(func, arguments)
+    except mcp_schema.ArgumentError as e:
+        raise RR.InvalidArgumentException(f"Bad arguments for {tool_name}: {e}") from None
+
 
 class _ProcedureRun:
     """The names one run's procedures can use, and the stored procedures it has compiled"""
@@ -769,7 +880,9 @@ class _ProcedureRun:
 
         plugin_functions = get_all_plugin_sandbox_functions()
         stored_names = query_names(var_storage, PROCEDURE_DEVICE, PROCEDURE_TAGS)
-        registry.load_all(reserved_names=list(plugin_functions.keys()) + list(stored_names))
+        registry.load_all(
+            reserved_names=list(plugin_functions.keys()) + list(stored_names), mcp_tool_prefixes=_mcp_tool_prefixes()
+        )
         self.diagnostics = registry.diagnostics
 
         module_proxies = registry.module_proxies()
@@ -831,6 +944,21 @@ class _ProcedureRun:
             return info.func.__wrapped__, um.convert_procedure_args(info, params)
         return self.load_stored(procedure_name), list(params or [])
 
+    def resolve_mcp_tool(self, tool_name):
+        """The kind and function of an MCP subtool: a plugin's that runs in the sandbox, or a user module's"""
+        t = get_all_mcp_tools().get(tool_name)
+        if t is not None and t.runs_in == "sandbox":
+            return t.kind, t.function
+        info = self._registry.mcp_tools.get(tool_name)
+        if info is None:
+            module = tool_name.split(".", 1)[0]
+            if module in self._registry.sources or module in self._registry.wheel_modules:
+                if module not in self._registry.modules:
+                    raise RR.InvalidArgumentException(f'User module "{module}" did not load')
+                raise RR.InvalidArgumentException(f'User module "{module}" has no MCP subtool {tool_name}')
+            raise RR.InvalidArgumentException(f"There is no MCP subtool {tool_name}")
+        return info.kind, info.func
+
 
 class ExecuteProcedureGenerator:
     def __init__(
@@ -862,6 +990,7 @@ class ExecuteProcedureGenerator:
         self._run_number = run_number
         # Start paused (debug.execute_procedure_stepping)
         self._stepping = stepping
+        self._pausable = True
 
     @property
     def procedure_name(self):
@@ -876,16 +1005,47 @@ class ExecuteProcedureGenerator:
         name = stack[-1] if stack else self._procedure_name
         self._parent._send_print(text, name, self._parent._output_codes["output"], stack, self._run_number)
 
+    # What output messages call the run: 'Procedure "name"'
+    def _label(self):
+        return f'Procedure "{self._procedure_name}"'
+
+    def _running_status(self):
+        ret = self._status_type()
+        ret.action_status = ACTION_STATUS_RUNNING
+        ret.printed = []
+        ret.result_code = ""
+        ret.procedure_run_number = self._run_number
+        return ret
+
+    def _complete_status(self, res):
+        assert isinstance(res, str) or res is None, "Result of procedure must be string"
+        ret = self._status_type()
+        ret.action_status = ACTION_STATUS_COMPLETE
+        ret.printed = self._print_collector.printed
+        ret.result_code = res or "SUCCESS"
+        ret.procedure_run_number = self._run_number
+        return ret
+
+    def _stepping_entry(self):
+        if not self._stepping:
+            return None
+        if "." in self._procedure_name:
+            module, _, function = self._procedure_name.partition(".")
+            return ("user_module", module, function)
+        # The procedure function (not the module-level code that defines it)
+        return ("procedure", self._procedure_name, self._procedure_name)
+
+    def _invoke(self, run):
+        """Run the procedure (in the run's context) and return its result"""
+        fn, args = run.resolve(self._procedure_name, self._params)
+        fn(*args)
+        return PyriSandboxContext.proc_result
+
     def Next(self):
         with self._parent._lock:
             if not self._running_status_sent and not self._run and not self._is_stopped:
                 self._running_status_sent = True
-                ret = self._status_type()
-                ret.action_status = ACTION_STATUS_RUNNING
-                ret.printed = []
-                ret.result_code = ""
-                ret.procedure_run_number = self._run_number
-                return ret
+                return self._running_status()
         error_path = None
         try:
             with self._parent._lock:
@@ -912,15 +1072,9 @@ class ExecuteProcedureGenerator:
                     self._action_runner,
                     procedure_name=self._procedure_name,
                 ):
-                    entry = None
-                    if self._stepping:
-                        if "." in self._procedure_name:
-                            module, _, function = self._procedure_name.partition(".")
-                            entry = ("user_module", module, function)
-                        else:
-                            # The procedure function (not the module-level code that defines it)
-                            entry = ("procedure", self._procedure_name, self._procedure_name)
-                    tracker.begin_run(self._procedure_name, self._run_number, entry)
+                    tracker.begin_run(
+                        self._procedure_name, self._run_number, self._stepping_entry(), pausable=self._pausable
+                    )
                     # A pause wakes the procedure's waits (time_wait, the waits for device actions) to pause there
                     self._action_runner.pause_point = tracker.wait_point
                     tracker.set_waker(self._action_runner.wake)
@@ -942,14 +1096,11 @@ class ExecuteProcedureGenerator:
                                     self._parent._output_codes["error"],
                                     run_number=self._run_number,
                                 )
-                            fn, args = run.resolve(self._procedure_name, self._params)
-                            fn(*args)
+                            res = self._invoke(run)
                         # A background action failed and the procedure never waited for it: the run fails
                         self._action_runner.raise_unreported_errors()
                         # Actions the procedure didn't wait for end with it
                         self._action_runner.stop_running_actions()
-
-                        res = PyriSandboxContext.proc_result
                     except PyriSandboxStoppedError:
                         final_state = RUN_STATE_STOPPED
                         raise
@@ -969,16 +1120,10 @@ class ExecuteProcedureGenerator:
                     finally:
                         self._action_runner.stop_running_actions()
 
-                    assert isinstance(res, str) or res is None, "Result of procedure must be string"
+                    ret = self._complete_status(res)
                     final_state = RUN_STATE_COMPLETED
-
-                    ret = self._status_type()
-                    ret.action_status = ACTION_STATUS_COMPLETE
-                    ret.printed = self._print_collector.printed
-                    ret.result_code = res or "SUCCESS"
-                    ret.procedure_run_number = self._run_number
                     self._parent._send_print(
-                        f'Procedure "{self._procedure_name}" complete',
+                        f"{self._label()} complete",
                         self._procedure_name,
                         self._parent._output_codes["status"],
                         run_number=self._run_number,
@@ -998,7 +1143,7 @@ class ExecuteProcedureGenerator:
                 if error_path and len(error_path) > 1:
                     where = f" in {' > '.join(error_path)}"
                 self._parent._send_print(
-                    f'Execute procedure "{self._procedure_name}" failed{where}:\n\n{traceback.format_exc()}',
+                    f"{self._label()} failed{where}:\n\n{traceback.format_exc()}",
                     self._procedure_name,
                     self._parent._output_codes["error"],
                     error_path,
@@ -1025,3 +1170,69 @@ class ExecuteProcedureGenerator:
         self._is_stopped = True
         self._action_runner.abort()
         self._parent._tracker.stop()
+
+
+class ExecuteMcpToolGenerator(ExecuteProcedureGenerator):
+    """A run of an MCP subtool (execute_mcp_tool), named "mcp:<tool>". It runs like a procedure (context, output,
+    stop, the action runner, one run at a time), but the debugger doesn't pause it, and a read subtool can't make
+    physical actions."""
+
+    def __init__(
+        self,
+        parent,
+        tool_name,
+        arguments,
+        var_storage,
+        print_collector,
+        node,
+        device_manager,
+        status_type,
+        run_number,
+    ):
+        super().__init__(
+            parent,
+            MCP_RUN_PREFIX + tool_name,
+            var_storage,
+            [],
+            print_collector,
+            node,
+            device_manager,
+            status_type,
+            run_number,
+        )
+        self._tool_name = tool_name
+        self._arguments = arguments
+        self._pausable = False
+
+    def _label(self):
+        return f'MCP subtool "{self._tool_name}"'
+
+    def _running_status(self):
+        ret = self._status_type()
+        ret.action_status = ACTION_STATUS_RUNNING
+        ret.printed = []
+        ret.result_json = ""
+        ret.procedure_run_number = self._run_number
+        return ret
+
+    def _complete_status(self, res):
+        ret = self._status_type()
+        ret.action_status = ACTION_STATUS_COMPLETE
+        ret.printed = self._print_collector.printed
+        ret.result_json = res
+        ret.procedure_run_number = self._run_number
+        return ret
+
+    def _stepping_entry(self):
+        return None
+
+    def _invoke(self, run):
+        kind, func = run.resolve_mcp_tool(self._tool_name)
+        kwargs = _bind_mcp_arguments(self._tool_name, func, self._arguments)
+        # Read subtools change nothing: functions marked @physical_action raise
+        self._action_runner.allow_physical_actions = kind != "read"
+        result = func(**kwargs)
+        try:
+            return json.dumps(mcp_schema.json_value(result))
+        except TypeError as e:
+            raise TypeError(f"MCP subtool {self._tool_name} returned a value that isn't JSON: {e}") from None

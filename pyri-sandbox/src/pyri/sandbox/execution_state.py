@@ -148,6 +148,7 @@ class ExecutionTracker:
         self._breakpoint_blocks = {}  # procedure name -> frozenset of block ids
         self._exception_filters = frozenset()
         self._paused = False
+        self._pausable = True
         self._pause_id = 0
         self._pause_reason = ""
         self._resume_cmd = None
@@ -193,10 +194,12 @@ class ExecutionTracker:
 
     # --- run lifecycle, in the run thread ---
 
-    def begin_run(self, procedure_name, run_number, entry=None):
+    def begin_run(self, procedure_name, run_number, entry=None, pausable=True):
         """Start a run. entry: (source_type, source_name, function_name or None) to pause at first, for a run that
-        starts paused (debug.execute_procedure_stepping)"""
+        starts paused (debug.execute_procedure_stepping). pausable=False: the run never pauses (breakpoints, pause
+        and exception filters are ignored), for MCP subtool runs"""
         with self._cond:
+            self._pausable = bool(pausable)
             self._pause_requested = False
             self._step = None
             self._entry = entry
@@ -492,6 +495,8 @@ class ExecutionTracker:
         with self._cond:
             if self._run_state not in (RUN_STATE_RUNNING, RUN_STATE_PAUSED):
                 raise ValueError("No procedure is running")
+            if not self._pausable:
+                raise ValueError("This run can't be paused: it is an MCP subtool")
             if self._paused:
                 return
             self._pause_requested = True
@@ -609,6 +614,12 @@ class ExecutionTracker:
         """Wait in the run thread until resumed, stepped or stopped, serving variable requests meanwhile"""
         with self._cond:
             if self._stop_requested:
+                return
+            if not self._pausable:
+                self._pause_requested = False
+                self._step = None
+                self._entry = None
+                self._update_dbg()
                 return
             self._pause_requested = False
             self._step = None

@@ -98,6 +98,49 @@ def goto_slot(slot: int = 0):
 When a module fails to load, the error is shown in the procedure output when a procedure runs, and as problems in
 VS Code. Procedures that don't use the module still run.
 
+### Physical actions
+
+A sandbox function that moves hardware can be marked with `@sandbox_function(physical=True)`, or with
+`@physical_action` from `pyri.sandbox_context`. Runs that must not move anything, such as the MCP server's read
+subtools (below), refuse a marked function: it raises `PhysicalActionNotAllowedError` before doing anything. Plugins
+mark theirs the same way; pyri-robotics marks its motions and the gripper.
+
+### MCP subtools
+
+`@mcp_tool` makes a function a subtool of the PyRI MCP server (pyri-mcp), so Claude can call it:
+
+```python
+from typing import Literal
+from pyri.user_module import mcp_tool
+
+
+@mcp_tool(kind="read")
+def part_count(bin: Literal["a", "b"] = "a") -> int:
+    """How many parts are in a bin"""
+    return cell_config.PART_COUNTS[bin]
+
+
+@mcp_tool(kind="run")
+def present_part(slot: int = 0) -> dict:
+    """Move the robot over a slot and open the gripper"""
+    goto_slot(slot)
+    ...
+    return {"slot": slot}
+```
+
+* It is named `module.name`, such as `cell_utils.part_count`; `name=` gives another name (lowercase letters, digits
+  and `_`). A module named like a plugin's subtools (`robotics`, `vision`) gets a problem, and its subtools aren't
+  loaded.
+* `kind` is `read` (changes nothing), `run` (moves hardware or runs something) or `write` (changes stored data).
+  Claude runs read subtools with `plugin_read` and the others with `plugin_action`, so its permission prompts
+  differ. A read subtool runs with physical actions refused.
+* Parameters and the result are JSON types: `str`, `int`, `float`, `bool`, `None`, lists and dicts of them,
+  `Optional`, `Literal` and `Any`. `Annotated[float, "Percent of full speed"]` describes a parameter. The arguments
+  are checked against the hints before the function runs. The docstring is the description Claude reads.
+* It runs in the sandbox as a run of its own, named `mcp:module.name`, like a procedure: with its own run number and
+  output, and stopped by the stop button and `stop_all`. Only one run happens at a time, so it is refused while a
+  procedure runs. The debugger doesn't pause it.
+
 ## Procedures calling procedures
 
 A procedure calls another procedure by its name, and a module's procedure as `module.name`:
