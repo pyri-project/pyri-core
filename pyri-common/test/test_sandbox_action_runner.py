@@ -776,3 +776,150 @@ def _wait_for_value(fn, timeout=2):
             return True
         time.sleep(0.01)
     return False
+
+
+def test_sleep_pauses_on_wake():
+    """wake() makes sleep call pause_point, and the time it was paused doesn't count"""
+    runner = PyriSandboxActionRunner()
+    paused = []
+
+    def pause_point():
+        paused.append(threading.get_ident())
+        time.sleep(0.4)
+        return 0.4
+
+    runner.pause_point = pause_point
+    t0 = time.monotonic()
+    threading.Timer(0.1, runner.wake).start()
+    runner.sleep(0.5)
+    elapsed = time.monotonic() - t0
+    assert paused == [threading.get_ident()]
+    assert 0.85 < elapsed < 1.3, elapsed
+
+
+def test_wake_without_pause_point_keeps_waiting():
+    runner = PyriSandboxActionRunner()
+    t0 = time.monotonic()
+    threading.Timer(0.1, runner.wake).start()
+    runner.sleep(0.4)
+    assert 0.35 < time.monotonic() - t0 < 0.8
+
+
+def test_wait_for_completion_pauses_on_wake():
+    """A wait for an action pauses on wake(), then goes on waiting with the paused time left out of its timeout"""
+    runner = PyriSandboxActionRunner()
+    gen = FakeGen()
+    runner.run_action("robot", gen, False)
+    calls = []
+
+    def pause_point():
+        calls.append(1)
+        time.sleep(0.5)
+        return 0.5
+
+    runner.pause_point = pause_point
+    threading.Timer(0.1, runner.wake).start()
+    threading.Timer(0.8, gen.finish).start()
+    t0 = time.monotonic()
+    # Without leaving out the paused time, this 0.5 s timeout would run out before the action ends at 0.8 s
+    runner.wait_for_completion("robot", 0.5)
+    assert calls == [1]
+    assert 0.7 < time.monotonic() - t0 < 1.2
+
+
+def test_wait_for_completion_all_pauses_on_wake():
+    runner = PyriSandboxActionRunner()
+    gens = [FakeGen(), FakeGen()]
+    runner.run_action("robot", gens[0], False)
+    runner.run_action("gripper", gens[1], False)
+    runner.pause_point = lambda: (time.sleep(0.3), 0.3)[1]
+    threading.Timer(0.1, runner.wake).start()
+    threading.Timer(0.2, gens[0].finish).start()
+    threading.Timer(0.5, gens[1].finish).start()
+    runner.wait_for_completion_all(0.4)
+    assert runner._runners == {}
+
+
+def test_context_is_per_thread():
+    """PyriSandboxContext belongs to the thread that runs the procedure: another thread sees no run"""
+    from pyri.sandbox_context import PyriSandboxContext
+
+    runner = PyriSandboxActionRunner()
+    seen = {}
+    entered = threading.Event()
+    release = threading.Event()
+
+    def procedure():
+        with PyriSandboxContextScope("node", "dm", print, runner, procedure_name="main"):
+            PyriSandboxContext.context_vars["active_robot"] = "robot2"
+            entered.set()
+            release.wait(5)
+            seen["inside"] = (PyriSandboxContext.device_manager, PyriSandboxContext.call_stack)
+
+    t = threading.Thread(target=procedure)
+    t.start()
+    assert entered.wait(5)
+    seen["other"] = (
+        PyriSandboxContext.device_manager,
+        PyriSandboxContext.action_runner,
+        dict(PyriSandboxContext.context_vars),
+    )
+    release.set()
+    t.join(5)
+    assert seen["other"] == (None, None, {})
+    assert seen["inside"] == ("dm", ["main"])
+
+
+def test_run_call_background_has_the_context():
+    """A background call and its cancel run in other threads, with the procedure's context"""
+    from pyri.sandbox_context import PyriSandboxContext
+
+    runner = PyriSandboxActionRunner()
+    seen = {}
+    started = threading.Event()
+    cancelled = threading.Event()
+
+    class Call:
+        def run(self):
+            seen["run"] = (PyriSandboxContext.device_manager, PyriSandboxContext.context_vars.get("x"))
+            started.set()
+            cancelled.wait(5)
+
+        def cancel(self):
+            seen["cancel"] = PyriSandboxContext.device_manager
+            cancelled.set()
+
+    with PyriSandboxContextScope("node", "dm", print, runner, procedure_name="main"):
+        PyriSandboxContext.context_vars["x"] = 1
+        runner.run_call("camera", Call(), wait=False)
+        assert started.wait(5)
+    # The scope has ended in this thread; abort comes from another thread, as stop does
+    t = threading.Thread(target=runner.abort)
+    t.start()
+    t.join(5)
+    assert cancelled.wait(5)
+    assert seen == {"run": ("dm", 1), "cancel": "dm"}
+
+
+def test_cancel_scope_callback_has_the_context():
+    from pyri.sandbox_context import PyriSandboxContext
+
+    runner = PyriSandboxActionRunner()
+    seen = {}
+    done = threading.Event()
+
+    def procedure():
+        with PyriSandboxContextScope("node", "dm", print, runner, procedure_name="main"):
+            try:
+                with cancel_scope(lambda: seen.setdefault("cancel", PyriSandboxContext.device_manager)):
+                    done.wait(5)
+            except RR.OperationAbortedException:
+                pass
+
+    t = threading.Thread(target=procedure)
+    t.start()
+    assert _wait_for_value(lambda: runner._cancel_scopes)
+    runner.abort()
+    done.set()
+    t.join(5)
+    assert seen == {"cancel": "dm"}

@@ -362,6 +362,101 @@ def test_pause_a_running_procedure(sandbox):
     _finish(t, out)
 
 
+def test_pause_during_time_wait(sandbox):
+    """Pause takes effect in a time_wait at once, at the line that called it. The time paused doesn't count: after
+    resume, the procedure waits the rest of the time."""
+    sandbox.storage.add(
+        "procedure",
+        "main",
+        ["procedure:pyri"],
+        "def main():\n    n = 1\n    time_wait(1.5)\n    print('after')\n",
+    )
+    dbg = _debug(sandbox)
+    t, out = _run(sandbox, "main")
+    _wait(sandbox, lambda s: s.run_state == 1 and s.frames and s.frames[-1].line_number == 3, what="time_wait")
+    time.sleep(0.5)
+    t0 = time.monotonic()
+    dbg.pause()
+    s = _paused(sandbox, timeout=2)
+    assert time.monotonic() - t0 < 0.5
+    assert s.pause_reason == "pause" and _where(s) == ("procedure", "main", "main", 3)
+    assert int(_vars(sandbox, s)["n"].value) == 1
+    # Paused longer than the wait has left
+    time.sleep(1.5)
+    assert sandbox._execution_state().run_state == RUN_STATE_PAUSED
+    t1 = time.monotonic()
+    dbg.resume()
+    _finish(t, out)
+    waited = time.monotonic() - t1
+    # About 1 s of the wait was left when it paused
+    assert 0.6 < waited < 2.5, waited
+    assert "exc" not in out, out
+    assert sandbox._execution_state().run_state == RUN_STATE_COMPLETED
+
+
+class _EndlessGen:
+    """A device action that runs until it is aborted"""
+
+    def __init__(self):
+        self.aborted = threading.Event()
+
+    def AsyncNext(self, param, handler):
+        def run():
+            if self.aborted.wait(10):
+                handler(None, RR.OperationAbortedException("aborted"))
+            else:
+                handler(None, None)
+
+        threading.Thread(target=run, daemon=True).start()
+
+    def AsyncAbort(self, handler):
+        self.aborted.set()
+
+
+def test_pause_during_wait_for_completion(sandbox):
+    """Pause takes effect in time_wait_for_completion at once, and stop while paused stops the action"""
+    import sys
+    import types
+
+    from pyri.sandbox_context import PyriSandboxContext
+
+    mod = types.ModuleType("actions_for_test_debugger")
+    mod.gen = _EndlessGen()
+    mod.start = lambda: PyriSandboxContext.action_runner.run_action("robot", mod.gen, False)
+    sys.modules[mod.__name__] = mod
+    try:
+        sandbox.storage.add(
+            "user_module",
+            "acts",
+            ["user_module:python"],
+            "import actions_for_test_debugger\nfrom pyri.user_module import procedure\n\n@procedure\ndef start():\n"
+            "    actions_for_test_debugger.start()\n",
+        )
+        sandbox.storage.add(
+            "procedure",
+            "main",
+            ["procedure:pyri"],
+            "def main():\n    acts.start()\n    time_wait_for_completion('robot', 30)\n",
+        )
+        dbg = _debug(sandbox)
+        t, out = _run(sandbox, "main")
+        _wait(sandbox, lambda s: s.run_state == 1 and s.frames and s.frames[-1].line_number == 3, what="the wait")
+        time.sleep(0.3)
+        t0 = time.monotonic()
+        dbg.pause()
+        s = _paused(sandbox, timeout=2)
+        assert time.monotonic() - t0 < 0.5
+        assert _where(s) == ("procedure", "main", "main", 3)
+        # The action keeps running while paused
+        assert not mod.gen.aborted.is_set()
+        sandbox.stop_all()
+        _finish(t, out)
+        assert mod.gen.aborted.is_set()
+        assert sandbox._execution_state().run_state == RUN_STATE_STOPPED
+    finally:
+        del sys.modules[mod.__name__]
+
+
 def test_breakpoint_lease_expires(sandbox):
     sandbox.storage.add("procedure", "main", ["procedure:pyri"], "def main():\n    a = 1\n")
     dbg = _debug(sandbox)

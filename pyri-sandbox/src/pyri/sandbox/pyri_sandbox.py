@@ -874,6 +874,9 @@ class ExecuteProcedureGenerator:
                             # The procedure function (not the module-level code that defines it)
                             entry = ("procedure", self._procedure_name, self._procedure_name)
                     tracker.begin_run(self._procedure_name, self._run_number, entry)
+                    # A pause wakes the procedure's waits (time_wait, the waits for device actions) to pause there
+                    self._action_runner.pause_point = tracker.wait_point
+                    tracker.set_waker(self._action_runner.wake)
                     try:
                         if self._is_stopped:
                             # Stopped between the checks above and begin_run

@@ -155,6 +155,8 @@ class ExecutionTracker:
         self._inspecting = False
         # Blockly procedures: name -> {python_name: blockly_name}
         self._blockly_names = {}
+        # Called by pause() to wake the run's waits (time_wait, waits for device actions): see set_waker
+        self._waker = None
 
     def close(self):
         """Release the tracker (it no longer receives monitoring events)"""
@@ -238,6 +240,7 @@ class ExecutionTracker:
             self._stack = []
             self._unwind_snapshot = None
             self._thread_id = None
+            self._waker = None
             self._pause_requested = False
             self._step = None
             self._entry = None
@@ -485,7 +488,7 @@ class ExecutionTracker:
         return self._paused
 
     def pause(self):
-        """Pause the running procedure at its next line or block (any thread)"""
+        """Pause the running procedure at its next line or block, or in the wait it is in (any thread)"""
         with self._cond:
             if self._run_state not in (RUN_STATE_RUNNING, RUN_STATE_PAUSED):
                 raise ValueError("No procedure is running")
@@ -493,6 +496,26 @@ class ExecutionTracker:
                 return
             self._pause_requested = True
             self._update_dbg()
+            waker = self._waker
+        # Outside the lock: the waker takes the action runner's lock
+        if waker is not None:
+            waker()
+
+    def set_waker(self, waker):
+        """waker: called with no arguments when a pause is requested, to wake the run's waits (time_wait, the waits
+        for device actions), which then call wait_point. Set by the run thread after begin_run; end_run clears it."""
+        with self._cond:
+            self._waker = waker
+
+    def wait_point(self):
+        """In the run thread, from a wait in a sandbox function that the waker woke: pause there if a pause was
+        requested. The paused location is the procedure line that called the function (sandbox functions aren't
+        instrumented). Returns the seconds spent paused, so the wait can leave them out."""
+        if threading.get_ident() != self._thread_id or not self._pause_requested or self._stop_requested:
+            return 0.0
+        t0 = time.monotonic()
+        self._pause("pause")
+        return time.monotonic() - t0
 
     def resume(self, step_kind=None):
         """Continue the paused procedure, or step it: STEP_OVER, STEP_INTO or STEP_OUT (any thread)"""

@@ -64,7 +64,9 @@ def time_wait_for_completion_all(timeout: float):
 
 def time_wait(seconds: float):
     """
-    Wait for a specified time in seconds.
+    Wait for a specified time in seconds. Stopping the procedure ends the
+    wait at once. Pausing it in the debugger pauses the wait: the time
+    paused doesn't count.
 
     Parameters:
 
@@ -75,7 +77,7 @@ def time_wait(seconds: float):
     if action_runner is None:
         time.sleep(seconds)
         return
-    # Wakes when the procedure is stopped
+    # Wakes when the procedure is stopped or paused
     action_runner.sleep(seconds)
 
 
