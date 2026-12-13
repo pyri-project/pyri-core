@@ -6,16 +6,54 @@ import time
 _log = logging.getLogger(__name__)
 
 
-class PyriSandboxContext(threading.local):
-    node = None
-    device_manager = None
-    print_func = None
-    action_runner = None
-    context_vars = dict()
-    proc_result = None
-    proc_last_result = None
-    call_stack = []
-    error_call_path = None
+class _PyriSandboxContext(threading.local):
+    """The procedure run of the current thread: set by PyriSandboxContextScope in the run's thread, and copied to the
+    threads the run starts (run_call, cancel callbacks). In other threads, everything is None or empty."""
+
+    def __init__(self):
+        self.node = None
+        self.device_manager = None
+        self.print_func = None
+        self.action_runner = None
+        self.context_vars = dict()
+        self.proc_result = None
+        self.proc_last_result = None
+        self.call_stack = []
+        self.error_call_path = None
+
+
+PyriSandboxContext = _PyriSandboxContext()
+"""The sandbox context of the current thread's procedure run"""
+
+_CONTEXT_FIELDS = (
+    "node",
+    "device_manager",
+    "print_func",
+    "action_runner",
+    "context_vars",
+    "proc_result",
+    "proc_last_result",
+    "call_stack",
+    "error_call_path",
+)
+
+
+class _ContextCopy:
+    """The current thread's sandbox context, to run code with it in another thread"""
+
+    def __init__(self):
+        self._values = {f: getattr(PyriSandboxContext, f) for f in _CONTEXT_FIELDS}
+        self._values["call_stack"] = list(self._values["call_stack"])
+
+    def run(self, fn, *args):
+        saved = {f: getattr(PyriSandboxContext, f) for f in _CONTEXT_FIELDS}
+        for f, v in self._values.items():
+            setattr(PyriSandboxContext, f, v)
+        try:
+            return fn(*args)
+        finally:
+            for f, v in saved.items():
+                setattr(PyriSandboxContext, f, v)
 
 
 MAX_PROCEDURE_CALL_DEPTH = 64
@@ -92,13 +130,18 @@ class PyriSandboxContextScope:
 class PyriSandboxActionRunner:
     def __init__(self):
         self.lock = threading.RLock()
+        # Notified, with the lock held, when an action ends or is stopped, and by abort() and wake()
+        self._cond = threading.Condition(self.lock)
         self._runners = dict()
         # Background actions that ended with an error the procedure hasn't seen yet, by device nickname, in the order
         # they failed. The next wait for the device, the next action on it, or the end of the run raises the error.
         self._failed = dict()
         self._abort = False
-        # Set by abort(): wakes sleep()
-        self._abort_evt = threading.Event()
+        # Set by wake(): the waits call pause_point
+        self._wake = False
+        # Called in the procedure's thread by a wait that wake() woke, with no arguments: pauses the procedure there
+        # if a pause was requested, and returns the seconds it was paused (0 if it wasn't). Set by the sandbox.
+        self.pause_point = None
         # Open cancel scopes: abort() calls their callbacks
         self._cancel_scopes = []
 
@@ -152,6 +195,37 @@ class PyriSandboxActionRunner:
                 print_func(f'Action on device "{inst.nickname}" failed: {type(inst.error).__name__}: {inst.error}')
         raise errors[0].error
 
+    def wake(self):
+        """Wake the procedure's waits (sleep and the waits for actions), so the procedure can pause in the debugger
+        while it waits: each calls pause_point, then waits on. Any thread."""
+        with self.lock:
+            self._wake = True
+            self._cond.notify_all()
+
+    def _wait_until(self, done, timeout):
+        """Wait in the procedure's thread until done() (called with the lock held) is true, or timeout seconds pass.
+        The time the procedure is paused (pause_point) doesn't count. Returns whether done() is true. Raises
+        OperationAbortedException if the procedure is stopped first."""
+        deadline = time.monotonic() + max(float(timeout), 0.0)
+        while True:
+            with self.lock:
+                while True:
+                    if done():
+                        return True
+                    if self._abort:
+                        raise RR.OperationAbortedException("Procedure has been stopped")
+                    if self._wake:
+                        self._wake = False
+                        break
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        return False
+                    self._cond.wait(remaining)
+            # Outside the lock: the procedure may stay paused for a long time
+            pause_point = self.pause_point
+            if pause_point is not None:
+                deadline += pause_point()
+
     def wait_for_completion(self, nickname, timeout):
         with self.lock:
             d = self._runners.get(nickname, None) or self._failed.get(nickname, None)
@@ -163,13 +237,8 @@ class PyriSandboxActionRunner:
     def wait_for_completion_all(self, timeout):
         with self.lock:
             runners = list(self._failed.values()) + list(self._runners.values())
-
-        t_start = time.time()
-        for r in runners:
-            t_remaining = (t_start + timeout) - time.time()
-            if t_remaining < 0:
-                raise RR.OperationTimeoutException("Timeout waiting for all actions to finish")
-            r.wait_for_completion(t_remaining)
+        if not self._wait_until(lambda: all(r.evt.is_set() for r in runners), timeout):
+            raise RR.OperationTimeoutException("Timeout waiting for all actions to finish")
         self._report(runners)
 
     def raise_unreported_errors(self):
@@ -198,9 +267,9 @@ class PyriSandboxActionRunner:
                 print_func(f'Stopped the action on device "{v.nickname}": the procedure ended without waiting for it')
 
     def sleep(self, seconds):
-        """Wait, waking as soon as the procedure is stopped"""
-        if self._abort_evt.wait(max(float(seconds), 0.0)):
-            raise RR.OperationAbortedException("Procedure has been stopped")
+        """Wait, waking as soon as the procedure is stopped (OperationAbortedException). The time the procedure is
+        paused in the debugger doesn't count."""
+        self._wait_until(lambda: False, seconds)
 
     def run_call(self, nickname, func, wait=True, cancel=None):
         """Run a blocking call as an action of a device, for a sandbox function. It is handled like a device action
@@ -252,7 +321,7 @@ class PyriSandboxActionRunner:
     def abort(self):
         with self.lock:
             self._abort = True
-            self._abort_evt.set()
+            self._cond.notify_all()
             for v in self._runners.values():
                 v.abort(RR.OperationAbortedException("Procedure has been stopped"))
             scopes = [c for c in self._cancel_scopes if not c.cancelled]
@@ -261,7 +330,8 @@ class PyriSandboxActionRunner:
         # Outside the lock: a callback may make a request that waits for the procedure's thread
         for c in scopes:
             try:
-                c.on_cancel()
+                # With the procedure's context, as the scope's block has
+                c.context.run(c.on_cancel)
             except Exception:
                 _log.exception("Cancel callback of a sandbox function failed")
 
@@ -279,6 +349,8 @@ class _CallAction:
         self._cancel_thread = None
         self._next_called = False
         self.result = None
+        # Created in the procedure's thread: the call and its cancel run with the procedure's context
+        self._context = _ContextCopy()
 
     def _execute(self):
         with self._lock:
@@ -314,7 +386,7 @@ class _CallAction:
         # wait=False: the call runs in its own thread, then ends the action
         def run():
             try:
-                self._execute()
+                self._context.run(self._execute)
             except Exception as e:
                 handler(None, e)
                 return
@@ -330,7 +402,9 @@ class _CallAction:
             self._cancel_requested = True
             if not self._started or self._finished or self._cancel is None:
                 return
-            self._cancel_thread = threading.Thread(target=self._do_cancel, daemon=True, name="pyri-sandbox-cancel")
+            self._cancel_thread = threading.Thread(
+                target=self._context.run, args=(self._do_cancel,), daemon=True, name="pyri-sandbox-cancel"
+            )
             self._cancel_thread.start()
 
 
@@ -339,6 +413,8 @@ class _CancelScope:
         self._runner = runner
         self.on_cancel = on_cancel
         self.cancelled = False
+        # Created in the procedure's thread (cancel_scope): on_cancel runs with the procedure's context
+        self.context = _ContextCopy()
 
     def __enter__(self):
         with self._runner.lock:
@@ -452,10 +528,11 @@ class PyriSandboxActionRunnerInst:
         self.running = False
         self._parent._run_complete(self, err)
         self.evt.set()
+        self._parent._cond.notify_all()
 
     def wait_for_completion(self, timeout=15.0):
-        """Wait for the action to end (or be aborted). The parent raises its error."""
-        if not self.evt.wait(timeout):
+        """Wait in the procedure's thread for the action to end (or be aborted). The parent raises its error."""
+        if not self._parent._wait_until(self.evt.is_set, timeout):
             raise RR.OperationTimeoutException(f"Wait for device {self.nickname} timed out")
 
     def abort(self, error):
@@ -465,6 +542,7 @@ class PyriSandboxActionRunnerInst:
         self.stopping = True
         self.error = error
         self.evt.set()
+        self._parent._cond.notify_all()
         try:
             self._gen.AsyncAbort(lambda e: None)
         except Exception:
