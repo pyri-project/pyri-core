@@ -28,9 +28,10 @@ from .execution_state import (
 )
 from .diagnostics import Diagnostic
 from pyri.util.procedures import ACTION_STATUS_COMPLETE, ACTION_STATUS_RUNNING
+from .procedure_run import ProcedureRun, mcp_tool_prefixes
+from .sources import VariableStorageSource
 from .user_modules import (
     UserModuleRegistry,
-    StoredProcedureProxy,
     query_names,
     PROCEDURE_DEVICE,
     PROCEDURE_TAGS,
@@ -274,7 +275,7 @@ class PyriSandbox:
             if self._lists is not None and self._lists_key_value == key:
                 return self._lists
         if registry is not None:
-            lists = _SandboxLists(var_storage, registry)
+            lists = _SandboxLists(VariableStorageSource(var_storage), registry)
         else:
             reg = UserModuleRegistry.from_variable_storage(var_storage)
             entered = reg.enter(blocking=False)
@@ -287,23 +288,23 @@ class PyriSandbox:
                 if active is not None:
                     # A procedure is running with its own modules loaded: list them, as the run loaded them. Not
                     # cached: the run's modules may be older than the variables
-                    return _SandboxLists(var_storage, active)
+                    return _SandboxLists(VariableStorageSource(var_storage), active)
                 if time.monotonic() >= deadline:
                     break
                 entered = reg.enter(timeout=0.1)
             if entered:
                 try:
                     reg.load_all(
-                        reserved_names=self._reserved_names(var_storage), mcp_tool_prefixes=_mcp_tool_prefixes()
+                        reserved_names=self._reserved_names(var_storage), mcp_tool_prefixes=mcp_tool_prefixes()
                     )
-                    lists = _SandboxLists(var_storage, reg)
+                    lists = _SandboxLists(VariableStorageSource(var_storage), reg)
                 finally:
                     reg.__exit__(None, None, None)
             else:
                 with self._lists_lock:
                     if self._lists is not None:
                         return self._lists
-                lists = _SandboxLists(var_storage, UserModuleRegistry({}, wheel_modules={}))
+                lists = _SandboxLists(VariableStorageSource(var_storage), UserModuleRegistry({}, wheel_modules={}))
                 lists.diagnostics.append(
                     Diagnostic(
                         "User modules are not listed while a procedure runs: refresh the lists after it finishes"
@@ -763,17 +764,16 @@ class PyriSandboxDebug:
 class _SandboxLists:
     """Blocks, toolbox, sandbox functions and procedures, with the user modules of a loaded registry"""
 
-    def __init__(self, var_storage, registry):
+    def __init__(self, source, registry):
+        """source: a sources.ProcedureSource"""
         plugin_functions = get_all_plugin_sandbox_functions()
         self.diagnostics = list(registry.diagnostics)
 
         procedures = []
-        for name in query_names(var_storage, PROCEDURE_DEVICE, PROCEDURE_TAGS):
+        for name in source.procedure_names():
             try:
-                tags = var_storage.getf_variable_tags(PROCEDURE_DEVICE, name)
-                kind = "pyri" if "procedure:pyri" in tags else "blockly"
-                src = var_storage.getf_variable_value(PROCEDURE_DEVICE, name).data
-                info = stored_procedure_info(name, kind, src)
+                proc = source.procedure(name)
+                info = stored_procedure_info(name, proc.kind, proc.text)
             except Exception as e:
                 info = {"name": name, "kind": "unknown", "module": None, "parameters": [], "doc": "", "error": str(e)}
             line = info.pop("error_line", 0)
@@ -847,10 +847,6 @@ class _SandboxLists:
         self.mcp_tools_json = json.dumps(mcp_tools)
 
 
-def _mcp_tool_prefixes():
-    return {n.split(".", 1)[0] for n in get_all_mcp_tools()}
-
-
 def _mcp_tool_entry(name, kind, func, source, module):
     return {
         "name": name,
@@ -867,97 +863,6 @@ def _bind_mcp_arguments(tool_name, func, arguments):
         return mcp_schema.bind_arguments(func, arguments)
     except mcp_schema.ArgumentError as e:
         raise RR.InvalidArgumentException(f"Bad arguments for {tool_name}: {e}") from None
-
-
-class _ProcedureRun:
-    """The names one run's procedures can use, and the stored procedures it has compiled"""
-
-    def __init__(self, sandbox, var_storage, registry, print_collector):
-        self._sandbox = sandbox
-        self._var_storage = var_storage
-        self._registry = registry
-        self._compiled = {}
-
-        plugin_functions = get_all_plugin_sandbox_functions()
-        stored_names = query_names(var_storage, PROCEDURE_DEVICE, PROCEDURE_TAGS)
-        registry.load_all(
-            reserved_names=list(plugin_functions.keys()) + list(stored_names), mcp_tool_prefixes=_mcp_tool_prefixes()
-        )
-        self.diagnostics = registry.diagnostics
-
-        module_proxies = registry.module_proxies()
-        protected = list(plugin_functions.keys()) + list(registry.sandbox_functions.keys()) + list(module_proxies)
-        sandbox_builtins = guards.get_pyri_builtins_with_name_guard(protected)
-
-        g = {"__builtins__": sandbox_builtins}
-        for n in stored_names:
-            g[n] = StoredProcedureProxy(self.load_stored, n)
-        g.update(module_proxies)
-        g.update(registry.sandbox_functions)
-        g.update(plugin_functions)
-        g["_print_"] = print_collector
-        tracker = sandbox._tracker
-        g["_begin_blockly_statement_"] = tracker.begin_blockly_statement
-        g["_end_blockly_statement_"] = tracker.end_blockly_statement
-        self._tracker = tracker
-        self._globals = g
-
-    def blockly_blocks(self):
-        return self._sandbox._get_lists(self._registry).blocks
-
-    def load_stored(self, name):
-        """Compile a stored procedure in its own globals and return its function"""
-        fn = self._compiled.get(name)
-        if fn is not None:
-            return fn
-        src = self._var_storage.getf_variable_value(PROCEDURE_DEVICE, name)
-        tags = self._var_storage.getf_variable_tags(PROCEDURE_DEVICE, name)
-        assert isinstance(src.data, str), "Procedure variable must be string"
-        if "procedure:pyri" in tags:
-            pyri_src = src.data
-            self._tracker.set_blockly_names(name, None)
-        elif "procedure:blockly" in tags:
-            pyri_src, names = self._sandbox._blockly_compiler.compile(
-                name, src.data, self.blockly_blocks(), statement_markers=True, variable_names=True
-            )
-            # The Blockly names of the variables, for the debugger
-            self._tracker.set_blockly_names(name, names)
-        else:
-            raise AssertionError("Invalid procedure type (must be pyri or blockly)")
-        byte_code = compile_restricted(pyri_src, f"<procedure {name}>", "exec", policy=_policy)
-        self._tracker.instrument(byte_code)
-        g = dict(self._globals)
-        exec(byte_code, g)
-        fn = g.get(name)
-        if not callable(fn) or isinstance(fn, StoredProcedureProxy):
-            raise NameError(f'Procedure "{name}" must define a function named "{name}"')
-        self._compiled[name] = fn
-        return fn
-
-    def resolve(self, procedure_name, params):
-        """The function and arguments of the procedure a run starts with"""
-        if "." in procedure_name:
-            try:
-                info = self._registry.get_procedure(procedure_name)
-            except KeyError as e:
-                raise RR.InvalidArgumentException(str(e.args[0])) from None
-            return info.func.__wrapped__, um.convert_procedure_args(info, params)
-        return self.load_stored(procedure_name), list(params or [])
-
-    def resolve_mcp_tool(self, tool_name):
-        """The kind and function of an MCP subtool: a plugin's that runs in the sandbox, or a user module's"""
-        t = get_all_mcp_tools().get(tool_name)
-        if t is not None and t.runs_in == "sandbox":
-            return t.kind, t.function
-        info = self._registry.mcp_tools.get(tool_name)
-        if info is None:
-            module = tool_name.split(".", 1)[0]
-            if module in self._registry.sources or module in self._registry.wheel_modules:
-                if module not in self._registry.modules:
-                    raise RR.InvalidArgumentException(f'User module "{module}" did not load')
-                raise RR.InvalidArgumentException(f'User module "{module}" has no MCP subtool {tool_name}')
-            raise RR.InvalidArgumentException(f"There is no MCP subtool {tool_name}")
-        return info.kind, info.func
 
 
 class ExecuteProcedureGenerator:
@@ -1041,7 +946,10 @@ class ExecuteProcedureGenerator:
 
     def _invoke(self, run):
         """Run the procedure (in the run's context) and return its result"""
-        fn, args = run.resolve(self._procedure_name, self._params)
+        try:
+            fn, args = run.resolve(self._procedure_name, self._params)
+        except KeyError as e:
+            raise RR.InvalidArgumentException(str(e.args[0])) from None
         fn(*args)
         return PyriSandboxContext.proc_result
 
@@ -1090,7 +998,14 @@ class ExecuteProcedureGenerator:
                         with UserModuleRegistry.from_variable_storage(
                             self._var_storage, code_hook=tracker.instrument
                         ) as registry:
-                            run = _ProcedureRun(self._parent, self._var_storage, registry, self._print_collector)
+                            run = ProcedureRun(
+                                VariableStorageSource(self._var_storage),
+                                registry,
+                                blockly_blocks=lambda: self._parent._get_lists(registry).blocks,
+                                blockly_compiler=self._parent._blockly_compiler,
+                                print_collector=self._print_collector,
+                                tracker=tracker,
+                            )
                             with self._parent._lists_lock:
                                 self._parent._active_registry = registry
                             for d in run.diagnostics:

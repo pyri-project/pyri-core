@@ -10,7 +10,7 @@ import RobotRaconteurCompanion as RRC
 
 from pyri.plugins import robdef as robdef_plugins
 from pyri.plugins.mcp_tools import McpTool
-from pyri.sandbox import pyri_sandbox
+from pyri.sandbox import procedure_run, pyri_sandbox
 from pyri.sandbox.pyri_sandbox import PyriSandbox
 from pyri.sandbox_context import PhysicalActionNotAllowedError, PyriSandboxContext, physical_action
 from pyri.util.procedures import ACTION_STATUS_COMPLETE, ACTION_STATUS_RUNNING
@@ -90,6 +90,7 @@ def bad_result():
 @pytest.fixture
 def sandbox(monkeypatch):
     monkeypatch.setattr(pyri_sandbox, "get_all_mcp_tools", lambda: dict(PLUGIN_TOOLS))
+    monkeypatch.setattr(procedure_run, "get_all_mcp_tools", lambda: dict(PLUGIN_TOOLS))
     MOVES.clear()
     node = RR.RobotRaconteurNode()
     node.Init(1)
