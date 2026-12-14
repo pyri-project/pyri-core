@@ -35,7 +35,11 @@ _STYLE = """
 .pyri-git-body { overflow: auto; min-height: 12rem; max-height: 60vh; }
 .pyri-git-status { min-height: 1.5rem; margin: 0.5rem 0; white-space: pre-wrap; }
 .pyri-git-status.error { color: #dc3545; }
-.pyri-git-row { display: flex; gap: 0.5rem; align-items: center; margin-bottom: 0.5rem; }
+.pyri-git-row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-bottom: 0.5rem; }
+.pyri-git-row label { margin: 0 1rem 0 0; }
+.pyri-git-option { display: inline-flex; align-items: center; white-space: nowrap; }
+.pyri-git-dialog input[type=checkbox] { width: auto; height: auto; margin: 0 0.4rem 0 0; flex: none;
+    vertical-align: middle; }
 .pyri-git-table { width: 100%; font-size: 0.9em; border-collapse: collapse; }
 .pyri-git-table td, .pyri-git-table th { padding: 0.25rem 0.4rem; border-bottom: 1px solid #eee; vertical-align: top; }
 .pyri-git-group { background: #f1f3f5; font-weight: 600; }
@@ -95,6 +99,9 @@ class GitDialog:
         self.proxies = []
         self.busy = False
         self.settings = None
+        # The tab shown, and a counter of the renders: a render that awaits drops its result if another started
+        self.tab = None
+        self.render = 0
 
     # --- Building
 
@@ -127,7 +134,7 @@ class GitDialog:
         self.tab_buttons = {}
         for name, label in (("snapshot", "Snapshot"), ("history", "History"), ("settings", "Settings")):
             b = _el("button", f"pyri-git-tab pyri-git-tab-{name}", label, type="button", role="tab")
-            self.on(b, "click", lambda evt, name=name: self.show_tab(name))
+            self.on(b, "click", lambda evt, name=name: self.show_tab(name, force=False))
             self.tabs.appendChild(b)
             self.tab_buttons[name] = b
         d.appendChild(self.tabs)
@@ -187,9 +194,21 @@ class GitDialog:
         finally:
             self.set_busy(False)
 
-    async def show_tab(self, name):
-        if self.busy:
+    def new_render(self):
+        self.render += 1
+        return self.render
+
+    def stale(self, render):
+        """Another render started since this one (a tab clicked while this one awaited the service)"""
+        return render != self.render
+
+    async def show_tab(self, name, force=True):
+        """Show tab name. force False (a tab button): nothing if the tab is already shown, so a click doesn't clear
+        what was typed"""
+        if self.busy or (not force and name == self.tab):
             return
+        self.tab = name
+        render = self.new_render()
         for n, b in self.tab_buttons.items():
             b.classList.toggle("active", n == name)
             b.setAttribute("aria-selected", "true" if n == name else "false")
@@ -198,9 +217,9 @@ class GitDialog:
         if name == "snapshot":
             await self.snapshot_tab()
         elif name == "history":
-            await self.history_tab()
+            await self.history_tab(render)
         else:
-            await self.settings_tab()
+            await self.settings_tab(render)
 
     # --- Snapshot
 
@@ -253,7 +272,7 @@ class GitDialog:
 
     # --- History
 
-    async def history_tab(self):
+    async def history_tab(self, render):
         top = _el("div", "pyri-git-row")
         refresh = self.button("Refresh", "pyri-git-refresh")
         self.on(refresh, "click", lambda evt: self.show_tab("history"))
@@ -262,7 +281,7 @@ class GitDialog:
         commits = await self.run(
             "Reading the history...", lambda: self.db.async_getf_git_history(50, None, GIT_TIMEOUT)
         )
-        if commits is None:
+        if commits is None or self.stale(render):
             return
         self.set_status("" if commits else "No snapshots yet")
         table = _el("table", "pyri-git-table pyri-git-history")
@@ -292,8 +311,11 @@ class GitDialog:
         async def plan():
             return await self.db.async_git_import_commit(commit.id, [], True, prune, True, {}, None, GIT_TIMEOUT)
 
+        # Not a tab of its own: the History tab button goes back to the list
+        self.tab = "import"
+        render = self.new_render()
         res = await self.run(f"Comparing {commit.id[:10]} with the database...", plan)
-        if res is None:
+        if res is None or self.stale(render):
             return
         self.clear()
         self.body.appendChild(_el("p", "", f"Import from {commit.id[:10]}: {commit.message}"))
@@ -306,8 +328,10 @@ class GitDialog:
         ):
             b = _el("input", f"pyri-git-{name}", type="checkbox", id=f"pyri-git-{name}")
             b.checked = value
-            opts.appendChild(b)
-            opts.appendChild(_el("label", "", label, **{"for": f"pyri-git-{name}"}))
+            option = _el("span", "pyri-git-option")
+            option.appendChild(b)
+            option.appendChild(_el("label", "", label, **{"for": f"pyri-git-{name}"}))
+            opts.appendChild(option)
             boxes[name] = b
         self.body.appendChild(opts)
 
@@ -435,9 +459,9 @@ class GitDialog:
 
     # --- Settings
 
-    async def settings_tab(self):
+    async def settings_tab(self, render):
         s = await self.run("Reading the settings...", lambda: self.db.async_getf_git_settings(None))
-        if s is None:
+        if s is None or self.stale(render):
             return
         self.settings = s
         self.set_status("")
@@ -542,7 +566,8 @@ async def git_dialog(core):
             d.settings = await db.async_getf_git_settings(None)
         except Exception:
             pass
-        await d.show_tab("snapshot" if status.configured else "settings")
+        if d.tab is None:
+            await d.show_tab("snapshot" if status.configured else "settings")
         await fut
     except Exception as e:
         traceback.print_exc()
