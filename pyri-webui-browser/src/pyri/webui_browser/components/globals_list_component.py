@@ -134,6 +134,8 @@ class PyriGlobalsListComponent(PyriVue):
     show_quiet = vue_data(lambda: False)
     configurations = vue_data(lambda: [])
     configuration = vue_data(lambda: "")
+    git_enabled = vue_data(lambda: False)
+    git_title = vue_data(lambda: "Database snapshots in git")
 
     def __init__(self):
         super().__init__()
@@ -268,6 +270,26 @@ class PyriGlobalsListComponent(PyriVue):
         await export_variables_dialog(self.core, "globals", names, datatypes)
 
     @vue_method
+    async def git_open(self, *args):
+        from ..git_dialog import git_dialog
+
+        await git_dialog(self.core)
+        await self.refresh_git_status()
+
+    async def refresh_git_status(self):
+        """Enable the Git button when the variable storage service can do snapshots in git"""
+        from ..git_dialog import git_status
+
+        status = await git_status(self.core)
+        self.git_enabled = bool(status is not None and status.enabled and status.git_found)
+        if self.git_enabled:
+            self.git_title = "Database snapshots in git: commit and push, history, import"
+        elif status is None:
+            self.git_title = "The variable storage service doesn't do snapshots in git"
+        else:
+            self.git_title = status.message or "Snapshots in git are off"
+
+    @vue_method
     async def refresh_globals_table(self, *args):
         try:
             db = self.core.device_manager.get_device_subscription("variable_storage").GetDefaultClient()
@@ -277,6 +299,7 @@ class PyriGlobalsListComponent(PyriVue):
             configs, current = await configuration_ui.load_configurations(self.core)
             self.configurations = to_js2(configs)
             self.configuration = current
+            await self.refresh_git_status()
         except:
             traceback.print_exc()
 
