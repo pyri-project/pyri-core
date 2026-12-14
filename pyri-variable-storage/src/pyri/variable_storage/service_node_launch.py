@@ -7,6 +7,13 @@ def _var_storage_add_args(arg_parser):
     parser_group.add_argument(
         "--db-url", type=str, default=None, help="SQLAlchemy connections string (use --db-file for SQLite)"
     )
+    arg_parser.add_argument(
+        "--db-git-dir",
+        type=str,
+        default=None,
+        help="The folder for database snapshots in git (default: <db file>.pyri-git)",
+    )
+    arg_parser.add_argument("--db-no-git", action="store_true", help="Turn off database snapshots in git")
 
 
 def _var_storage_prepare_args(arg_results):
@@ -15,6 +22,10 @@ def _var_storage_prepare_args(arg_results):
         args.append(f"--db-file={arg_results.db_file}")
     if arg_results.db_url is not None:
         args.append(f"--db-url={arg_results.db_url}")
+    if getattr(arg_results, "db_git_dir", None):
+        args.append(f"--git-dir={arg_results.db_git_dir}")
+    if getattr(arg_results, "db_no_git", False):
+        args.append("--no-git")
     return args
 
 

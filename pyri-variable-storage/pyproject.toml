@@ -46,6 +46,9 @@ pyri-variable-storage-launch = "pyri.variable_storage.service_node_launch:get_se
 [project.entry-points."pyri.plugins.variable_format"]
 pyri-variable-storage-formats = "pyri.variable_storage.formats:get_variable_format_factory"
 
+[project.entry-points."pyri.plugins.database_value_format"]
+pyri-variable-storage-database-formats = "pyri.variable_storage.database_formats:get_database_value_format_factory"
+
 [build-system]
 build-backend = 'setuptools.build_meta'
 requires = [

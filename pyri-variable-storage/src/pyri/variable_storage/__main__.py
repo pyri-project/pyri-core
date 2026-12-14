@@ -33,6 +33,20 @@ def main():
         default=64,
         help="The largest file of variables to import or export, in MiB (default 64)",
     )
+    parser.add_argument(
+        "--max-tree-mb",
+        type=float,
+        default=1024,
+        help="The largest database tree (zip) to export or import, in MiB (default 1024)",
+    )
+    git_group = parser.add_mutually_exclusive_group()
+    git_group.add_argument(
+        "--git-dir",
+        type=str,
+        default=None,
+        help="The folder for database snapshots in git (default: <db file>.pyri-git next to the database file)",
+    )
+    git_group.add_argument("--no-git", action="store_true", help="Turn off database snapshots in git")
     args, _ = parser.parse_known_args()
 
     if args.db_file:
@@ -48,6 +62,11 @@ def main():
         sys.exit(1)
 
     db.max_transfer_size = int(args.max_transfer_mb * 1024 * 1024)
+    db._database_tree.max_tree_size = int(args.max_tree_mb * 1024 * 1024)
+    if not args.no_git:
+        from .database_tree.git_service import default_git_dir
+
+        db.git_dir = args.git_dir or default_git_dir(args.db_file)
 
     with PyriServiceNodeSetup(
         "tech.pyri.variable_storage",

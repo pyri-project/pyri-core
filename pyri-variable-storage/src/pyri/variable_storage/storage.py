@@ -397,8 +397,12 @@ class VariableStorageDB(object):
         self.__datetime_util = None
         self.__source_info_codec = None
         self.__exchange = None
+        self.__database_tree = None
+        self.__database_git = None
         # The largest file export_variables makes or import_variables accepts, in bytes
         self.max_transfer_size = 64 * 1024 * 1024
+        # The folder of the git functions (database snapshots in git; see .database_tree.git_service). None: off
+        self.git_dir = None
 
         self._engine = create_engine(connect_string)
         self._database_info = check_database(self._engine)
@@ -488,6 +492,24 @@ class VariableStorageDB(object):
 
             self.__exchange = VariableExchange(self, max_file_size=self.max_transfer_size)
         return self.__exchange
+
+    @property
+    def _database_tree(self):
+        # Database trees (export_database_tree, import_database_tree): made on first use
+        if self.__database_tree is None:
+            from .database_tree.service import DatabaseTreeService
+
+            self.__database_tree = DatabaseTreeService(self)
+        return self.__database_tree
+
+    @property
+    def _database_git(self):
+        # The git functions (git_snapshot, getf_git_history, ...): made on first use
+        if self.__database_git is None:
+            from .database_tree.git_service import DatabaseGit
+
+            self.__database_git = DatabaseGit(self, self.git_dir)
+        return self.__database_git
 
     @property
     def _source_info_codec(self):
@@ -1689,6 +1711,41 @@ class VariableStorageDB(object):
         self, device: str, name: str, datatype: str, select: List[str], overwrite: bool, dry_run: bool, options
     ):
         return self._exchange.import_variables(device, name, datatype, select, overwrite, dry_run, options)
+
+    # Database trees: the database as files for git (see .database_tree)
+
+    def getf_database_value_formats(self):
+        return self._database_tree.getf_database_value_formats()
+
+    def export_database_tree(self, options):
+        return self._database_tree.export_database_tree(options)
+
+    def import_database_tree(self, select: List[str], overwrite: bool, prune: bool, dry_run: bool, options):
+        return self._database_tree.import_database_tree(select, overwrite, prune, dry_run, options)
+
+    def getf_git_status(self):
+        return self._database_git.getf_git_status()
+
+    def getf_git_settings(self):
+        return self._database_git.getf_git_settings()
+
+    def setf_git_settings(self, settings):
+        self._database_git.setf_git_settings(settings)
+
+    def setf_git_token(self, token: str):
+        self._database_git.setf_git_token(token)
+
+    def clear_git_token(self):
+        self._database_git.clear_git_token()
+
+    def git_snapshot(self, message: str, push: bool, options):
+        return self._database_git.git_snapshot(message, push, options)
+
+    def getf_git_history(self, count: int):
+        return self._database_git.getf_git_history(count)
+
+    def git_import_commit(self, commit: str, select: List[str], overwrite: bool, prune: bool, dry_run: bool, options):
+        return self._database_git.git_import_commit(commit, select, overwrite, prune, dry_run, options)
 
     def getf_variable_changes(self, filter: str):
         try:
