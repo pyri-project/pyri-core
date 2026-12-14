@@ -165,7 +165,7 @@ class DeviceManagerClient:
                     if len(urls) == 0:
                         enabled = False
                     a_name = a.nickname
-                    print(f"Adding device {a_name} with urls {urls}")
+                    print(f"Adding device {a_name} with urls {urls}", file=sys.stderr)
                     a_details = DeviceConnectorDetails(device_nickname=a_name, urls=urls)
                     self._device_connector.AddDevice(a_details, force_connect=enabled)
 
