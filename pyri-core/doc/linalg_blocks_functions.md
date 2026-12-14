@@ -451,6 +451,23 @@ Parameters:
 
 Return (number): The inverse condition number, from 0 to 1
 
+### linalg_matrix_svd
+
+    linalg_matrix_svd(matrix)
+
+Compute the singular value decomposition of a matrix, A = U @ diag(S) @ Vh, in the same format as numpy's
+`np.linalg.svd(A)`: a list [U, S, Vh]. Use the Lists "get item" block or `[0]`, `[1]`, `[2]` to get each part.
+
+For an m x n matrix, U is m x m, S has the min(m, n) singular values in descending order, and Vh is n x n. Vh is
+V transposed: the right singular vectors are its rows. For a robot Jacobian, the rows of Vh after the last
+nonzero singular value span the null space.
+
+Parameters:
+
+* matrix (matrix): The matrix
+
+Return (list): [U, S, Vh]
+
 ### linalg_mean
 
     linalg_mean(a)

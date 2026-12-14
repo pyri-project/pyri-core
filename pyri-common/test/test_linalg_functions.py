@@ -111,6 +111,20 @@ def test_rank_cond_lstsq():
     np.testing.assert_allclose(sf.linalg_matrix_lstsq(A, 2 * x + 1), [2, 1])
 
 
+def test_svd_matches_numpy():
+    J = np.random.default_rng(0).normal(size=(6, 7))
+    res = sf.linalg_matrix_svd(J)
+    assert type(res) is list and len(res) == 3
+    U, S, Vh = res
+    U2, S2, Vh2 = np.linalg.svd(J)
+    assert (U.shape, S.shape, Vh.shape) == ((6, 6), (6,), (7, 7))
+    np.testing.assert_allclose(S, S2)
+    np.testing.assert_allclose(U @ np.diag(S) @ Vh[:6], J, atol=1e-12)
+    np.testing.assert_allclose(np.abs(Vh), np.abs(Vh2))
+    # The last row of Vh spans the null space of a 6 x 7 Jacobian
+    np.testing.assert_allclose(J @ Vh[6], 0, atol=1e-12)
+
+
 def test_mean_std():
     assert sf.linalg_mean([1, 2, 3]) == pytest.approx(2)
     np.testing.assert_allclose(sf.linalg_mean([[0, 0, 0], [2, 4, 6]]), [1, 2, 3])

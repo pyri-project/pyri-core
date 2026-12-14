@@ -933,6 +933,25 @@ def linalg_matrix_inv_cond(matrix):
     return float(np.linalg.cond(matrix, -2))
 
 
+def linalg_matrix_svd(matrix):
+    """
+    Compute the singular value decomposition of a matrix, A = U @ diag(S) @ Vh, in the same format as numpy's
+    `np.linalg.svd(A)`: a list [U, S, Vh]. Use the Lists "get item" block or `[0]`, `[1]`, `[2]` to get each part.
+
+    For an m x n matrix, U is m x m, S has the min(m, n) singular values in descending order, and Vh is n x n. Vh is
+    V transposed: the right singular vectors are its rows. For a robot Jacobian, the rows of Vh after the last
+    nonzero singular value span the null space.
+
+    Parameters:
+
+    * matrix (matrix): The matrix
+
+    Return (list): [U, S, Vh]
+    """
+    U, S, Vh = np.linalg.svd(np.asarray(matrix, dtype=np.float64))
+    return [U, S, Vh]
+
+
 def linalg_mean(a):
     """
     Compute the mean of a vector, or the mean of the rows of a matrix (for example the centroid of points stored
@@ -2020,6 +2039,7 @@ def _get_sandbox_functions():
         "linalg_matrix_rank": linalg_matrix_rank,
         "linalg_matrix_cond": linalg_matrix_cond,
         "linalg_matrix_inv_cond": linalg_matrix_inv_cond,
+        "linalg_matrix_svd": linalg_matrix_svd,
         "linalg_mean": linalg_mean,
         "linalg_std": linalg_std,
         "linalg_matrix_lstsq": linalg_matrix_lstsq,
