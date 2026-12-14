@@ -40,7 +40,7 @@ jobs:
     - name: Install robotraconteur-json
       run: >
         python -m pip install
-        "robotraconteur-json @ git+https://github.com/robotraconteur/robotraconteur_json_python@6a2fc68ef73b95c95ec47214f37fd4c45bb189bd"
+        "robotraconteur-json @ git+https://github.com/robotraconteur/robotraconteur_json_python@945e3176846e8214d59afecff631bb70f9a77aa8"
     - name: Install
       shell: bash
       run: >
