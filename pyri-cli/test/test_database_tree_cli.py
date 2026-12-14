@@ -1,0 +1,180 @@
+"""pyri-cli db: export and import database trees, with the service (an in-process variable storage), without it
+(--database), and with a git server (--repo, a local bare repository)"""
+
+import argparse
+import os
+import shutil
+import subprocess
+
+import numpy as np
+import pytest
+
+pytest.importorskip("pyri.variable_storage")
+
+import RobotRaconteur as RR  # noqa: E402
+import RobotRaconteurCompanion as RRC  # noqa: E402
+
+from pyri.cli import database_tree as cli_db  # noqa: E402
+from pyri.plugins import robdef as robdef_plugins  # noqa: E402
+from pyri.util import database_tree as dt  # noqa: E402
+from pyri.util.variable_storage import new_variable_definition  # noqa: E402
+from pyri.variable_storage.storage import VariableStorageDB  # noqa: E402
+
+needs_git = pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
+
+
+def parse(argv):
+    p = argparse.ArgumentParser()
+    sub = p.add_subparsers(dest="command_name", required=True)
+    cli_db.add_arguments(sub)
+    return p.parse_args(argv)
+
+
+def make_db(url="sqlite:///:memory:"):
+    node = RR.RobotRaconteurNode()
+    node.Init(1)
+    RRC.RegisterStdRobDefServiceTypes(node)
+    robdef_plugins.register_all_plugin_robdefs(node)
+    db = VariableStorageDB(url, node=node)
+    db.RRServiceObjectInit(None, "")
+    return node, db
+
+
+def populate(node, db):
+    def add(device, name, datatype, value, **kw):
+        db.add_variable3(new_variable_definition(node, None, device, name, datatype, value, **kw), False)
+
+    add("globals", "x", "double", np.array([1.5]))
+    add("procedure", "pick", "string", "def pick():\n    pass\n", tags=["procedure:pyri"])
+
+
+@pytest.fixture
+def env():
+    node, db = make_db()
+    populate(node, db)
+    yield node, db
+    db.close()
+    node.Shutdown()
+
+
+def run(argv, db=None, node=None):
+    lines = []
+    code = cli_db.main(parse(argv), var_storage=db, node=node, out=lines.append)
+    return code, lines
+
+
+def git(*args, cwd):
+    env = dict(os.environ, GIT_CONFIG_NOSYSTEM="1")
+    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=True, env=env).stdout
+
+
+def test_export_import_with_service(env, tmp_path):
+    node, db = env
+    folder = tmp_path / "tree"
+    code, lines = run(["db", "export", str(folder)], db, node)
+    assert code == 0, lines
+    assert (folder / "variables/procedure/pick.py").read_text() == "def pick():\n    pass\n"
+    assert "added" in lines[-1]
+    code, lines = run(["db", "export", str(folder)], db, node)
+    assert lines[-1].endswith("0 added, 0 changed, 0 deleted file(s)")
+
+    db.setf_variable_value("globals", "x", RR.VarValue(np.array([7.0]), "double"))
+    code, lines = run(["db", "import", str(folder), "--dry-run"], db, node)
+    assert code == 1
+    assert any(line.startswith("changed   variables/globals/x.meta.json: value changed") for line in lines)
+    assert "--overwrite" in lines[-1]
+    code, lines = run(["db", "import", str(folder), "-s", "globals/x", "--overwrite"], db, node)
+    assert code == 0, lines
+    assert lines[-1].startswith("Imported:")
+    assert db.getf_variable_value("globals", "x").data[0] == 1.5
+    code, lines = run(["db", "formats"], db, node)
+    assert any(line.startswith("rr-json ") for line in lines)
+
+
+def test_import_zip(env, tmp_path):
+    node, db = env
+    tree, _ = db._database_tree.export_tree({})
+    z = tmp_path / "t.zip"
+    z.write_bytes(dt.zip_bytes(tree))
+    code, lines = run(["db", "import", str(z)], db, node)
+    assert code == 0 and lines[-1].startswith("Nothing to import")
+
+
+def test_offline(tmp_path):
+    src = tmp_path / "src.db"
+    node, db = make_db(f"sqlite:///{src}")
+    populate(node, db)
+    db.close()
+    node.Shutdown()
+    folder = tmp_path / "tree"
+    code, lines = run(["db", "export", str(folder), "--database", str(src)])
+    assert code == 0, lines
+    assert (folder / "variables/globals/x.meta.json").is_file()
+    new = tmp_path / "new.db"
+    code, lines = run(["db", "import", str(folder), "--database", str(new)])
+    assert code == 0, lines
+    node2, db2 = make_db(f"sqlite:///{new}")
+    try:
+        assert db2.getf_variable_value("procedure", "pick").data == "def pick():\n    pass\n"
+    finally:
+        db2.close()
+        node2.Shutdown()
+    folder2 = tmp_path / "tree2"
+    run(["db", "export", str(folder2), "--database", str(new)])
+    t1, t2 = dt.read_folder(folder), dt.read_folder(folder2)
+    assert {p for p in t1 if p.startswith("variables/")} == {p for p in t2 if p.startswith("variables/")}
+    for p in t1:
+        if p.startswith("variables/"):
+            assert t1[p] == t2[p], p
+
+
+def test_arguments(env, tmp_path):
+    node, db = env
+    code, _ = run(["db", "export"], db, node)
+    assert code == 1
+    code, _ = run(["db", "export", str(tmp_path), "--repo", "file:///x"], db, node)
+    assert code == 1
+    code, _ = run(["db", "export", str(tmp_path), "--push"], db, node)
+    assert code == 1
+
+
+@needs_git
+def test_commit_in_folder(env, tmp_path):
+    node, db = env
+    folder = tmp_path / "proj"
+    folder.mkdir()
+    git("init", "-q", "-b", "main", cwd=folder)
+    git("config", "user.name", "T", cwd=folder)
+    git("config", "user.email", "t@example.com", cwd=folder)
+    (folder / "README.md").write_text("notes\n")
+    code, lines = run(["db", "export", str(folder), "--commit", "-m", "snap"], db, node)
+    assert code == 0, lines
+    files = git("ls-files", cwd=folder).split()
+    assert "variables/globals/x.meta.json" in files
+    assert "README.md" not in files  # only the tree's files are committed
+    code, lines = run(["db", "export", str(folder), "--commit"], db, node)
+    assert "Nothing to commit" in lines
+
+
+@needs_git
+def test_repo(env, tmp_path, monkeypatch):
+    import platformdirs
+
+    node, db = env
+    monkeypatch.setattr(platformdirs, "user_cache_dir", lambda *a, **k: str(tmp_path / "cache"))
+    monkeypatch.setenv("GIT_AUTHOR_NAME", "T")
+    monkeypatch.setenv("GIT_AUTHOR_EMAIL", "t@example.com")
+    monkeypatch.setenv("GIT_COMMITTER_NAME", "T")
+    monkeypatch.setenv("GIT_COMMITTER_EMAIL", "t@example.com")
+    remote = tmp_path / "remote.git"
+    git("init", "-q", "--bare", "-b", "main", str(remote), cwd=tmp_path)
+    code, lines = run(["db", "export", "--repo", remote.as_uri(), "-m", "first"], db, node)
+    assert code == 0, lines
+    assert any(line.startswith("Pushed") for line in lines)
+    first = git("--git-dir", str(remote), "rev-parse", "main", cwd=tmp_path).strip()
+    db.setf_variable_value("globals", "x", RR.VarValue(np.array([3.0]), "double"))
+    code, lines = run(["db", "export", "--repo", remote.as_uri(), "-m", "second"], db, node)
+    assert code == 0, lines
+    code, lines = run(["db", "import", "--repo", remote.as_uri(), "--ref", first, "--overwrite"], db, node)
+    assert code == 0, lines
+    assert db.getf_variable_value("globals", "x").data[0] == 1.5
