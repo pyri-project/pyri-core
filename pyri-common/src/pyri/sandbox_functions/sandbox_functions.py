@@ -1153,7 +1153,7 @@ def geometry_joint_pose_new(joint_position: str, units: str):
 
     * joint_position (str or array): The joint angles, as a list or as text separated by commas such as
       `"0, 90, -45, 0, 30, 0"`
-    * units (str): The units of the angles: `radians` or `degrees`
+    * units (str): The units of the angles: `degrees` or `radians`
 
     Return (array): The joint position in radians
     """

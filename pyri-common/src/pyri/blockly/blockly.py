@@ -644,7 +644,7 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
                 {
                     "type": "field_dropdown",
                     "name": "UNITS",
-                    "options": [["radians", "radians"], ["degrees", "degrees"]],
+                    "options": [["degrees", "degrees"], ["radians", "radians"]],
                 },
             ],
             "output": None,
