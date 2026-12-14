@@ -22,6 +22,41 @@ Parameters:
 
 Return (Pose): Pose named array
 
+## geometry_pose_new_with_units
+
+    geometry_pose_new_with_units(x, y, z, r_r, r_p, r_y, translation_units, rotation_units)
+
+Create a new pose using XYZ-RPY format, with translation in meters or millimeters and roll, pitch and yaw in
+degrees or radians. The pose is stored in meters and radians. The block has a dropdown for each of the units.
+
+Parameters:
+
+* x (float): X position
+* y (float): Y position
+* z (float): Z position
+* r_r (float): Roll
+* r_p (float): Pitch
+* r_y (float): Yaw
+* translation_units (str): The units of x, y and z: `meters` or `millimeters`
+* rotation_units (str): The units of roll, pitch and yaw: `degrees` or `radians`
+
+Return (Pose): Pose named array
+
+## geometry_joint_pose_new
+
+    geometry_joint_pose_new(joint_position, units)
+
+Create a new joint pose (joint position) from angles in radians or degrees. The result is in radians, the
+units robot joint positions use. The block has a text field for the angles and a dropdown for the units.
+
+Parameters:
+
+* joint_position (str or array): The joint angles, as a list or as text separated by commas such as
+  `"0, 90, -45, 0, 30, 0"`
+* units (str): The units of the angles: `radians` or `degrees`
+
+Return (array): The joint position in radians
+
 ## geometry_pose_inv
 
 ![](figures/blocks/geometry_pose_inv.png)

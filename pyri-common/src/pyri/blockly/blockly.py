@@ -593,6 +593,73 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
         blocks,
         category="Geometry",
         blockly_json={
+            "type": "geometry_pose_new_with_units",
+            "message0": "new pose    translation %1 rotation %2 %3 x %4 y %5 z %6 R %7 P %8 Y %9",
+            "args0": [
+                {
+                    "type": "field_dropdown",
+                    "name": "TRANSLATION_UNITS",
+                    "options": [["meters", "meters"], ["millimeters", "millimeters"]],
+                },
+                {
+                    "type": "field_dropdown",
+                    "name": "ROTATION_UNITS",
+                    "options": [["degrees", "degrees"], ["radians", "radians"]],
+                },
+                {"type": "input_dummy"},
+                {"type": "input_value", "name": "X", "check": "Number", "align": "RIGHT"},
+                {"type": "input_value", "name": "Y", "check": "Number", "align": "RIGHT"},
+                {"type": "input_value", "name": "Z", "check": "Number", "align": "RIGHT"},
+                {"type": "input_value", "name": "R_R", "check": "Number", "align": "RIGHT"},
+                {"type": "input_value", "name": "R_P", "check": "Number", "align": "RIGHT"},
+                {"type": "input_value", "name": "R_Y", "check": "Number", "align": "RIGHT"},
+            ],
+            "output": None,
+            "colour": 230,
+            "tooltip": "Create a new pose. x, y and z in meters or millimeters; R, P and Y (roll, pitch and yaw) in"
+            " degrees or radians. The pose is stored in meters and radians",
+            "helpUrl": "",
+        },
+        sandbox_function=(
+            sandbox_functions.geometry_pose_new_with_units,
+            "X",
+            "Y",
+            "Z",
+            "R_R",
+            "R_P",
+            "R_Y",
+            "TRANSLATION_UNITS",
+            "ROTATION_UNITS",
+        ),
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Geometry",
+        blockly_json={
+            "type": "geometry_joint_pose_new",
+            "message0": "new joint pose [ %1 ] in %2",
+            "args0": [
+                {"type": "field_input", "name": "JOINT_POSITION", "text": "0, 0, 0, 0, 0, 0"},
+                {
+                    "type": "field_dropdown",
+                    "name": "UNITS",
+                    "options": [["radians", "radians"], ["degrees", "degrees"]],
+                },
+            ],
+            "output": None,
+            "colour": 230,
+            "tooltip": "Create a new joint pose from joint angles separated by commas, in radians or degrees. The"
+            " joint pose is stored in radians",
+            "helpUrl": "",
+        },
+        sandbox_function=(sandbox_functions.geometry_joint_pose_new, "JOINT_POSITION", "UNITS"),
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Geometry",
+        blockly_json={
             "type": "geometry_pose_component_get",
             "message0": "get pose component %1 %2",
             "args0": [
