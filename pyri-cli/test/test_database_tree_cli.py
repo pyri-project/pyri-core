@@ -178,3 +178,11 @@ def test_repo(env, tmp_path, monkeypatch):
     code, lines = run(["db", "import", "--repo", remote.as_uri(), "--ref", first, "--overwrite"], db, node)
     assert code == 0, lines
     assert db.getf_variable_value("globals", "x").data[0] == 1.5
+    # A tag the working copy hasn't fetched
+    git("--git-dir", str(remote), "tag", "v1", first, cwd=tmp_path)
+    db.setf_variable_value("globals", "x", RR.VarValue(np.array([4.0]), "double"))
+    code, lines = run(["db", "import", "--repo", remote.as_uri(), "--ref", "v1", "--overwrite"], db, node)
+    assert code == 0, lines
+    assert db.getf_variable_value("globals", "x").data[0] == 1.5
+    code, lines = run(["db", "import", "--repo", remote.as_uri(), "--ref", "no-such-tag"], db, node)
+    assert code != 0

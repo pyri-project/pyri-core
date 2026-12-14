@@ -328,32 +328,11 @@ The active devices are per-configuration variables, so a cell can have a `real` 
 Only one configuration is current at a time. Layered configurations (cell, then tool) could come later, with new columns and `extended`
 robdef fields.
 
-## 5. Version capturing (snapshots in git): 0.5.x
+## 5. Version capturing (snapshots in git)
 
-Snapshots of the variables go to a parallel git repository, which can be pushed to GitHub.
-
-- Export layout: one file per variable, under `<device>/`.
-  - Procedures: `<name>.py`, or `<name>.blockly.yaml` (the hierarchical Blockly form from the MCP server design).
-  - Plain values: JSON or YAML.
-  - Images: PNG.
-  - Other Robot Raconteur types: JSON with type info. If a type can't be shown that way, a packed binary file
-    with a `.rrbin` extension.
-  - Metadata: `<name>.meta.yaml` holds the datatype, tags, doc and persistence.
-  - Per-configuration variables: one value file per configuration, `<name>.<config>.json`.
-- Each snapshot is a commit. `snapshot.yaml` records the PyRI and plugin versions, the `database_id`, the current
-  configuration and the change number.
-- Operations:
-  - snapshot: a commit, with a message.
-  - list snapshots.
-  - diff two snapshots.
-  - restore: a whole snapshot, a bundle or a variable, imported in one transaction. It shows the changes first.
-- Implementation:
-  - A separate package, `pyri-variable-snapshots`, with a CLI and a service, using the `git` command line or
-    dulwich.
-  - The variable storage keeps no git logic. Its change numbers tell the snapshot service what changed.
-- Large binaries: images grow a repository fast. Use git LFS, or exclude them by tag (for example
-  `kind:image`, `display:quiet`) from automatic snapshots.
-- This also gives Claude Code and the MCP server a file view and a history of the project.
+Done as database trees: see [pyri-core/doc/database_tree.md](../pyri-core/doc/database_tree.md). The variable
+storage service does the git work itself (`--git-dir`), there is no separate snapshot package, and the layout nests
+each variable's tags, configuration values and permissions in its meta file.
 
 ## 6. Robot Raconteur values with field access (option A)
 

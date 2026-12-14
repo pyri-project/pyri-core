@@ -250,8 +250,11 @@ def _read_source(args, out):
 
     if args.repo:
         repo = _repo(args)
-        ref = args.ref or (f"refs/remotes/origin/{args.branch}" if repo.remote_exists else "HEAD")
         try:
+            if args.ref:
+                ref = repo.fetch_ref(args.ref) if repo.remote_exists else args.ref
+            else:
+                ref = f"refs/remotes/origin/{args.branch}" if repo.remote_exists else "HEAD"
             data = repo.archive(ref)
         except (dg.GitError, ValueError) as e:
             raise TransferError(str(e)) from None

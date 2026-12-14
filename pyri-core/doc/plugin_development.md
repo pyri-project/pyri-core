@@ -253,6 +253,16 @@ See https://github.com/pyri-project/pyri-robotics/blob/master/pyri-robotics/src/
 
 Developing devices states adapters is a rarely required and potentially challenging task. Please request assistance at https://github.com/pyri-project/pyri-core/discussions if necessary.
 
+### Database Value Format Plugins
+
+The variable database can be exported as a folder of files for git (see [database_tree.md](database_tree.md)). A
+format plugin writes the values of some types or tags as files of their own, such as images as `.png` files. The
+`PyriDatabaseValueFormatPluginFactory` is used for this plugin type. See
+https://github.com/pyri-project/pyri-core/blob/master/pyri-common/src/pyri/plugins/database_value_format.py for the
+definitions, and [database_tree.md](database_tree.md#payload-format-plugins) for an example.
+
+The entry point `pyri.plugins.database_value_format` is used for this plugin type.
+
 ### WebUI Server Plugins
 
 The WebUI is a simple HTTP server that is used to initialize the WebUI in a browser. It is implemented using the "sanic" Python HTTP server. By default it provides the following functionality:

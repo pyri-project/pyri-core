@@ -282,6 +282,15 @@ class GitRepo:
     def resolve(self, ref: str) -> str:
         return self.run("rev-parse", "--verify", "-q", f"{check_ref(ref)}^{{commit}}").stdout.strip()
 
+    def fetch_ref(self, ref: str) -> str:
+        """ref if the working copy has it, else fetch it from origin (a tag, another branch, or a commit id) and
+        return FETCH_HEAD"""
+        check_ref(ref)
+        if self._verify(f"{ref}^{{commit}}"):
+            return ref
+        self.run("fetch", "-q", "--no-tags", "origin", ref)
+        return "FETCH_HEAD"
+
     def archive(self, ref: str) -> bytes:
         """The tree of a commit as a zip"""
         return self.run("archive", "--format=zip", self.resolve(ref), binary=True).stdout
