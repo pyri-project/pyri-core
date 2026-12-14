@@ -55,6 +55,7 @@ To set up a development workspace with all the repositories, see [development_en
 
 * WebUI Interface Documentation: [InterfaceMenuDocumentation.md](pyri-core/doc/InterfaceMenuDocumentation.md)
 * User Programming Guide: [user_programming_guide.md](pyri-core/doc/user_programming_guide.md)
+* Running Procedures Locally (pyri-run): [running_procedures_locally.md](pyri-core/doc/running_procedures_locally.md)
 * Teach Pendant Construction Instructions: [TeachPendantConstructionInstructions.md](pyri-core/doc/TeachPendantConstructionInstructions.md)
 
 Blocks and Functions Reference:

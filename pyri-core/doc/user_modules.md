@@ -31,7 +31,9 @@ module with the same name.
 
 To copy stored modules and procedures between systems, or keep them in git, use `pyri-cli procedure export` and
 `pyri-cli procedure import` (see the [pyri-cli README](https://github.com/pyri-project/pyri-core/tree/master/pyri-cli)): they
-write and read a folder with one file per procedure and module.
+write and read a folder with one file per procedure and module. `pyri-run` runs the procedures and modules of such a
+folder as plain Python, so they can be debugged with any Python debugger (see
+[running_procedures_locally.md](running_procedures_locally.md)).
 
 Stored modules are loaded fresh for every procedure run, so an edit applies to the next run, and nothing a module
 keeps in its own variables survives from one run to the next. Keep data in global variables. Package modules are
