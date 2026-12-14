@@ -315,8 +315,9 @@ class PyriLocalRun:
             try:
                 call_procedure(procedure_name, fn, call_args)
             except KeyboardInterrupt:
-                # Stop the devices first
+                # Stop the devices first, and wait until they answered: the process exits next
                 runner.abort()
+                runner.wait_aborted()
                 raise
             except BaseException:
                 runner.stop_running_actions()
