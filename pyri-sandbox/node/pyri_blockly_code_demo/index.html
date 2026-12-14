@@ -13,7 +13,8 @@
   <script src="blockly_toolbox.js"></script>
   <script src="blockly_blocks.js"></script>
   <script src="node_modules/blockly/msg/en.js"></script>
-  <script src="../blockly_compile_node/blockly_compile_util.js"></script>
+  <script src="pyri_browser_env.js"></script>
+  <script src="../../src/pyri/sandbox/blockly_js/pyri_blockly_compile.js"></script>
   <script src="code.js"></script>
 </head>
 <body>
@@ -46,15 +47,7 @@
               <select id="code_menu"></select>
             </td>
             <td class="tabmax">
-              <button id="trashButton" class="notext" title="...">
-                <img src='node_modules/blockly/media/1x1.gif' class="trash icon21">
-              </button>
-              <button id="linkButton" class="notext" title="...">
-                <img src='node_modules/blockly/media/1x1.gif' class="link icon21">
-              </button>
-              <button id="runButton" class="notext primary" title="...">
-                <img src='node_modules/blockly/media/1x1.gif' class="run icon21">
-              </button>
+              <button id="trashButton" title="...">Clear</button>
             </td>
           </tr>
         </table>
