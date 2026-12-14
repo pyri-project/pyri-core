@@ -97,3 +97,21 @@ def test_pose_component_get_with_units_invalid(sandbox_node):
         sf.geometry_pose_component_get_with_units(pose, "X", "inches", "degrees")
     with pytest.raises(AssertionError, match="Invalid pose component"):
         sf.geometry_pose_component_get_with_units(pose, "W", "meters", "degrees")
+
+
+def test_pose_transform_round_trip(sandbox_node):
+    import general_robotics_toolbox as rox
+
+    pose = sf.geometry_pose_new(0.1, 0.2, 0.3, 0.4, -0.5, 0.6)
+    T = sf.geometry_pose_to_transform(pose)
+    assert type(T) is rox.Transform
+    np.testing.assert_allclose(T.p, [0.1, 0.2, 0.3])
+    np.testing.assert_allclose(T.R, rox.rpy2R([0.4, -0.5, 0.6]), atol=1e-12)
+    pose2 = sf.geometry_transform_to_pose(T * T.inv() * T)
+    T2 = sf.geometry_pose_to_transform(pose2)
+    assert T2.isclose(T)
+
+
+def test_transform_to_pose_rejects_other_types(sandbox_node):
+    with pytest.raises(AssertionError, match="rox.Transform"):
+        sf.geometry_transform_to_pose([0, 0, 0])

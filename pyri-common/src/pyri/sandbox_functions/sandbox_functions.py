@@ -1100,6 +1100,35 @@ def geometry_pose_inv(pose):
     return geom_util.rox_transform_to_pose(T_res)
 
 
+def geometry_pose_to_transform(pose):
+    """
+    Convert a pose to a rox.Transform, for use with the rox functions (rox.fwdkin, rox.slerp, ...)
+
+    Parameters:
+
+    pose (Pose): The pose
+
+    Return (rox.Transform): The transform, with rotation matrix R and position vector p
+    """
+    geom_util = GeometryUtil(node=PyriSandboxContext.node)
+    return geom_util.pose_to_rox_transform(_convert_to_pose(pose))
+
+
+def geometry_transform_to_pose(transform):
+    """
+    Convert a rox.Transform to a pose
+
+    Parameters:
+
+    transform (rox.Transform): The transform
+
+    Return (Pose): The pose
+    """
+    assert type(transform) is rox.Transform, "Expected a rox.Transform"
+    geom_util = GeometryUtil(node=PyriSandboxContext.node)
+    return geom_util.rox_transform_to_pose(transform)
+
+
 def _convert_angles(value, convert):
     a = convert(np.asarray(value, dtype=np.float64))
     return float(a) if a.ndim == 0 else a.tolist()
@@ -1332,6 +1361,8 @@ def _get_sandbox_functions():
         "geometry_pose_component_set": geometry_pose_component_set,
         "geometry_pose_multiply": geometry_pose_multiply,
         "geometry_pose_inv": geometry_pose_inv,
+        "geometry_pose_to_transform": geometry_pose_to_transform,
+        "geometry_transform_to_pose": geometry_transform_to_pose,
         "geometry_degrees_to_radians": geometry_degrees_to_radians,
         "geometry_radians_to_degrees": geometry_radians_to_degrees,
         "proc_result_get": proc_result_get,

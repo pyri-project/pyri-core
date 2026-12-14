@@ -326,3 +326,78 @@ def test_installed_guard_plugins():
             internal_import(name)
     with pytest.raises(ImportError):
         internal_import("numpy", level=1)
+
+
+# rox guard plugin
+
+
+def test_rox_rotations():
+    mod = _get_test_module("rox.py.test")
+    R, rpy, k, theta, R_q, R_rpy, khat = mod["rotations"]()
+    np.testing.assert_allclose(R, [[0, -1, 0], [1, 0, 0], [0, 0, 1]], atol=1e-12)
+    np.testing.assert_allclose(rpy, [0, 0, np.pi / 2], atol=1e-12)
+    np.testing.assert_allclose(k, [0, 0, 1], atol=1e-12)
+    assert theta == pytest.approx(np.pi / 2)
+    np.testing.assert_allclose(R_q, R, atol=1e-12)
+    np.testing.assert_allclose(R_rpy, R, atol=1e-12)
+    np.testing.assert_allclose(khat, [[0, -3, 2], [3, 0, -1], [-2, 1, 0]])
+
+
+def test_rox_transforms():
+    mod = _get_test_module("rox.py.test")
+    R, p, is_identity, equal = mod["transforms"]()
+    np.testing.assert_allclose(p, [0, 0, 0], atol=1e-12)
+    assert is_identity
+    assert equal
+
+
+def test_rox_kinematics():
+    mod = _get_test_module("rox.py.test")
+    p, J_shape, H = mod["kinematics"]()
+    np.testing.assert_allclose(p, [2, 0, 0])
+    assert J_shape == (6, 2)
+    assert H.shape == (3, 2)
+
+
+def _rox_values():
+    import general_robotics_toolbox as rox
+
+    T = rox.Transform(np.eye(3), [1, 2, 3])
+    robot = rox.Robot(np.eye(3)[:, :2], np.zeros((3, 3)), [0, 0])
+    return rox, T, robot
+
+
+def test_rox_writes_blocked():
+    mod = _get_test_module("rox.py.test")
+    _, T, robot = _rox_values()
+    with pytest.raises(TypeError):
+        mod["transform_set_attr"](T)
+    with pytest.raises(TypeError):
+        mod["robot_set_attr"](robot)
+    np.testing.assert_allclose(T.p, [1, 2, 3])
+
+
+@pytest.mark.parametrize("name", ["toH", "__dict__", "__class__", "_ignore", "frobnicate"])
+def test_rox_transform_attrs_blocked(name):
+    mod = _get_test_module("rox.py.test")
+    _, T, _ = _rox_values()
+    with pytest.raises(AttributeError):
+        mod["get_attr"](T, name)
+
+
+def test_rox_index_and_order_blocked():
+    mod = _get_test_module("rox.py.test")
+    _, T, _ = _rox_values()
+    with pytest.raises(TypeError):
+        mod["index"](T)
+    with pytest.raises(TypeError):
+        mod["less_than"](T, T)
+
+
+@pytest.mark.parametrize(
+    "name", ["general_robotics_toolbox", "np", "random_R", "apply_robot_aux_transforms", "sys", "math", "_ignore"]
+)
+def test_rox_namespace_blocked(name):
+    mod = _get_test_module("rox.py.test")
+    with pytest.raises(AttributeError):
+        mod["rox_name"](name)
