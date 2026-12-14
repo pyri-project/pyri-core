@@ -17,7 +17,8 @@ envelopes in its map (named by their keys):
      "$value": {"x": {"$type": "double[]", "$pyri-variable": {...}, "$value": [1.5, 2.0]}, ...}}
 
 Each envelope's "$type" is the variable's datatype (so a double is "double", not "double[]" as a varvalue would
-report it). rr-json-b64 writes numeric data as "$b64value", which keeps every bit. Other readers ignore the "$pyri-"
+report it). rr-json-b64 writes numeric and namedarray arrays as "$b64value", which keeps every bit; scalars are
+written as plain numbers, as the other Robot Raconteur codecs write them. Other readers ignore the "$pyri-"
 metadata, as the encoding allows. Service definitions embedded in a file ("$robotraconteur-robdef") are never
 registered: the types must be known to the service.
 
@@ -243,12 +244,31 @@ def _no_duplicates(pairs):
     return d
 
 
+def _parse_int(s):
+    # -0 is kept as Decimal, so that the codec reads it as negative zero for a floating point number and rejects it
+    # as an integer; very long integers too, which int() refuses
+    if s == "-0" or len(s) > 40:
+        return Decimal(s)
+    return int(s)
+
+
+def _no_constants(name):
+    raise ValueError(f"{name} is not JSON: write NaN and the infinities as strings")
+
+
 def loads_document(text: str):
     """Parse a JSON document as robotraconteur_json.loads does, keeping the document (for the $pyri- metadata):
-    duplicate property names are rejected, and decimals are kept exact, so that single values are rounded once.
+    duplicate property names are rejected, NaN and Infinity tokens are not JSON, and numbers written with a fraction
+    or an exponent are kept exact as Decimal, so that single values are rounded once and are not taken for integers.
     Raises ValueError"""
     try:
-        return json.loads(text, object_pairs_hook=_no_duplicates, parse_float=Decimal)
+        return json.loads(
+            text,
+            object_pairs_hook=_no_duplicates,
+            parse_float=Decimal,
+            parse_int=_parse_int,
+            parse_constant=_no_constants,
+        )
     except RecursionError:
         raise ValueError("the JSON is nested too deeply") from None
 

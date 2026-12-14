@@ -227,6 +227,14 @@ def test_json_parsed_as_the_codec_does(env):
     assert value(db, "s1")[0] == np.float32(1 + 2**-23)
     res = do_import(node, db, v.encode(), "s2.json", datatype="single")
     assert res.ok and value(db, "s2")[0] == np.float32(1 + 2**-23)
+    # -0 is negative zero for a double, and not an integer; NaN and Infinity tokens are not JSON
+    res = do_import(node, db, b'{"$type": "double[]", "$value": [-0, 1]}', "nz.json")
+    assert res.ok, res.items[0].message
+    assert np.signbit(value(db, "nz")[0])
+    res = do_import(node, db, b'{"$type": "int32", "$value": -0}', "iz.json")
+    assert not res.ok and "-0" in res.items[0].message
+    res = do_import(node, db, b'{"$type": "double", "$value": NaN}', "nan.json")
+    assert not res.ok and "not JSON" in res.items[0].message
 
 
 def test_plain_json_needs_datatype(env):
