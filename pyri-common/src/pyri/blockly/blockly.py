@@ -172,6 +172,10 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
                         ["hat", "HAT"],
                         ["sum", "SUM"],
                         ["multiply", "MULTIPLY"],
+                        ["norm", "NORM"],
+                        ["normalize", "NORMALIZE"],
+                        ["abs", "ABS"],
+                        ["sqrt", "SQRT"],
                     ],
                 },
                 {"type": "input_value", "name": "INPUT"},
@@ -192,7 +196,7 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
                 "EIGENVALUES": "linalg_mat_eigenvalues",
                 "EIGENVECTORS": "linalg_mat_eigenvectors",
                 "MIN": "linalg_min",
-                "MAX": "linalg_man",
+                "MAX": "linalg_max",
                 "ARGMIN": "linalg_argmin",
                 "ARGMAX": "linalg_argmax",
                 "PINV": "linalg_mat_pinv",
@@ -201,6 +205,10 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
                 "HAT": "linalg_hat",
                 "SUM": "linalg_sum",
                 "MULTIPLY": "linalg_multiply",
+                "NORM": "linalg_norm",
+                "NORMALIZE": "linalg_normalize",
+                "ABS": "linalg_abs",
+                "SQRT": "linalg_sqrt",
             },
         ),
         sandbox_function_arguments=[
@@ -232,6 +240,8 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
                         ["dot", "DOT"],
                         ["cross", "CROSS"],
                         ["matrix solve", "MATRIXSOLVE"],
+                        ["distance to", "DISTANCE"],
+                        ["angle between", "ANGLE"],
                     ],
                 },
                 {"type": "input_value", "name": "B"},
@@ -255,6 +265,8 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
                 "DOT": "linalg_dot",
                 "CROSS": "linalg_cross",
                 "MATRIXSOLVE": "linalg_mat_solve",
+                "DISTANCE": "linalg_distance",
+                "ANGLE": "linalg_angle_between",
             },
         ),
         sandbox_function_arguments=[
@@ -375,6 +387,183 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
             "helpUrl": "",
         },
         sandbox_function=(sandbox_functions.linalg_matrix_size, "MATRIX"),
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Linalg",
+        blockly_json={
+            "type": "linalg_identity",
+            "message0": "identity matrix size %1",
+            "args0": [{"type": "input_value", "name": "N", "check": "Number"}],
+            "output": None,
+            "colour": 230,
+            "tooltip": "Create an n x n identity matrix",
+            "helpUrl": "",
+        },
+        sandbox_function=(sandbox_functions.linalg_identity, "N"),
+        toolbox_inputs={"N": number_shadow(3)},
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Linalg",
+        blockly_json={
+            "type": "linalg_vector_slice",
+            "message0": "in vector %1 get elements from %2 up to %3 %4",
+            "args0": [
+                {"type": "input_value", "name": "VECTOR"},
+                {"type": "input_value", "name": "START", "check": "Number"},
+                {"type": "input_value", "name": "END", "check": "Number"},
+                {"type": "input_dummy"},
+            ],
+            "output": None,
+            "colour": 230,
+            "tooltip": "Get the elements from index start up to, but not including, index end. Indexes start at 0.",
+            "helpUrl": "",
+        },
+        sandbox_function=(sandbox_functions.linalg_vector_slice, "VECTOR", "START", "END"),
+        toolbox_inputs={"START": number_shadow(0), "END": number_shadow(3)},
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Linalg",
+        blockly_json={
+            "type": "linalg_concatenate",
+            "message0": "join vectors %1 and %2 %3",
+            "args0": [
+                {"type": "input_value", "name": "A"},
+                {"type": "input_value", "name": "B"},
+                {"type": "input_dummy"},
+            ],
+            "output": None,
+            "colour": 230,
+            "tooltip": "Join two vectors end to end",
+            "helpUrl": "",
+        },
+        sandbox_function=(sandbox_functions.linalg_concatenate, "A", "B"),
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Linalg",
+        blockly_json={
+            "type": "linalg_matrix_get_vector",
+            "message0": "in matrix %1 get %2 %3 %4",
+            "args0": [
+                {"type": "input_value", "name": "MATRIX"},
+                {"type": "field_dropdown", "name": "OP", "options": [["row", "ROW"], ["column", "COLUMN"]]},
+                {"type": "input_value", "name": "I", "check": "Number"},
+                {"type": "input_dummy"},
+            ],
+            "output": None,
+            "colour": 230,
+            "tooltip": "Get a row or column of a matrix. Indexes start at 0.",
+            "helpUrl": "",
+        },
+        sandbox_function_name_selector=PyriBlocklyBlockFunctionSelector(
+            selector_field="OP",
+            sandbox_function_names={"ROW": "linalg_matrix_get_row", "COLUMN": "linalg_matrix_get_column"},
+        ),
+        sandbox_function_arguments=[
+            PyriBlocklyBlockArgument(blockly_arg_name="MATRIX", sandbox_function_arg_name="a"),
+            PyriBlocklyBlockArgument(blockly_arg_name="I", sandbox_function_arg_name="i"),
+        ],
+        toolbox_inputs={"I": number_shadow(0)},
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Linalg",
+        blockly_json={
+            "type": "linalg_matrix_set_vector",
+            "message0": "in matrix %1 set %2 %3 as %4 %5",
+            "args0": [
+                {"type": "input_value", "name": "MATRIX"},
+                {"type": "field_dropdown", "name": "OP", "options": [["row", "ROW"], ["column", "COLUMN"]]},
+                {"type": "input_value", "name": "I", "check": "Number"},
+                {"type": "input_value", "name": "VALUE"},
+                {"type": "input_dummy"},
+            ],
+            "output": None,
+            "colour": 230,
+            "tooltip": "Set a row or column of a matrix. Returns a copy of the matrix with the change.",
+            "helpUrl": "",
+        },
+        sandbox_function_name_selector=PyriBlocklyBlockFunctionSelector(
+            selector_field="OP",
+            sandbox_function_names={"ROW": "linalg_matrix_set_row", "COLUMN": "linalg_matrix_set_column"},
+        ),
+        sandbox_function_arguments=[
+            PyriBlocklyBlockArgument(blockly_arg_name="MATRIX", sandbox_function_arg_name="a"),
+            PyriBlocklyBlockArgument(blockly_arg_name="I", sandbox_function_arg_name="i"),
+            PyriBlocklyBlockArgument(blockly_arg_name="VALUE", sandbox_function_arg_name="v"),
+        ],
+        toolbox_inputs={"I": number_shadow(0)},
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Linalg",
+        blockly_json={
+            "type": "linalg_is_close",
+            "message0": "%1 is close to %2 within %3 %4",
+            "args0": [
+                {"type": "input_value", "name": "A"},
+                {"type": "input_value", "name": "B"},
+                {"type": "input_value", "name": "TOLERANCE", "check": "Number"},
+                {"type": "input_dummy"},
+            ],
+            "output": "Boolean",
+            "colour": 230,
+            "tooltip": "True if every element of the first input is within the tolerance of the second",
+            "helpUrl": "",
+        },
+        sandbox_function=(sandbox_functions.linalg_is_close, "A", "B", "TOLERANCE"),
+        toolbox_inputs={"TOLERANCE": number_shadow(0.001)},
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Linalg",
+        blockly_json={
+            "type": "linalg_clip",
+            "message0": "limit %1 between %2 and %3 %4",
+            "args0": [
+                {"type": "input_value", "name": "A"},
+                {"type": "input_value", "name": "LOWER"},
+                {"type": "input_value", "name": "UPPER"},
+                {"type": "input_dummy"},
+            ],
+            "output": None,
+            "colour": 230,
+            "tooltip": "Limit each element to the range lower to upper",
+            "helpUrl": "",
+        },
+        sandbox_function=(sandbox_functions.linalg_clip, "A", "LOWER", "UPPER"),
+        toolbox_inputs={"LOWER": number_shadow(0), "UPPER": number_shadow(1)},
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Linalg",
+        blockly_json={
+            "type": "linalg_interpolate",
+            "message0": "interpolate from %1 to %2 at fraction %3 %4",
+            "args0": [
+                {"type": "input_value", "name": "A"},
+                {"type": "input_value", "name": "B"},
+                {"type": "input_value", "name": "T", "check": "Number"},
+                {"type": "input_dummy"},
+            ],
+            "output": None,
+            "colour": 230,
+            "tooltip": "Linear interpolation: the start value at fraction 0, the end value at fraction 1",
+            "helpUrl": "",
+        },
+        sandbox_function=(sandbox_functions.linalg_interpolate, "A", "B", "T"),
+        toolbox_inputs={"T": number_shadow(0.5)},
     )
 
     add_blockly_block(

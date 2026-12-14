@@ -364,6 +364,54 @@ Parameters:
 
 Return (number): The product of all elements
 
+### linalg_norm
+
+    linalg_norm(a)
+
+Compute the length (Euclidean norm) of a vector, or the Frobenius norm of a matrix
+
+Parameters:
+
+* a (array or matrix): The input
+
+Return (number): The norm
+
+### linalg_normalize
+
+    linalg_normalize(a)
+
+Scale a vector to length 1
+
+Parameters:
+
+* a (array): The vector
+
+Return (array): The unit vector in the direction of a
+
+### linalg_abs
+
+    linalg_abs(a)
+
+Compute the absolute value of each element
+
+Parameters:
+
+* a (array or matrix): The input
+
+Return (array or matrix): The elementwise absolute values
+
+### linalg_sqrt
+
+    linalg_sqrt(a)
+
+Compute the square root of each element
+
+Parameters:
+
+* a (array or matrix): The input
+
+Return (array or matrix): The elementwise square roots
+
 ## Matrix Binary Operations
 
 ![](figures/blocks/linalg_binary_op.png)
@@ -499,3 +547,172 @@ A (matrix): The matrix
 b (array): The vector
 
 Return (matrix): The solution for x
+
+### linalg_distance
+
+    linalg_distance(a, b)
+
+Compute the distance between two points, the length of (a - b)
+
+Parameters:
+
+* a (array): The first point
+* b (array): The second point
+
+Return (number): The distance
+
+### linalg_angle_between
+
+    linalg_angle_between(a, b)
+
+Compute the angle between two vectors in radians, from 0 to pi
+
+Parameters:
+
+* a (array): The first vector
+* b (array): The second vector
+
+Return (number): The angle in radians
+
+## linalg_identity
+
+    linalg_identity(n)
+
+Create an identity matrix
+
+Parameters:
+
+* n (int): The number of rows and columns
+
+Return (matrix): The n x n identity matrix
+
+## linalg_vector_slice
+
+    linalg_vector_slice(a, start, end)
+
+Get part of a vector: the elements from index start up to, but not including, index end. Indexes start at 0.
+
+Parameters:
+
+* a (array): The vector
+* start (int): The index of the first element
+* end (int): The index after the last element
+
+Return (array): The elements a[start] to a[end-1]
+
+## linalg_concatenate
+
+    linalg_concatenate(a, b)
+
+Join two vectors end to end
+
+Parameters:
+
+* a (array or number): The first vector
+* b (array or number): The second vector
+
+Return (array): The elements of a followed by the elements of b
+
+## Matrix Get Row or Column
+
+The row/column drop down selects one of the sandbox functions below:
+
+### linalg_matrix_get_row
+
+    linalg_matrix_get_row(a, i)
+
+Get a row of a matrix. Indexes start at 0.
+
+Parameters:
+
+* a (matrix): The matrix
+* i (int): The row index
+
+Return (array): Row i of the matrix
+
+### linalg_matrix_get_column
+
+    linalg_matrix_get_column(a, i)
+
+Get a column of a matrix. Indexes start at 0.
+
+Parameters:
+
+* a (matrix): The matrix
+* i (int): The column index
+
+Return (array): Column i of the matrix
+
+## Matrix Set Row or Column
+
+The row/column drop down selects one of the sandbox functions below:
+
+### linalg_matrix_set_row
+
+    linalg_matrix_set_row(a, i, v)
+
+Set a row of a matrix. Returns a copy of the matrix with the change.
+
+Parameters:
+
+* a (matrix): The matrix
+* i (int): The row index
+* v (array): The new row
+
+Return (matrix): The changed matrix
+
+### linalg_matrix_set_column
+
+    linalg_matrix_set_column(a, i, v)
+
+Set a column of a matrix. Returns a copy of the matrix with the change.
+
+Parameters:
+
+* a (matrix): The matrix
+* i (int): The column index
+* v (array): The new column
+
+Return (matrix): The changed matrix
+
+## linalg_is_close
+
+    linalg_is_close(a, b, tolerance)
+
+Test if two numbers, vectors or matrices are equal within a tolerance
+
+Parameters:
+
+* a (number, array or matrix): The first input
+* b (number, array or matrix): The second input
+* tolerance (number): The largest allowed difference between elements
+
+Return (bool): True if every element of a is within tolerance of the matching element of b
+
+## linalg_clip
+
+    linalg_clip(a, lower, upper)
+
+Limit each element to the range lower to upper
+
+Parameters:
+
+* a (number, array or matrix): The input
+* lower (number or array): The lower limit
+* upper (number or array): The upper limit
+
+Return (number, array or matrix): The input with each element limited to the range
+
+## linalg_interpolate
+
+    linalg_interpolate(a, b, t)
+
+Linear interpolation between a and b: a at t = 0, b at t = 1, and halfway between at t = 0.5
+
+Parameters:
+
+* a (number, array or matrix): The start value
+* b (number, array or matrix): The end value
+* t (number): The fraction of the way from a to b
+
+Return (number, array or matrix): (1 - t) * a + t * b

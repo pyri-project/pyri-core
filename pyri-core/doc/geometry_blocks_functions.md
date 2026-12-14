@@ -175,3 +175,31 @@ Parameters:
 * value (float or array): The angle or angles in radians
 
 Return (float or array): The angle or angles in degrees
+
+## Sandbox Functions without Blocks
+
+These functions connect poses to the `rox` module in PyRI procedures.
+
+### geometry_pose_to_transform
+
+    geometry_pose_to_transform(pose)
+
+Convert a pose to a rox.Transform, for use with the rox functions (rox.fwdkin, rox.slerp, ...)
+
+Parameters:
+
+pose (Pose): The pose
+
+Return (rox.Transform): The transform, with rotation matrix R and position vector p
+
+### geometry_transform_to_pose
+
+    geometry_transform_to_pose(transform)
+
+Convert a rox.Transform to a pose
+
+Parameters:
+
+transform (rox.Transform): The transform
+
+Return (Pose): The pose

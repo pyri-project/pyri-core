@@ -1928,7 +1928,7 @@ def test_blockly_compiler_linalg():
         "  val4 = linalg_mat_eigenvalues(val3)\n"
         "  val4 = linalg_mat_eigenvectors(val3)\n"
         "  val4 = linalg_min(val3)\n"
-        "  val4 = linalg_man(val3)\n"
+        "  val4 = linalg_max(val3)\n"
         "  val4 = linalg_argmin(val3)\n"
         "  val4 = linalg_argmax(val3)\n"
         "  val4 = linalg_mat_pinv(val3)\n"
@@ -2243,3 +2243,74 @@ def test_blockly_compiler_geometry():
     )
 
     run_blockly_compile_test(geometry_blockly_json, expected_pysrc)
+
+
+def _num(n):
+    return {"block": {"type": "math_number", "fields": {"NUM": n}}}
+
+
+def _vec(text):
+    return {"block": {"type": "linalg_vector", "fields": {"VECTOR": text}}}
+
+
+def _print_chain(values):
+    """Blockly JSON for a procedure that prints each value block in turn"""
+    import json
+
+    stack = None
+    for v in reversed(values):
+        b = {"type": "text_print", "inputs": {"TEXT": {"block": v}}}
+        if stack is not None:
+            b["next"] = {"block": stack}
+        stack = b
+    proc = {
+        "type": "procedures_defnoreturn",
+        "x": 20,
+        "y": 20,
+        "fields": {"NAME": "linalg_robotics_test"},
+        "inputs": {"STACK": {"block": stack}},
+    }
+    return json.dumps({"blocks": {"languageVersion": 0, "blocks": [proc]}})
+
+
+def test_blockly_compiler_linalg_robotics():
+    m = {"block": {"type": "linalg_identity", "inputs": {"N": _num(3)}}}
+    blockly_json = _print_chain(
+        [
+            {"type": "linalg_unary_op", "fields": {"OP": "NORM"}, "inputs": {"INPUT": _vec("3,4")}},
+            {"type": "linalg_unary_op", "fields": {"OP": "MAX"}, "inputs": {"INPUT": _vec("3,4")}},
+            {
+                "type": "linalg_binary_op",
+                "fields": {"OP": "ANGLE"},
+                "inputs": {"A": _vec("1,0,0"), "B": _vec("0,1,0")},
+            },
+            {
+                "type": "linalg_is_close",
+                "inputs": {"A": _vec("1,2"), "B": _vec("1,2.0001"), "TOLERANCE": _num(0.001)},
+            },
+            {"type": "linalg_vector_slice", "inputs": {"VECTOR": _vec("1,2,3,4"), "START": _num(1), "END": _num(3)}},
+            {"type": "linalg_concatenate", "inputs": {"A": _vec("1,2"), "B": _vec("3")}},
+            {"type": "linalg_matrix_get_vector", "fields": {"OP": "COLUMN"}, "inputs": {"MATRIX": m, "I": _num(1)}},
+            {
+                "type": "linalg_matrix_set_vector",
+                "fields": {"OP": "ROW"},
+                "inputs": {"MATRIX": m, "I": _num(0), "VALUE": _vec("7,8,9")},
+            },
+            {"type": "linalg_clip", "inputs": {"A": _vec("-1,2"), "LOWER": _num(0), "UPPER": _num(1)}},
+            {"type": "linalg_interpolate", "inputs": {"A": _vec("0,0"), "B": _vec("2,4"), "T": _num(0.5)}},
+        ]
+    )
+    expected_pysrc = (
+        "def linalg_robotics_test():\n"
+        '  print(linalg_norm((linalg_vector("3,4"))))\n'
+        '  print(linalg_max((linalg_vector("3,4"))))\n'
+        '  print(linalg_angle_between((linalg_vector("1,0,0")), (linalg_vector("0,1,0"))))\n'
+        '  print(linalg_is_close((linalg_vector("1,2")), (linalg_vector("1,2.0001")), 0.001))\n'
+        '  print(linalg_vector_slice((linalg_vector("1,2,3,4")), 1, 3))\n'
+        '  print(linalg_concatenate((linalg_vector("1,2")), (linalg_vector("3"))))\n'
+        "  print(linalg_matrix_get_column((linalg_identity(3)), 1))\n"
+        '  print(linalg_matrix_set_row((linalg_identity(3)), 0, (linalg_vector("7,8,9"))))\n'
+        '  print(linalg_clip((linalg_vector("-1,2")), 0, 1))\n'
+        '  print(linalg_interpolate((linalg_vector("0,0")), (linalg_vector("2,4")), 0.5))\n'
+    )
+    run_blockly_compile_test(blockly_json, expected_pysrc)

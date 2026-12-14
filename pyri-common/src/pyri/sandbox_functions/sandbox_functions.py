@@ -642,6 +642,255 @@ def linalg_matrix_size(a):
     return a.shape
 
 
+def linalg_norm(a):
+    """
+    Compute the length (Euclidean norm) of a vector, or the Frobenius norm of a matrix
+
+    Parameters:
+
+    * a (array or matrix): The input
+
+    Return (number): The norm
+    """
+    return float(np.linalg.norm(a))
+
+
+def linalg_normalize(a):
+    """
+    Scale a vector to length 1
+
+    Parameters:
+
+    * a (array): The vector
+
+    Return (array): The unit vector in the direction of a
+    """
+    a = np.asarray(a, dtype=np.float64)
+    n = np.linalg.norm(a)
+    assert n > 0, "Cannot normalize a zero vector"
+    return a / n
+
+
+def linalg_abs(a):
+    """
+    Compute the absolute value of each element
+
+    Parameters:
+
+    * a (array or matrix): The input
+
+    Return (array or matrix): The elementwise absolute values
+    """
+    return np.abs(a)
+
+
+def linalg_sqrt(a):
+    """
+    Compute the square root of each element
+
+    Parameters:
+
+    * a (array or matrix): The input
+
+    Return (array or matrix): The elementwise square roots
+    """
+    return np.sqrt(a)
+
+
+def linalg_distance(a, b):
+    """
+    Compute the distance between two points, the length of (a - b)
+
+    Parameters:
+
+    * a (array): The first point
+    * b (array): The second point
+
+    Return (number): The distance
+    """
+    return float(np.linalg.norm(np.subtract(a, b)))
+
+
+def linalg_angle_between(a, b):
+    """
+    Compute the angle between two vectors in radians, from 0 to pi
+
+    Parameters:
+
+    * a (array): The first vector
+    * b (array): The second vector
+
+    Return (number): The angle in radians
+    """
+    a = np.asarray(a, dtype=np.float64)
+    b = np.asarray(b, dtype=np.float64)
+    na = np.linalg.norm(a)
+    nb = np.linalg.norm(b)
+    assert na > 0 and nb > 0, "Cannot compute the angle of a zero vector"
+    a = a / na
+    b = b / nb
+    # More accurate than arccos(dot) for nearly parallel vectors
+    return float(2.0 * np.arctan2(np.linalg.norm(a - b), np.linalg.norm(a + b)))
+
+
+def linalg_is_close(a, b, tolerance):
+    """
+    Test if two numbers, vectors or matrices are equal within a tolerance
+
+    Parameters:
+
+    * a (number, array or matrix): The first input
+    * b (number, array or matrix): The second input
+    * tolerance (number): The largest allowed difference between elements
+
+    Return (bool): True if every element of a is within tolerance of the matching element of b
+    """
+    a = np.asarray(a, dtype=np.float64)
+    b = np.asarray(b, dtype=np.float64)
+    assert a.shape == b.shape or a.ndim == 0 or b.ndim == 0, f"Size mismatch: {a.shape} and {b.shape}"
+    return bool(np.allclose(a, b, rtol=0.0, atol=tolerance))
+
+
+def linalg_identity(n):
+    """
+    Create an identity matrix
+
+    Parameters:
+
+    * n (int): The number of rows and columns
+
+    Return (matrix): The n x n identity matrix
+    """
+    return np.eye(int(n), dtype=np.float64)
+
+
+def linalg_vector_slice(a, start, end):
+    """
+    Get part of a vector: the elements from index start up to, but not including, index end. Indexes start at 0.
+
+    Parameters:
+
+    * a (array): The vector
+    * start (int): The index of the first element
+    * end (int): The index after the last element
+
+    Return (array): The elements a[start] to a[end-1]
+    """
+    return np.array(np.asarray(a)[int(start) : int(end)], dtype=np.float64)
+
+
+def linalg_concatenate(a, b):
+    """
+    Join two vectors end to end
+
+    Parameters:
+
+    * a (array or number): The first vector
+    * b (array or number): The second vector
+
+    Return (array): The elements of a followed by the elements of b
+    """
+    a = np.atleast_1d(np.asarray(a, dtype=np.float64))
+    b = np.atleast_1d(np.asarray(b, dtype=np.float64))
+    assert a.ndim == 1 and b.ndim == 1, "Only vectors can be joined"
+    return np.concatenate([a, b])
+
+
+def linalg_matrix_get_row(a, i):
+    """
+    Get a row of a matrix. Indexes start at 0.
+
+    Parameters:
+
+    * a (matrix): The matrix
+    * i (int): The row index
+
+    Return (array): Row i of the matrix
+    """
+    return np.array(np.asarray(a)[int(i), :], dtype=np.float64)
+
+
+def linalg_matrix_get_column(a, i):
+    """
+    Get a column of a matrix. Indexes start at 0.
+
+    Parameters:
+
+    * a (matrix): The matrix
+    * i (int): The column index
+
+    Return (array): Column i of the matrix
+    """
+    return np.array(np.asarray(a)[:, int(i)], dtype=np.float64)
+
+
+def linalg_matrix_set_row(a, i, v):
+    """
+    Set a row of a matrix. Returns a copy of the matrix with the change.
+
+    Parameters:
+
+    * a (matrix): The matrix
+    * i (int): The row index
+    * v (array): The new row
+
+    Return (matrix): The changed matrix
+    """
+    a1 = np.array(a, dtype=np.float64)
+    a1[int(i), :] = v
+    return a1
+
+
+def linalg_matrix_set_column(a, i, v):
+    """
+    Set a column of a matrix. Returns a copy of the matrix with the change.
+
+    Parameters:
+
+    * a (matrix): The matrix
+    * i (int): The column index
+    * v (array): The new column
+
+    Return (matrix): The changed matrix
+    """
+    a1 = np.array(a, dtype=np.float64)
+    a1[:, int(i)] = v
+    return a1
+
+
+def linalg_clip(a, lower, upper):
+    """
+    Limit each element to the range lower to upper
+
+    Parameters:
+
+    * a (number, array or matrix): The input
+    * lower (number or array): The lower limit
+    * upper (number or array): The upper limit
+
+    Return (number, array or matrix): The input with each element limited to the range
+    """
+    assert np.all(np.asarray(lower) <= np.asarray(upper)), "The lower limit must not be greater than the upper limit"
+    res = np.clip(a, lower, upper)
+    return float(res) if np.ndim(res) == 0 else res
+
+
+def linalg_interpolate(a, b, t):
+    """
+    Linear interpolation between a and b: a at t = 0, b at t = 1, and halfway between at t = 0.5
+
+    Parameters:
+
+    * a (number, array or matrix): The start value
+    * b (number, array or matrix): The end value
+    * t (number): The fraction of the way from a to b
+
+    Return (number, array or matrix): (1 - t) * a + t * b
+    """
+    res = (1.0 - t) * np.asarray(a, dtype=np.float64) + t * np.asarray(b, dtype=np.float64)
+    return float(res) if np.ndim(res) == 0 else res
+
+
 def global_variable_get(global_name):
     """
     Get the value of a global variable from the global variable table.
@@ -1296,6 +1545,7 @@ def proc_last_result_get():
 
 def _get_sandbox_functions():
     return {
+        "util_copy": util_copy,
         "time_wait": time_wait,
         "time_wait_for_completion": time_wait_for_completion,
         "time_wait_for_completion_all": time_wait_for_completion_all,
@@ -1336,6 +1586,22 @@ def _get_sandbox_functions():
         "linalg_matrix_get_elem": linalg_matrix_get_elem,
         "linalg_matrix_set_elem": linalg_matrix_set_elem,
         "linalg_matrix_size": linalg_matrix_size,
+        "linalg_norm": linalg_norm,
+        "linalg_normalize": linalg_normalize,
+        "linalg_abs": linalg_abs,
+        "linalg_sqrt": linalg_sqrt,
+        "linalg_distance": linalg_distance,
+        "linalg_angle_between": linalg_angle_between,
+        "linalg_is_close": linalg_is_close,
+        "linalg_identity": linalg_identity,
+        "linalg_vector_slice": linalg_vector_slice,
+        "linalg_concatenate": linalg_concatenate,
+        "linalg_matrix_get_row": linalg_matrix_get_row,
+        "linalg_matrix_get_column": linalg_matrix_get_column,
+        "linalg_matrix_set_row": linalg_matrix_set_row,
+        "linalg_matrix_set_column": linalg_matrix_set_column,
+        "linalg_clip": linalg_clip,
+        "linalg_interpolate": linalg_interpolate,
         "global_variable_get": global_variable_get,
         "global_variable_set": global_variable_set,
         "global_variable_add": global_variable_add,
