@@ -1,0 +1,197 @@
+"""Database snapshots in git: settings, snapshot and push to a git server (a local bare repository), history, and
+importing from a commit"""
+
+import base64
+import json
+import os
+import shutil
+import stat
+import subprocess
+
+import numpy as np
+import pytest
+import RobotRaconteur as RR
+
+from pyri.util import database_git as dg
+from pyri.util.variable_storage import new_variable_definition
+
+from test_database_tree import make_db
+
+pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
+
+
+def git(*args, cwd):
+    env = dict(os.environ, GIT_CONFIG_NOSYSTEM="1", HOME=str(cwd))
+    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=True, env=env).stdout
+
+
+@pytest.fixture
+def env(tmp_path):
+    node, db = make_db()
+    db.git_dir = tmp_path / "state"
+    remote = tmp_path / "remote.git"
+    git("init", "-q", "--bare", "-b", "main", str(remote), cwd=tmp_path)
+    yield node, db, remote, tmp_path
+    db.close()
+    node.Shutdown()
+
+
+def settings(node, db, url="", branch="", token_username=""):
+    s = node.NewStructure("tech.pyri.variable_storage.DatabaseGitSettings")
+    s.remote_url = url
+    s.branch = branch
+    s.author_name = "Robot Cell"
+    s.author_email = "cell@example.com"
+    s.token_username = token_username
+    s.has_token = False
+    s.extended = {}
+    db.setf_git_settings(s)
+
+
+def add(node, db, name, value):
+    db.add_variable3(new_variable_definition(node, None, "globals", name, "double", np.array([value])), True)
+
+
+def remote_files(remote, tmp_path, ref="main"):
+    return git("--git-dir", str(remote), "ls-tree", "-r", "--name-only", ref, cwd=tmp_path).split()
+
+
+def test_status_and_settings(env):
+    node, db, remote, tmp_path = env
+    st = db.getf_git_status()
+    assert st.enabled and st.git_found and not st.configured
+    settings(node, db, remote.as_uri())
+    db.setf_git_token("secret-token")
+    s = db.getf_git_settings()
+    assert s.remote_url == remote.as_uri() and s.branch == "main" and s.has_token
+    assert not hasattr(s, "token")
+    cfg = db.git_dir / "config.json"
+    assert stat.S_IMODE(cfg.stat().st_mode) == 0o600
+    assert json.loads(cfg.read_text())["token"] == "secret-token"
+    db.clear_git_token()
+    assert not db.getf_git_settings().has_token
+    assert db.getf_git_status().configured
+    with pytest.raises(RR.InvalidArgumentException):
+        settings(node, db, "https://user:pw@example.com/x.git")
+    with pytest.raises(RR.InvalidArgumentException):
+        settings(node, db, remote.as_uri(), branch="bad..branch")
+
+
+def test_off(env):
+    node, db, _, _ = env
+    db.git_dir = None
+    db._VariableStorageDB__database_git = None
+    assert not db.getf_git_status().enabled
+    with pytest.raises(RR.InvalidOperationException, match="off"):
+        db.git_snapshot("x", False, {})
+
+
+def test_local_snapshots_without_remote(env):
+    node, db, _, _ = env
+    add(node, db, "x", 1.0)
+    r = db.git_snapshot("first", False, {})
+    assert r.commit and not r.nothing_to_commit and not r.pushed and r.added > 0
+    r2 = db.git_snapshot("again", False, {})
+    assert r2.nothing_to_commit and r2.commit == r.commit
+    with pytest.raises(RR.InvalidOperationException, match="No remote"):
+        db.git_snapshot("x", True, {})
+    h = db.getf_git_history(10)
+    assert [c.message for c in h] == ["first"]
+    assert h[0].author == "PyRI" or h[0].author
+
+
+def test_snapshot_push_history_import(env):
+    node, db, remote, tmp_path = env
+    settings(node, db, remote.as_uri())
+    add(node, db, "x", 1.0)
+    r = db.git_snapshot("first", True, {})
+    assert r.pushed and not r.nothing_to_commit
+    files = remote_files(remote, tmp_path)
+    assert "pyri_database.json" in files and "variables/globals/x.meta.json" in files
+    author = git("--git-dir", str(remote), "log", "-1", "--format=%an <%ae>", "main", cwd=tmp_path).strip()
+    assert author == "Robot Cell <cell@example.com>"
+    r2 = db.git_snapshot("nothing", True, {})
+    assert r2.nothing_to_commit and r2.pushed
+
+    add(node, db, "x", 2.0)
+    add(node, db, "y", 3.0)
+    r3 = db.git_snapshot("second", True, {})
+    assert r3.pushed and r3.changed >= 1 and r3.added >= 2
+    h = db.getf_git_history(0)
+    assert [c.message for c in h] == ["second", "first"]
+    assert h[0].entries == 2  # x changed, y added
+    assert h[0].id == r3.commit
+
+    # Import the first commit: a dry run, then x only, with overwrite
+    res = db.git_import_commit(h[1].id, [], False, True, True, {})
+    acts = {e.name: e.action for e in res.entries if e.table == "variables"}
+    assert acts == {"x": "changed", "y": "deleted"}
+    assert not res.ok and not res.applied
+    res = db.git_import_commit(h[1].id, ["globals/x"], True, False, False, {})
+    assert res.ok and res.applied
+    assert db.getf_variable_value("globals", "x").data[0] == 1.0
+    assert "y" in db.getf_variable_names("globals")
+    with pytest.raises(RR.InvalidArgumentException):
+        db.git_import_commit("--upload-pack=evil", [], False, False, True, {})
+
+
+def test_local_commit_kept_then_pushed(env):
+    node, db, remote, tmp_path = env
+    settings(node, db, remote.as_uri())
+    add(node, db, "x", 1.0)
+    db.git_snapshot("local only", False, {})
+    add(node, db, "x", 2.0)
+    r = db.git_snapshot("pushed", True, {})
+    assert r.pushed
+    log = git("--git-dir", str(remote), "log", "--format=%s", "main", cwd=tmp_path).split("\n")
+    assert [x for x in log if x] == ["pushed", "local only"]
+
+
+def test_push_rejected_is_retried(env, monkeypatch):
+    node, db, remote, tmp_path = env
+    settings(node, db, remote.as_uri())
+    add(node, db, "x", 1.0)
+    db.git_snapshot("first", True, {})
+    # Someone else pushes to the remote while the next snapshot is being made
+    other = tmp_path / "other"
+    git("clone", "-q", remote.as_uri(), str(other), cwd=tmp_path)
+    (other / "README.md").write_text("Cell project\n")
+    git("add", "README.md", cwd=other)
+    git("-c", "user.name=Other", "-c", "user.email=o@example.com", "commit", "-q", "-m", "readme", cwd=other)
+    svc = db._database_tree
+    orig = svc.export_tree
+    calls = []
+
+    def export_tree(options):
+        calls.append(1)
+        if len(calls) == 1:
+            git("push", "-q", "origin", "main", cwd=other)
+        return orig(options)
+
+    monkeypatch.setattr(svc, "export_tree", export_tree)
+    add(node, db, "x", 2.0)
+    r = db.git_snapshot("second", True, {})
+    assert r.pushed and len(calls) == 2
+    assert r.warnings == []
+    log = git("--git-dir", str(remote), "log", "--format=%s", "main", cwd=tmp_path).split()
+    assert log[:2] == ["second", "readme"]
+    # The README (not a tree file) is kept
+    assert "README.md" in remote_files(remote, tmp_path)
+
+
+def test_token_is_an_http_header():
+    repo = dg.GitRepo("/tmp", token="tok123", token_username="user")
+    env = repo._env()
+    keys = {env[f"GIT_CONFIG_KEY_{i}"]: env[f"GIT_CONFIG_VALUE_{i}"] for i in range(int(env["GIT_CONFIG_COUNT"]))}
+    assert keys["credential.helper"] == ""
+    assert keys["http.extraHeader"] == "Authorization: Basic " + base64.b64encode(b"user:tok123").decode()
+    assert dg.GitRepo("/tmp")._env()["GIT_CONFIG_COUNT"] == "0"
+    assert "tok123" not in repo._message(("push",), b"fatal: bad token tok123")
+
+
+def test_remote_url_rules():
+    for ok in ("https://github.com/o/r.git", "git@github.com:o/r.git", "ssh://git@host/r.git", "file:///tmp/r.git"):
+        assert dg.check_remote_url(ok) == ok
+    for bad in ("https://u:p@github.com/o/r", "https://token@github.com/o/r", "ext::sh -c x", "-oProxy", "ftp://x/y"):
+        with pytest.raises(ValueError):
+            dg.check_remote_url(bad)
