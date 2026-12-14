@@ -38,6 +38,9 @@ repository="https://github.com/pyri-project/pyri-core/tree/master/pyri-sandbox"
 pyri-sandbox-service = "pyri.sandbox.__main__:main"
 pyri-run = "pyri.sandbox.local_run:main"
 
+[project.entry-points.pytest11]
+pyri-sandbox = "pyri.sandbox.pytest_plugin"
+
 [project.entry-points."pyri.plugins.sandbox_functions"]
 pyri-sandbox-functions = "pyri.sandbox.sandbox_functions:get_sandbox_functions_factory"
 
