@@ -44,6 +44,9 @@ pyri-sandbox = "pyri.sandbox.pytest_plugin"
 [project.entry-points."pyri.plugins.sandbox_functions"]
 pyri-sandbox-functions = "pyri.sandbox.sandbox_functions:get_sandbox_functions_factory"
 
+[project.entry-points."pyri.plugins.sandbox_guards"]
+pyri-sandbox-numpy = "pyri.sandbox.numpy_guards:get_sandbox_guards_factory"
+
 [project.entry-points."pyri.plugins.robdef"]
 pyri-sandbox-robdef = "pyri.sandbox.robdef:get_robdef_factory"
 
