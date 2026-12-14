@@ -195,6 +195,8 @@ class PyriSandboxActionRunner:
         self.pause_point = None
         # Open cancel scopes: abort() calls their callbacks
         self._cancel_scopes = []
+        # The actions abort() stopped, for wait_aborted()
+        self._aborted = []
 
     def run_action(self, nickname, gen, wait=False):
         with self.lock:
@@ -369,9 +371,19 @@ class PyriSandboxActionRunner:
         """
         return _CancelScope(self, on_cancel)
 
+    def wait_aborted(self, timeout=5.0):
+        """After abort(): wait until the devices answered the aborts of their actions, at most timeout seconds. For
+        a process that exits next (pyri-run), so the aborts are sent before it closes its connections."""
+        with self.lock:
+            insts = list(self._aborted)
+        deadline = time.monotonic() + timeout
+        for inst in insts:
+            inst.abort_sent.wait(max(deadline - time.monotonic(), 0))
+
     def abort(self):
         with self.lock:
             self._abort = True
+            self._aborted.extend(v for v in self._runners.values() if v.running)
             self._cond.notify_all()
             for v in self._runners.values():
                 v.abort(RR.OperationAbortedException("Procedure has been stopped"))
@@ -514,6 +526,9 @@ class PyriSandboxActionRunnerInst:
         # The runner stopped the action (abort): self.error says why
         self.stopping = False
         self.evt = threading.Event()
+        # Set when the device answered the abort (abort()), or there was nothing to abort
+        self.abort_sent = threading.Event()
+        self.abort_sent.set()
 
     def run(self):
         try:
@@ -533,6 +548,10 @@ class PyriSandboxActionRunnerInst:
                 except RR.StopIterationException:
                     break
         except BaseException as e:
+            if not isinstance(e, Exception):
+                # KeyboardInterrupt or SystemExit in the procedure's thread (pyri-run's Ctrl+C) while the action ran:
+                # the device still runs it, so stop it before the process goes on (synchronously: it may exit next)
+                self._abort_generator()
             with self._parent.lock:
                 # Raised here, so the procedure sees it
                 self.reported = True
@@ -594,7 +613,21 @@ class PyriSandboxActionRunnerInst:
         self.error = error
         self.evt.set()
         self._parent._cond.notify_all()
+        self.abort_sent.clear()
         try:
-            self._gen.AsyncAbort(lambda e: None)
+            self._gen.AsyncAbort(lambda e: self.abort_sent.set())
+        except Exception:
+            self.abort_sent.set()
+
+    def _abort_generator(self):
+        """Abort the device's action and wait for the answer"""
+        try:
+            abort = getattr(self._gen, "Abort", None)
+            if abort is not None:
+                abort()
+            else:
+                done = threading.Event()
+                self._gen.AsyncAbort(lambda e: done.set())
+                done.wait(5)
         except Exception:
             pass

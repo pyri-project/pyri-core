@@ -98,6 +98,17 @@ exist, unless `--overwrite` is given (they keep their identity, so references to
 the files and shows what would be imported, without storing anything. A tag that the target PyRI doesn't define is
 left out with a warning.
 
+### pyri-cli run
+
+`pyri-cli run` is `pyri-run` (installed with `pyri-sandbox`): it runs the procedures and user modules of an export
+folder as plain Python, against the devices of a running PyRI, so they can be debugged with any Python debugger.
+
+```
+pyri-cli run -p my_cell pick 3
+```
+
+See [running_procedures_locally.md](https://github.com/pyri-project/pyri-core/blob/master/pyri-core/doc/running_procedures_locally.md).
+
 ### pyri-cli globals
 
 Import and export global variables as files. The variable storage service does the conversion, so the formats are

@@ -9,6 +9,9 @@ Python procedures, Blockly procedures and stored user modules (the modules edite
 * **VS Code** (the PyRI extension) has full debugging through VS Code's own debugger: breakpoints in procedures, user
   modules and Blockly blocks, step over, into and out, the call stack, variables, and pausing on exceptions.
 
+To debug procedures and user modules outside the sandbox, as plain Python with any Python debugger, run them from a
+folder with `pyri-run` (see [running_procedures_locally.md](running_procedures_locally.md)).
+
 Debugging needs the sandbox to run on Python 3.12 or newer. On Python 3.11 the procedures run and stop as before, but
 nothing is highlighted and the debug controls are hidden.
 

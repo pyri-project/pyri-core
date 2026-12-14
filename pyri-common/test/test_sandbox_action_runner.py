@@ -954,3 +954,54 @@ def test_physical_action():
         assert robot_move(3) == "moved"
     assert calls == [1, 3]
     assert PyriSandboxActionRunner().allow_physical_actions
+
+
+class _InterruptedGen(FakeGen):
+    """A blocking action whose Next is interrupted by Ctrl+C (KeyboardInterrupt in the procedure's thread)"""
+
+    def __init__(self):
+        super().__init__(steps=10)
+        self.abort_calls = 0
+
+    def Next(self):
+        super().Next()
+        if self.next_calls == 2:
+            raise KeyboardInterrupt()
+
+    def Abort(self):
+        self.abort_calls += 1
+
+
+def test_interrupted_blocking_action_is_aborted():
+    """KeyboardInterrupt while a blocking action runs: the device's action is aborted (synchronously), then the
+    interrupt goes on"""
+    r = PyriSandboxActionRunner()
+    gen = _InterruptedGen()
+    with pytest.raises(KeyboardInterrupt):
+        r.run_action("robot", gen, wait=True)
+    assert gen.abort_calls == 1
+
+
+class _AbortAnswerGen(FakeGen):
+    """Keeps the AsyncAbort handler, to answer it later"""
+
+    def AsyncAbort(self, handler):
+        super().AsyncAbort(handler)
+        self.abort_handler = handler
+
+
+def test_wait_aborted():
+    """wait_aborted waits until the devices answered the aborts that abort() sent"""
+    r = PyriSandboxActionRunner()
+    gen = _AbortAnswerGen()
+    r.run_action("robot", gen, wait=False)
+    r.abort()
+    assert gen.async_abort_calls == 1
+    t0 = time.monotonic()
+    r.wait_aborted(timeout=0.3)
+    assert time.monotonic() - t0 >= 0.25
+    # The device answers: wait_aborted returns at once
+    gen.abort_handler(None)
+    t0 = time.monotonic()
+    r.wait_aborted(timeout=5)
+    assert time.monotonic() - t0 < 1

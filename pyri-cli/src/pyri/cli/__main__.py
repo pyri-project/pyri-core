@@ -13,10 +13,24 @@ def main(argv=None):
         install.main(argv[1:])
         return
 
+    # run is pyri-run (in pyri-sandbox): all its arguments go to it
+    if argv[:1] == ["run"]:
+        try:
+            from pyri.sandbox import local_run
+        except ImportError:
+            print("pyri-cli run needs the pyri-sandbox package", file=sys.stderr)
+            sys.exit(1)
+        sys.exit(local_run.main(argv[1:]))
+
     parser = argparse.ArgumentParser(description="PyRI Robotics Programming Environment Command Line Interface")
     subparsers = parser.add_subparsers(dest="command_name", required=True)
     subparsers.add_parser(
         "webui-install", add_help=False, help="Install the WebUI's browser files (the same as pyri-webui-install)"
+    )
+    subparsers.add_parser(
+        "run",
+        add_help=False,
+        help="Run procedures and user modules from folders as plain Python (the same as pyri-run)",
     )
     dev_parser = subparsers.add_parser("dev", help="Development utility commands")
     dev_parser.add_argument(
@@ -48,3 +62,7 @@ def main(argv=None):
         from . import dev
 
         dev.main(args, argv2)
+
+
+if __name__ == "__main__":
+    main()

@@ -57,10 +57,12 @@ def _module_print(*objects, sep=" ", end="\n", file=None, flush=False):
 
 
 class UserModuleFinder(importlib.abc.MetaPathFinder, importlib.abc.Loader):
-    """Finds pyri_user_modules.<name> in a dict of module sources"""
+    """Finds pyri_user_modules.<name> in a dict of module sources. filenames: the file of each module that has one
+    (pyri-run's folders): its code gets the real path, so debuggers and tracebacks find the file."""
 
-    def __init__(self, sources: Dict[str, str], code_hook: Callable = None):
+    def __init__(self, sources: Dict[str, str], code_hook: Callable = None, filenames: Dict[str, str] = None):
         self._sources = sources
+        self._filenames = dict(filenames or {})
         # Called with each module's compiled code before it runs (the sandbox instruments it for its execution trap)
         self._code_hook = code_hook
 
@@ -69,7 +71,13 @@ class UserModuleFinder(importlib.abc.MetaPathFinder, importlib.abc.Loader):
             return importlib.util.spec_from_loader(fullname, self, is_package=True)
         prefix = um.USER_MODULES_PACKAGE + "."
         if fullname.startswith(prefix) and fullname[len(prefix) :] in self._sources:
-            return importlib.util.spec_from_loader(fullname, self, origin=f"<user_module {fullname[len(prefix) :]}>")
+            name = fullname[len(prefix) :]
+            filename = self._filenames.get(name)
+            spec = importlib.util.spec_from_loader(fullname, self, origin=filename or f"<user_module {name}>")
+            if filename is not None:
+                # Sets the module's __file__
+                spec.has_location = True
+            return spec
         return None
 
     def create_module(self, spec):
@@ -80,7 +88,7 @@ class UserModuleFinder(importlib.abc.MetaPathFinder, importlib.abc.Loader):
             module.__path__ = []
             return
         name = module.__name__[len(um.USER_MODULES_PACKAGE) + 1 :]
-        code = compile(self._sources[name], f"<user_module {name}>", "exec")
+        code = compile(self._sources[name], self._filenames.get(name, f"<user_module {name}>"), "exec")
         if self._code_hook is not None:
             self._code_hook(code)
         module.__dict__["print"] = _module_print
@@ -99,6 +107,13 @@ class UserModuleProxy:
             return self.__procedures[name]
         except KeyError:
             raise AttributeError(f'User module "{self.__name}" has no procedure "{name}"') from None
+
+    def __getattr__(self, name):
+        # Unrestricted procedures (pyri-run): the same view as _pyri_getattr_. Only called for names the proxy
+        # doesn't have, so its own attributes are unaffected.
+        if name.startswith("__"):
+            raise AttributeError(name)
+        return self._pyri_getattr_(name)
 
     def __repr__(self):
         return f"<user module {self.__name}>"
@@ -141,8 +156,16 @@ class UserModuleRegistry:
     Python like plugins; they are also importable as pyri_user_modules.<name>. code_hook: called with the compiled
     code of each stored module before it runs."""
 
-    def __init__(self, sources: Dict[str, str], wheel_modules: Dict[str, str] = None, code_hook: Callable = None):
+    def __init__(
+        self,
+        sources: Dict[str, str],
+        wheel_modules: Dict[str, str] = None,
+        code_hook: Callable = None,
+        filenames: Dict[str, str] = None,
+    ):
         self.sources = dict(sources)
+        # The file of each stored module that has one (pyri-run's folders)
+        self.filenames = dict(filenames or {})
         self._code_hook = code_hook
         self.wheel_modules = dict(get_wheel_user_modules() if wheel_modules is None else wheel_modules)
         self.modules = {}
@@ -159,11 +182,21 @@ class UserModuleRegistry:
 
     @classmethod
     def from_variable_storage(cls, var_storage, code_hook: Callable = None):
-        names = query_names(var_storage, USER_MODULE_DEVICE, [USER_MODULE_TAG])
-        sources = {}
-        for n in names:
-            sources[n] = var_storage.getf_variable_value(USER_MODULE_DEVICE, n).data
-        return cls(sources, code_hook=code_hook)
+        from .sources import VariableStorageSource
+
+        return cls.from_source(VariableStorageSource(var_storage), code_hook=code_hook)
+
+    @classmethod
+    def from_source(cls, source, code_hook: Callable = None, wheel_modules: Dict[str, str] = None):
+        """The user modules of a sources.ProcedureSource"""
+        modules = source.user_modules()
+        filenames = {n: m.filename for n, m in modules.items() if not m.filename.startswith("<")}
+        return cls(
+            {n: m.text for n, m in modules.items()},
+            wheel_modules=wheel_modules,
+            code_hook=code_hook,
+            filenames=filenames,
+        )
 
     def enter(self, blocking=True, timeout=-1):
         """Enter the registry; with blocking=False (or after timeout seconds), return False instead of waiting for
@@ -173,7 +206,7 @@ class UserModuleRegistry:
         self._locked = True
         try:
             self._remove_modules()
-            self._finder = UserModuleFinder(self.sources, self._code_hook)
+            self._finder = UserModuleFinder(self.sources, self._code_hook, self.filenames)
             sys.meta_path.insert(0, self._finder)
         except BaseException:
             self.__exit__(None, None, None)
@@ -185,7 +218,7 @@ class UserModuleRegistry:
         self._locked = True
         try:
             self._remove_modules()
-            self._finder = UserModuleFinder(self.sources, self._code_hook)
+            self._finder = UserModuleFinder(self.sources, self._code_hook, self.filenames)
             sys.meta_path.insert(0, self._finder)
         except BaseException:
             self.__exit__(None, None, None)
