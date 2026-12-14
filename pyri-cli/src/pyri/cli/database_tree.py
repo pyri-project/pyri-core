@@ -294,6 +294,10 @@ def _report(args, entries, warnings, ok, applied, out) -> int:
     for w in warnings:
         out(f"Warning: {w}")
     summary = ", ".join(f"{n} {a}" for a, n in sorted(counts.items())) or "nothing selected"
+    if not ok and args.dry_run and not counts.get("error"):
+        # Only the changed entries stop the import: a plan, not a failure
+        out(f"Dry run: {summary}; the changed entries need --overwrite")
+        return 0
     if not ok:
         if counts.get("error"):
             out(f"Nothing imported: {counts['error']} error(s) ({summary})")

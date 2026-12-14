@@ -80,9 +80,13 @@ def test_export_import_with_service(env, tmp_path):
 
     db.setf_variable_value("globals", "x", RR.VarValue(np.array([7.0]), "double"))
     code, lines = run(["db", "import", str(folder), "--dry-run"], db, node)
-    assert code == 1
+    assert code == 0, lines
     assert any(line.startswith("changed   variables/globals/x.meta.json: value changed") for line in lines)
-    assert "--overwrite" in lines[-1]
+    assert lines[-1].startswith("Dry run:") and "--overwrite" in lines[-1]
+    code, lines = run(["db", "import", str(folder)], db, node)
+    assert code == 1
+    assert lines[-1].startswith("Nothing imported:") and "--overwrite" in lines[-1]
+    assert db.getf_variable_value("globals", "x").data[0] == 7.0
     code, lines = run(["db", "import", str(folder), "-s", "globals/x", "--overwrite"], db, node)
     assert code == 0, lines
     assert lines[-1].startswith("Imported:")
