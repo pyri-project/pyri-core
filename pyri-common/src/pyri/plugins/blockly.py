@@ -1,6 +1,6 @@
 import copy
 import inspect
-from typing import List, Dict, NamedTuple, Union, TYPE_CHECKING
+from typing import List, Dict, NamedTuple, Optional, Union, TYPE_CHECKING
 from enum import Enum
 from importlib.metadata import entry_points
 import re
@@ -61,6 +61,13 @@ def pick_field(name: str, text: str, source: str, tags: List[str] = None, device
     return field
 
 
+def number_shadow(value: float = 0) -> dict:
+    """A toolbox input default: a math_number shadow block with value. Blockly draws a shadow block faded; it can be
+    edited in place, and a block dropped on the input replaces it. Use in toolbox_inputs of add_blockly_block, such
+    as toolbox_inputs={"X": number_shadow(0)}."""
+    return {"shadow": {"type": "math_number", "fields": {"NUM": value}}}
+
+
 class PyriBlocklyBlockFunctionSelector(NamedTuple):
     selector_field: str
     sandbox_function_names: Dict[str, str]
@@ -75,6 +82,8 @@ class PyriBlocklyBlock(NamedTuple):
     sandbox_function_name: str = None
     sandbox_function_arguments: List[PyriBlocklyBlockArgument] = None
     sandbox_function_name_selector: PyriBlocklyBlockFunctionSelector = None
+    # The block's "inputs" in the toolbox, such as shadow blocks for default values (see number_shadow)
+    toolbox_inputs: Optional[dict] = None
 
 
 def add_blockly_block(
@@ -88,6 +97,7 @@ def add_blockly_block(
     sandbox_function_arguments: List[PyriBlocklyBlockArgument] = None,
     sandbox_function_name_selector: PyriBlocklyBlockFunctionSelector = None,
     sandbox_function=None,
+    toolbox_inputs: dict = None,
 ):
 
     assert blockly_json, f"blockly_json must not be None for block {name}"
@@ -238,6 +248,7 @@ def add_blockly_block(
         sandbox_function_name=sandbox_function_name,
         sandbox_function_arguments=sandbox_function_arguments,
         sandbox_function_name_selector=sandbox_function_name_selector,
+        toolbox_inputs=toolbox_inputs,
     )
 
     if blockly_blocks is not None:
@@ -320,6 +331,13 @@ def get_all_blockly_categories() -> Dict[str, PyriBlocklyCategory]:
     )
 
 
+def _toolbox_block(b: PyriBlocklyBlock) -> dict:
+    block_json = {"kind": "block", "type": b.name}
+    if b.toolbox_inputs:
+        block_json["inputs"] = copy.deepcopy(b.toolbox_inputs)
+    return block_json
+
+
 def build_blockly_toolbox(
     blocks: Dict[str, PyriBlocklyBlock],
     categories: Dict[str, "PyriBlocklyCategory"],
@@ -343,7 +361,7 @@ def build_blockly_toolbox(
         c_json = dict(c_json)
         c_name = c_json["name"]
         if c_name in blocks_by_category:
-            c_json["contents"] = [{"kind": "block", "type": b.name} for b in blocks_by_category[c_name]]
+            c_json["contents"] = [_toolbox_block(b) for b in blocks_by_category[c_name]]
         toolbox_json["contents"].append(c_json)
     toolbox_json["contents"].extend(extra_categories)
     return toolbox_json

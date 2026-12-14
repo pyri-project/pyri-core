@@ -8,6 +8,7 @@ from pyri.plugins.blockly import (
     PyriBlocklyBlockFunctionSelector,
     add_blockly_category,
     pick_field,
+    number_shadow,
 )
 from pyri.plugins.blockly import PyriBlocklyBlockArgumentInterpretation as argtype
 from typing import List, Dict, NamedTuple, TYPE_CHECKING
@@ -572,21 +573,23 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
         category="Geometry",
         blockly_json={
             "type": "geometry_pose_new",
-            "message0": "new pose    x %1 y %2 z %3 R %4 P %5 Y %6",
+            "message0": "new pose x %1 y %2 z %3 R %4 P %5 Y %6",
             "args0": [
                 {"type": "input_value", "name": "X", "check": "Number"},
-                {"type": "input_value", "name": "Y", "check": "Number", "align": "RIGHT"},
-                {"type": "input_value", "name": "Z", "check": "Number", "align": "RIGHT"},
-                {"type": "input_value", "name": "R_X", "check": "Number", "align": "RIGHT"},
-                {"type": "input_value", "name": "R_P", "check": "Number", "align": "RIGHT"},
-                {"type": "input_value", "name": "R_Y", "check": "Number", "align": "RIGHT"},
+                {"type": "input_value", "name": "Y", "check": "Number"},
+                {"type": "input_value", "name": "Z", "check": "Number"},
+                {"type": "input_value", "name": "R_X", "check": "Number"},
+                {"type": "input_value", "name": "R_P", "check": "Number"},
+                {"type": "input_value", "name": "R_Y", "check": "Number"},
             ],
+            "inputsInline": True,
             "output": None,
             "colour": 230,
             "tooltip": "Create a new pose. x, y and z in meters; R, P and Y (roll, pitch and yaw) in radians",
             "helpUrl": "",
         },
         sandbox_function=(sandbox_functions.geometry_pose_new, "X", "Y", "Z", "R_X", "R_P", "R_Y"),
+        toolbox_inputs={n: number_shadow(0) for n in ("X", "Y", "Z", "R_X", "R_P", "R_Y")},
     )
 
     add_blockly_block(
@@ -594,26 +597,27 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
         category="Geometry",
         blockly_json={
             "type": "geometry_pose_new_with_units",
-            "message0": "new pose    translation %1 rotation %2 %3 x %4 y %5 z %6 R %7 P %8 Y %9",
+            "message0": "new pose x %1 y %2 z %3 %4 R %5 P %6 Y %7 %8 %9",
             "args0": [
+                {"type": "input_value", "name": "X", "check": "Number"},
+                {"type": "input_value", "name": "Y", "check": "Number"},
+                {"type": "input_value", "name": "Z", "check": "Number"},
                 {
                     "type": "field_dropdown",
                     "name": "TRANSLATION_UNITS",
                     "options": [["meters", "meters"], ["millimeters", "millimeters"]],
                 },
+                {"type": "input_value", "name": "R_R", "check": "Number"},
+                {"type": "input_value", "name": "R_P", "check": "Number"},
+                {"type": "input_value", "name": "R_Y", "check": "Number"},
                 {
                     "type": "field_dropdown",
                     "name": "ROTATION_UNITS",
                     "options": [["degrees", "degrees"], ["radians", "radians"]],
                 },
                 {"type": "input_dummy"},
-                {"type": "input_value", "name": "X", "check": "Number", "align": "RIGHT"},
-                {"type": "input_value", "name": "Y", "check": "Number", "align": "RIGHT"},
-                {"type": "input_value", "name": "Z", "check": "Number", "align": "RIGHT"},
-                {"type": "input_value", "name": "R_R", "check": "Number", "align": "RIGHT"},
-                {"type": "input_value", "name": "R_P", "check": "Number", "align": "RIGHT"},
-                {"type": "input_value", "name": "R_Y", "check": "Number", "align": "RIGHT"},
             ],
+            "inputsInline": True,
             "output": None,
             "colour": 230,
             "tooltip": "Create a new pose. x, y and z in meters or millimeters; R, P and Y (roll, pitch and yaw) in"
@@ -631,6 +635,7 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
             "TRANSLATION_UNITS",
             "ROTATION_UNITS",
         ),
+        toolbox_inputs={n: number_shadow(0) for n in ("X", "Y", "Z", "R_R", "R_P", "R_Y")},
     )
 
     add_blockly_block(
