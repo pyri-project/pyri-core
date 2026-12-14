@@ -336,7 +336,7 @@ def test_sleep_runs_full_time():
     runner = PyriSandboxActionRunner()
     t0 = time.monotonic()
     runner.sleep(0.2)
-    assert time.monotonic() - t0 >= 0.19
+    assert time.monotonic() - t0 >= 0.15  # Windows clocks tick every ~16 ms
     runner.sleep(0)
     runner.sleep(-1)
 
@@ -361,7 +361,7 @@ def test_time_wait_wakes_on_abort():
 def test_time_wait_without_action_runner():
     t0 = time.monotonic()
     time_wait(0.2)
-    assert time.monotonic() - t0 >= 0.19
+    assert time.monotonic() - t0 >= 0.15  # Windows clocks tick every ~16 ms
 
 
 def test_failure_stops_other_actions():
