@@ -437,6 +437,20 @@ Parameters:
 
 Return (number): The condition number
 
+### linalg_mat_inv_cond
+
+    linalg_mat_inv_cond(matrix)
+
+Compute the inverse condition number of a matrix: the ratio of its smallest and largest singular values (numpy's
+`cond` with `p=-2`), the form usually used in robotics. It is 1 for a perfectly conditioned matrix and goes to 0
+as the matrix becomes singular, for example a robot Jacobian near a singularity.
+
+Parameters:
+
+* matrix (matrix): The matrix
+
+Return (number): The inverse condition number, from 0 to 1
+
 ### linalg_mean
 
     linalg_mean(a)

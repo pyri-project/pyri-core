@@ -918,6 +918,21 @@ def linalg_mat_cond(matrix):
     return float(np.linalg.cond(matrix))
 
 
+def linalg_mat_inv_cond(matrix):
+    """
+    Compute the inverse condition number of a matrix: the ratio of its smallest and largest singular values (numpy's
+    `cond` with `p=-2`), the form usually used in robotics. It is 1 for a perfectly conditioned matrix and goes to 0
+    as the matrix becomes singular, for example a robot Jacobian near a singularity.
+
+    Parameters:
+
+    * matrix (matrix): The matrix
+
+    Return (number): The inverse condition number, from 0 to 1
+    """
+    return float(np.linalg.cond(matrix, -2))
+
+
 def linalg_mean(a):
     """
     Compute the mean of a vector, or the mean of the rows of a matrix (for example the centroid of points stored
@@ -2004,6 +2019,7 @@ def _get_sandbox_functions():
         "linalg_interpolate": linalg_interpolate,
         "linalg_mat_rank": linalg_mat_rank,
         "linalg_mat_cond": linalg_mat_cond,
+        "linalg_mat_inv_cond": linalg_mat_inv_cond,
         "linalg_mean": linalg_mean,
         "linalg_std": linalg_std,
         "linalg_mat_lstsq": linalg_mat_lstsq,

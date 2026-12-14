@@ -99,6 +99,12 @@ def test_rank_cond_lstsq():
     assert sf.linalg_mat_rank(np.eye(3)) == 3
     assert sf.linalg_mat_rank([[1, 2], [2, 4]]) == 1
     assert sf.linalg_mat_cond(np.diag([1.0, 100.0])) == pytest.approx(100)
+    assert sf.linalg_mat_inv_cond(np.diag([1.0, 100.0])) == pytest.approx(0.01)
+    assert sf.linalg_mat_inv_cond(np.eye(3)) == pytest.approx(1)
+    assert sf.linalg_mat_inv_cond([[1, 2], [2, 4]]) == pytest.approx(0, abs=1e-12)
+    # Not square: a 6 x 7 Jacobian
+    J = np.random.default_rng(0).normal(size=(6, 7))
+    assert sf.linalg_mat_inv_cond(J) == pytest.approx(1 / sf.linalg_mat_cond(J))
     # Fit y = 2x + 1 to points
     x = np.array([0.0, 1.0, 2.0, 3.0])
     A = np.column_stack([x, np.ones(4)])
