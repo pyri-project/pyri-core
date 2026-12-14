@@ -142,7 +142,7 @@ def linalg_fill_matrix(m, n, value):
     return np.full((m, n), value, dtype=np.float64)
 
 
-def linalg_mat_transpose(matrix):
+def linalg_matrix_transpose(matrix):
     """
     Compute transpose of matrix
 
@@ -156,7 +156,7 @@ def linalg_mat_transpose(matrix):
     return np.transpose(matrix)
 
 
-def linalg_mat_inv(matrix):
+def linalg_matrix_inv(matrix):
     """
     Compute multiplicative inverse of matrix
 
@@ -184,7 +184,7 @@ def linalg_negative(a):
     return np.negative(a)
 
 
-def linalg_mat_det(matrix):
+def linalg_matrix_det(matrix):
     """
     Compute determinant of matrix
 
@@ -198,7 +198,7 @@ def linalg_mat_det(matrix):
     return np.linalg.det(matrix)
 
 
-def linalg_mat_conj(matrix):
+def linalg_matrix_conj(matrix):
     """
     Compute conjugate transpose of matrix
 
@@ -212,7 +212,7 @@ def linalg_mat_conj(matrix):
     return np.conjugate(matrix).T
 
 
-def linalg_mat_eigenvalues(matrix):
+def linalg_matrix_eigenvalues(matrix):
     """
     Compute eigenvalues of matrix
 
@@ -226,7 +226,7 @@ def linalg_mat_eigenvalues(matrix):
     return np.linalg.eigvals(matrix)
 
 
-def linalg_mat_eigenvectors(matrix):
+def linalg_matrix_eigenvectors(matrix):
     """
     Compute eigenvectors of matrix
 
@@ -305,7 +305,7 @@ def linalg_argmax(a):
     return x
 
 
-def linalg_mat_pinv(matrix):
+def linalg_matrix_pinv(matrix):
     """
     Compute Moore-Penrose pseudo-inverse of matrix
 
@@ -319,7 +319,7 @@ def linalg_mat_pinv(matrix):
     return np.linalg.pinv(matrix)
 
 
-def linalg_mat_trace(matrix):
+def linalg_matrix_trace(matrix):
     """
     Compute the trace of matrix
 
@@ -333,7 +333,7 @@ def linalg_mat_trace(matrix):
     return np.trace(matrix)
 
 
-def linalg_mat_diag(matrix):
+def linalg_matrix_diag(matrix):
     """
     Compute the diagonal of matrix
 
@@ -394,7 +394,7 @@ def linalg_multiply(a):
     return np.prod(a)
 
 
-def linalg_mat_add(a, b):
+def linalg_matrix_add(a, b):
     """
     Add two matrices
 
@@ -409,7 +409,7 @@ def linalg_mat_add(a, b):
     return np.add(a, b)
 
 
-def linalg_mat_subtract(a, b):
+def linalg_matrix_subtract(a, b):
     """
     Subtract two matrices
 
@@ -424,7 +424,7 @@ def linalg_mat_subtract(a, b):
     return np.subtract(a, b)
 
 
-def linalg_mat_multiply(a, b):
+def linalg_matrix_multiply(a, b):
     """
     Multiply two matrices
 
@@ -535,7 +535,7 @@ def linalg_cross(a, b):
     return np.cross(a, b)
 
 
-def linalg_mat_solve(A, b):
+def linalg_matrix_solve(A, b):
     """
     Solve Ax = b for x, given A and b
 
@@ -891,7 +891,7 @@ def linalg_interpolate(a, b, t):
     return float(res) if np.ndim(res) == 0 else res
 
 
-def linalg_mat_rank(matrix):
+def linalg_matrix_rank(matrix):
     """
     Compute the rank of a matrix: the number of linearly independent rows or columns
 
@@ -904,7 +904,7 @@ def linalg_mat_rank(matrix):
     return int(np.linalg.matrix_rank(matrix))
 
 
-def linalg_mat_cond(matrix):
+def linalg_matrix_cond(matrix):
     """
     Compute the condition number of a matrix: the ratio of its largest and smallest singular values. Large values
     mean the matrix is close to singular, for example a robot Jacobian near a singularity.
@@ -918,7 +918,7 @@ def linalg_mat_cond(matrix):
     return float(np.linalg.cond(matrix))
 
 
-def linalg_mat_inv_cond(matrix):
+def linalg_matrix_inv_cond(matrix):
     """
     Compute the inverse condition number of a matrix: the ratio of its smallest and largest singular values (numpy's
     `cond` with `p=-2`), the form usually used in robotics. It is 1 for a perfectly conditioned matrix and goes to 0
@@ -963,7 +963,7 @@ def linalg_std(a):
     return float(res) if np.ndim(res) == 0 else res
 
 
-def linalg_mat_lstsq(A, b):
+def linalg_matrix_lstsq(A, b):
     """
     Solve Ax = b for x in the least squares sense: the x that minimizes the length of (Ax - b). Use this when there
     are more equations than unknowns, for example fitting to measurements.
@@ -1968,33 +1968,33 @@ def _get_sandbox_functions():
         "linalg_matrix": linalg_matrix,
         "linalg_fill_vector": linalg_fill_vector,
         "linalg_fill_matrix": linalg_fill_matrix,
-        "linalg_mat_transpose": linalg_mat_transpose,
-        "linalg_mat_inv": linalg_mat_inv,
+        "linalg_matrix_transpose": linalg_matrix_transpose,
+        "linalg_matrix_inv": linalg_matrix_inv,
         "linalg_negative": linalg_negative,
-        "linalg_mat_det": linalg_mat_det,
-        "linalg_mat_conj": linalg_mat_conj,
-        "linalg_mat_eigenvalues": linalg_mat_eigenvalues,
-        "linalg_mat_eigenvectors": linalg_mat_eigenvectors,
+        "linalg_matrix_det": linalg_matrix_det,
+        "linalg_matrix_conj": linalg_matrix_conj,
+        "linalg_matrix_eigenvalues": linalg_matrix_eigenvalues,
+        "linalg_matrix_eigenvectors": linalg_matrix_eigenvectors,
         "linalg_min": linalg_min,
         "linalg_max": linalg_max,
         "linalg_argmin": linalg_argmin,
         "linalg_argmax": linalg_argmax,
-        "linalg_mat_pinv": linalg_mat_pinv,
-        "linalg_mat_trace": linalg_mat_trace,
-        "linalg_mat_diag": linalg_mat_diag,
+        "linalg_matrix_pinv": linalg_matrix_pinv,
+        "linalg_matrix_trace": linalg_matrix_trace,
+        "linalg_matrix_diag": linalg_matrix_diag,
         "linalg_hat": linalg_hat,
         "linalg_sum": linalg_sum,
         "linalg_multiply": linalg_multiply,
-        "linalg_mat_add": linalg_mat_add,
-        "linalg_mat_subtract": linalg_mat_subtract,
-        "linalg_mat_multiply": linalg_mat_multiply,
+        "linalg_matrix_add": linalg_matrix_add,
+        "linalg_matrix_subtract": linalg_matrix_subtract,
+        "linalg_matrix_multiply": linalg_matrix_multiply,
         "linalg_elem_add": linalg_elem_add,
         "linalg_elem_subtract": linalg_elem_subtract,
         "linalg_elem_multiply": linalg_elem_multiply,
         "linalg_elem_divide": linalg_elem_divide,
         "linalg_dot": linalg_dot,
         "linalg_cross": linalg_cross,
-        "linalg_mat_solve": linalg_mat_solve,
+        "linalg_matrix_solve": linalg_matrix_solve,
         "linalg_vector_get_elem": linalg_vector_get_elem,
         "linalg_vector_set_elem": linalg_vector_set_elem,
         "linalg_vector_len": linalg_vector_len,
@@ -2017,12 +2017,12 @@ def _get_sandbox_functions():
         "linalg_matrix_set_column": linalg_matrix_set_column,
         "linalg_clip": linalg_clip,
         "linalg_interpolate": linalg_interpolate,
-        "linalg_mat_rank": linalg_mat_rank,
-        "linalg_mat_cond": linalg_mat_cond,
-        "linalg_mat_inv_cond": linalg_mat_inv_cond,
+        "linalg_matrix_rank": linalg_matrix_rank,
+        "linalg_matrix_cond": linalg_matrix_cond,
+        "linalg_matrix_inv_cond": linalg_matrix_inv_cond,
         "linalg_mean": linalg_mean,
         "linalg_std": linalg_std,
-        "linalg_mat_lstsq": linalg_mat_lstsq,
+        "linalg_matrix_lstsq": linalg_matrix_lstsq,
         "global_variable_get": global_variable_get,
         "global_variable_set": global_variable_set,
         "global_variable_add": global_variable_add,

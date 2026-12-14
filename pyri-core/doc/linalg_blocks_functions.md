@@ -160,9 +160,9 @@ Return (array): [m,n] size of matrix
 
 The Unary Operations block supports many unary operations, selected using the drop down list. The selected operation expands to one of the sandbox functions below:
 
-### linalg_mat_transpose
+### linalg_matrix_transpose
 
-    linalg_mat_transpose(matrix)
+    linalg_matrix_transpose(matrix)
 
 Compute transpose of matrix
 
@@ -172,9 +172,9 @@ Parameters:
 
 Return (matrix): The transpose of the matrix
 
-### linalg_mat_inv
+### linalg_matrix_inv
 
-    linalg_mat_inv(matrix)
+    linalg_matrix_inv(matrix)
 
 Compute multiplicative inverse of matrix
 
@@ -196,9 +196,9 @@ Parameters:
 
 Return (array or matrix): The negated input
 
-### linalg_mat_det
+### linalg_matrix_det
 
-    linalg_mat_det(matrix)
+    linalg_matrix_det(matrix)
 
 Compute determinant of matrix
 
@@ -208,9 +208,9 @@ Parameters:
 
 Return (number): The determinant of the matrix
 
-### linalg_mat_conj
+### linalg_matrix_conj
 
-    linalg_mat_conj(matrix)
+    linalg_matrix_conj(matrix)
 
 Compute conjugate transpose of matrix
 
@@ -220,9 +220,9 @@ Parameters:
 
 Return (matrix): The conjugate of the matrix
 
-### linalg_mat_eigenvalues
+### linalg_matrix_eigenvalues
 
-    linalg_mat_eigenvalues(matrix)
+    linalg_matrix_eigenvalues(matrix)
 
 Compute eigenvalues of matrix
 
@@ -232,9 +232,9 @@ Parameters:
 
 Return (array): The eigenvalues of the matrix
 
-### linalg_mat_eigenvectors
+### linalg_matrix_eigenvectors
 
-    linalg_mat_eigenvectors(matrix)
+    linalg_matrix_eigenvectors(matrix)
 
 Compute eigenvectors of matrix
 
@@ -292,9 +292,9 @@ Parameters:
 
 Return (number or array): The minimum value indices
 
-### linalg_mat_pinv
+### linalg_matrix_pinv
 
-    linalg_mat_pinv(matrix)
+    linalg_matrix_pinv(matrix)
 
 Compute Moore-Penrose pseudo-inverse of matrix
 
@@ -304,9 +304,9 @@ Parameters:
 
 Return (matrix): The inverse of the matrix
 
-### linalg_mat_trace
+### linalg_matrix_trace
 
-    linalg_mat_trace(matrix)
+    linalg_matrix_trace(matrix)
 
 Compute the trace of matrix
 
@@ -316,9 +316,9 @@ Parameters:
 
 Return (number): The trace of the matrix
 
-### linalg_mat_diag
+### linalg_matrix_diag
 
-    linalg_mat_diag(matrix)
+    linalg_matrix_diag(matrix)
 
 Compute the diagonal of matrix
 
@@ -412,9 +412,9 @@ Parameters:
 
 Return (array or matrix): The elementwise square roots
 
-### linalg_mat_rank
+### linalg_matrix_rank
 
-    linalg_mat_rank(matrix)
+    linalg_matrix_rank(matrix)
 
 Compute the rank of a matrix: the number of linearly independent rows or columns
 
@@ -424,9 +424,9 @@ Parameters:
 
 Return (int): The rank
 
-### linalg_mat_cond
+### linalg_matrix_cond
 
-    linalg_mat_cond(matrix)
+    linalg_matrix_cond(matrix)
 
 Compute the condition number of a matrix: the ratio of its largest and smallest singular values. Large values
 mean the matrix is close to singular, for example a robot Jacobian near a singularity.
@@ -437,9 +437,9 @@ Parameters:
 
 Return (number): The condition number
 
-### linalg_mat_inv_cond
+### linalg_matrix_inv_cond
 
-    linalg_mat_inv_cond(matrix)
+    linalg_matrix_inv_cond(matrix)
 
 Compute the inverse condition number of a matrix: the ratio of its smallest and largest singular values (numpy's
 `cond` with `p=-2`), the form usually used in robotics. It is 1 for a perfectly conditioned matrix and goes to 0
@@ -483,9 +483,9 @@ Return (number or array): The standard deviation of the vector, or of each colum
 
 The Binary Operations block supports many binary operations, selected using the drop down list. The selected operation expands to one of the sandbox functions below:
 
-### linalg_mat_add
+### linalg_matrix_add
 
-    linalg_mat_add(a, b)
+    linalg_matrix_add(a, b)
 
 Add two matrices
 
@@ -496,9 +496,9 @@ b (matrix): The second matrix
 
 Return (matrix): The sum of the two matrices
 
-### linalg_mat_subtract
+### linalg_matrix_subtract
 
-    linalg_mat_subtract(a, b)
+    linalg_matrix_subtract(a, b)
 
 Subtract two matrices
 
@@ -509,9 +509,9 @@ b (matrix): The second matrix
 
 Return (matrix): The result of (a-b)
 
-### linalg_mat_multiply
+### linalg_matrix_multiply
 
-    linalg_mat_multiply(a, b)
+    linalg_matrix_multiply(a, b)
 
 Multiply two matrices
 
@@ -600,9 +600,9 @@ b (array: The second operand
 
 Return (array): The result of a cross b
 
-### linalg_mat_solve
+### linalg_matrix_solve
 
-    linalg_mat_solve(A, b)
+    linalg_matrix_solve(A, b)
 
 Solve Ax = b for x, given A and b
 
@@ -639,9 +639,9 @@ Parameters:
 
 Return (number): The angle in radians
 
-### linalg_mat_lstsq
+### linalg_matrix_lstsq
 
-    linalg_mat_lstsq(A, b)
+    linalg_matrix_lstsq(A, b)
 
 Solve Ax = b for x in the least squares sense: the x that minimizes the length of (Ax - b). Use this when there
 are more equations than unknowns, for example fitting to measurements.
