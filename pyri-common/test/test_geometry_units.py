@@ -1,0 +1,99 @@
+"""The geometry sandbox functions that take units: geometry_joint_pose_new and geometry_pose_new_with_units"""
+
+import numpy as np
+import pytest
+import RobotRaconteur as RR
+from RobotRaconteurCompanion.StdRobDef import RegisterStdRobDefServiceTypes
+
+from pyri.sandbox_context import PyriSandboxContext
+from pyri.sandbox_functions import sandbox_functions as sf
+
+
+@pytest.fixture
+def sandbox_node():
+    node = RR.RobotRaconteurNode()
+    node.Init()
+    RegisterStdRobDefServiceTypes(node)
+    old_node = PyriSandboxContext.node
+    PyriSandboxContext.node = node
+    try:
+        yield node
+    finally:
+        PyriSandboxContext.node = old_node
+        node.Shutdown()
+
+
+def test_joint_pose_new_degrees():
+    np.testing.assert_allclose(
+        sf.geometry_joint_pose_new("0, 90, -45, 0, 30, 0", "degrees"),
+        np.deg2rad([0, 90, -45, 0, 30, 0]),
+    )
+
+
+def test_joint_pose_new_radians_list_and_brackets():
+    assert sf.geometry_joint_pose_new("[0.5, -1, 2]", "radians") == [0.5, -1.0, 2.0]
+    assert sf.geometry_joint_pose_new([0.5, -1, 2], "RADIANS") == [0.5, -1.0, 2.0]
+
+
+def test_joint_pose_new_invalid():
+    with pytest.raises(AssertionError, match="numbers separated by commas"):
+        sf.geometry_joint_pose_new("1, a", "degrees")
+    with pytest.raises(AssertionError, match="Invalid angle units"):
+        sf.geometry_joint_pose_new("1, 2", "gradians")
+
+
+@pytest.mark.parametrize(
+    "translation_units,rotation_units,args",
+    [
+        ("meters", "radians", (0.1, 0.2, 0.3, np.pi / 2, 0.1, -0.2)),
+        ("millimeters", "degrees", (100, 200, 300, 90, np.rad2deg(0.1), np.rad2deg(-0.2))),
+        ("millimeters", "radians", (100, 200, 300, np.pi / 2, 0.1, -0.2)),
+        ("meters", "degrees", (0.1, 0.2, 0.3, 90, np.rad2deg(0.1), np.rad2deg(-0.2))),
+    ],
+)
+def test_pose_new_with_units(sandbox_node, translation_units, rotation_units, args):
+    pose = sf.geometry_pose_new_with_units(*args, translation_units, rotation_units)
+    expected = sf.geometry_pose_new(0.1, 0.2, 0.3, np.pi / 2, 0.1, -0.2)
+    for c in ("X", "Y", "Z", "R_R", "R_P", "R_Y"):
+        assert sf.geometry_pose_component_get(pose, c) == pytest.approx(sf.geometry_pose_component_get(expected, c)), c
+
+
+def test_pose_new_with_units_invalid(sandbox_node):
+    with pytest.raises(AssertionError, match="Invalid translation units"):
+        sf.geometry_pose_new_with_units(1, 2, 3, 0, 0, 0, "inches", "degrees")
+    with pytest.raises(AssertionError, match="Invalid rotation units"):
+        sf.geometry_pose_new_with_units(1, 2, 3, 0, 0, 0, "meters", "turns")
+
+
+def test_joint_pose_get_round_trip():
+    joints = sf.geometry_joint_pose_new("0, 90, -45, 0, 30, 0", "degrees")
+    np.testing.assert_allclose(sf.geometry_joint_pose_get(joints, "degrees"), [0, 90, -45, 0, 30, 0], atol=1e-12)
+    np.testing.assert_allclose(sf.geometry_joint_pose_get(joints, "radians"), joints)
+
+
+def test_joint_pose_get_invalid():
+    with pytest.raises(AssertionError, match="Invalid angle units"):
+        sf.geometry_joint_pose_get([0.0, 1.0], "gradians")
+
+
+@pytest.mark.parametrize("translation_units", ["meters", "millimeters"])
+@pytest.mark.parametrize("rotation_units", ["degrees", "radians"])
+def test_pose_component_get_with_units_round_trip(sandbox_node, translation_units, rotation_units):
+    values = {"X": 100.0, "Y": -200.0, "Z": 300.0, "R_R": 30.0, "R_P": -20.0, "R_Y": 45.0}
+    if translation_units == "meters":
+        values.update(X=0.1, Y=-0.2, Z=0.3)
+    if rotation_units == "radians":
+        values.update(R_R=0.5, R_P=-0.3, R_Y=0.7)
+    pose = sf.geometry_pose_new_with_units(*values.values(), translation_units, rotation_units)
+    for c, v in values.items():
+        assert sf.geometry_pose_component_get_with_units(pose, c, translation_units, rotation_units) == pytest.approx(
+            v
+        ), c
+
+
+def test_pose_component_get_with_units_invalid(sandbox_node):
+    pose = sf.geometry_pose_new(0.1, 0.2, 0.3, 0, 0, 0)
+    with pytest.raises(AssertionError, match="Invalid translation units"):
+        sf.geometry_pose_component_get_with_units(pose, "X", "inches", "degrees")
+    with pytest.raises(AssertionError, match="Invalid pose component"):
+        sf.geometry_pose_component_get_with_units(pose, "W", "meters", "degrees")

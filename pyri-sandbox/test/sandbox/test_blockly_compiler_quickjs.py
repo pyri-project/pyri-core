@@ -165,3 +165,83 @@ def test_name_picker_field_compiles_as_text():
         assert out == 'def my_procedure():\n  global_variable_set("pose2", (global_variable_get("pose1")))\n'
     finally:
         compiler.close()
+
+
+def _print_value_procedure(value_block):
+    return _procedure({"type": "text_print", "id": "print", "inputs": {"TEXT": {"block": value_block}}})
+
+
+def _number(block_id, value):
+    return {"block": {"type": "math_number", "id": block_id, "fields": {"NUM": value}}}
+
+
+def test_pose_new_with_units_block():
+    """The pose block with units passes the translation and rotation units dropdowns to the sandbox function"""
+    src = _print_value_procedure(
+        {
+            "type": "geometry_pose_new_with_units",
+            "id": "pose",
+            "fields": {"TRANSLATION_UNITS": "millimeters", "ROTATION_UNITS": "degrees"},
+            "inputs": {
+                "X": _number("x", 100),
+                "Y": _number("y", 200),
+                "Z": _number("z", 300),
+                "R_R": _number("r", 90),
+                "R_P": _number("p", 0),
+                "R_Y": _number("w", 45),
+            },
+        }
+    )
+    pysrc = BlocklyCompiler().compile("my_procedure", src)
+    assert 'print(geometry_pose_new_with_units(100, 200, 300, 90, 0, 45, "millimeters", "degrees"))' in pysrc, pysrc
+
+
+def test_joint_pose_new_block():
+    """The joint pose block passes the angles text and the units dropdown to the sandbox function"""
+    src = _print_value_procedure(
+        {
+            "type": "geometry_joint_pose_new",
+            "id": "joints",
+            "fields": {"JOINT_POSITION": "0, 90, -45, 0, 30, 0", "UNITS": "degrees"},
+        }
+    )
+    pysrc = BlocklyCompiler().compile("my_procedure", src)
+    assert 'print(geometry_joint_pose_new("0, 90, -45, 0, 30, 0", "degrees"))' in pysrc, pysrc
+
+
+def test_joint_pose_get_block():
+    """The joint pose angles block passes the joint position and the units dropdown to the sandbox function"""
+    src = _print_value_procedure(
+        {
+            "type": "geometry_joint_pose_get",
+            "id": "angles",
+            "fields": {"UNITS": "degrees"},
+            "inputs": {
+                "JOINT_POSITION": {
+                    "block": {
+                        "type": "geometry_joint_pose_new",
+                        "id": "joints",
+                        "fields": {"JOINT_POSITION": "0, 90", "UNITS": "degrees"},
+                    }
+                }
+            },
+        }
+    )
+    pysrc = BlocklyCompiler().compile("my_procedure", src)
+    assert 'print(geometry_joint_pose_get((geometry_joint_pose_new("0, 90", "degrees")), "degrees"))' in pysrc, pysrc
+
+
+def test_pose_component_get_with_units_block():
+    """The pose component block with units passes the component and both units dropdowns to the sandbox function"""
+    src = _print_value_procedure(
+        {
+            "type": "geometry_pose_component_get_with_units",
+            "id": "get",
+            "fields": {"COMPONENT": "R_P", "TRANSLATION_UNITS": "millimeters", "ROTATION_UNITS": "degrees"},
+            "inputs": {"POSE": {"block": {"type": "variables_get", "id": "v", "fields": {"VAR": {"id": "pose_var"}}}}},
+        }
+    )
+    src = json.loads(src)
+    src["variables"] = [{"name": "pose", "id": "pose_var"}]
+    pysrc = BlocklyCompiler().compile("my_procedure", json.dumps(src))
+    assert 'print(geometry_pose_component_get_with_units(pose, "R_P", "millimeters", "degrees"))' in pysrc, pysrc

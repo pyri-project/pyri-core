@@ -1133,6 +1133,103 @@ def geometry_radians_to_degrees(value):
     return _convert_angles(value, np.rad2deg)
 
 
+_LENGTH_UNIT_SCALES = {"meters": 1.0, "millimeters": 0.001}
+_ANGLE_UNIT_SCALES = {"radians": 1.0, "degrees": np.pi / 180.0}
+
+
+def _unit_scale(units, scales, what):
+    assert isinstance(units, str) and units.lower() in scales, (
+        f"Invalid {what} units {units!r}: must be one of {', '.join(repr(u) for u in scales)}"
+    )
+    return scales[units.lower()]
+
+
+def geometry_joint_pose_new(joint_position: str, units: str):
+    """
+    Create a new joint pose (joint position) from angles in radians or degrees. The result is in radians, the
+    units robot joint positions use.
+
+    Parameters:
+
+    * joint_position (str or array): The joint angles, as a list or as text separated by commas such as
+      `"0, 90, -45, 0, 30, 0"`
+    * units (str): The units of the angles: `degrees` or `radians`
+
+    Return (array): The joint position in radians
+    """
+    scale = _unit_scale(units, _ANGLE_UNIT_SCALES, "angle")
+    if isinstance(joint_position, str):
+        text = joint_position.strip().strip("[]")
+        try:
+            values = [float(v) for v in text.split(",") if v.strip()]
+        except ValueError:
+            assert False, f"Invalid joint position {joint_position!r}: must be numbers separated by commas"
+    else:
+        values = joint_position
+    a = np.asarray(values, dtype=np.float64).reshape(-1)
+    return (a * scale).tolist()
+
+
+def geometry_pose_new_with_units(x, y, z, r_r, r_p, r_y, translation_units: str, rotation_units: str):
+    """
+    Create a new pose using XYZ-RPY format, with translation in meters or millimeters and roll, pitch and yaw in
+    degrees or radians. The pose is stored in meters and radians.
+
+    Parameters:
+
+    * x (float): X position
+    * y (float): Y position
+    * z (float): Z position
+    * r_r (float): Roll
+    * r_p (float): Pitch
+    * r_y (float): Yaw
+    * translation_units (str): The units of x, y and z: `meters` or `millimeters`
+    * rotation_units (str): The units of roll, pitch and yaw: `degrees` or `radians`
+
+    Return (Pose): Pose named array
+    """
+    t = _unit_scale(translation_units, _LENGTH_UNIT_SCALES, "translation")
+    r = _unit_scale(rotation_units, _ANGLE_UNIT_SCALES, "rotation")
+    return geometry_pose_new(x * t, y * t, z * t, r_r * r, r_p * r, r_y * r)
+
+
+def geometry_joint_pose_get(joint_position, units: str):
+    """
+    Get the angles of a joint pose (joint position) in degrees or radians. Joint poses are stored in radians.
+
+    Parameters:
+
+    * joint_position (array): The joint position in radians, such as a joint pose global or the robot's
+      joint position
+    * units (str): The units to return the angles in: `degrees` or `radians`
+
+    Return (array): The joint angles in the selected units
+    """
+    scale = _unit_scale(units, _ANGLE_UNIT_SCALES, "angle")
+    a = np.asarray(joint_position, dtype=np.float64).reshape(-1)
+    return (a / scale).tolist()
+
+
+def geometry_pose_component_get_with_units(pose, component_name: str, translation_units: str, rotation_units: str):
+    """
+    Get an XYZ-RPY component of a pose, with x, y and z in meters or millimeters and roll, pitch and yaw in
+    degrees or radians. The units that do not apply to the component are not used.
+
+    Parameters:
+
+    * pose (Pose): The pose
+    * component_name (str): The component to get. May be `X`, `Y`, `Z`, `R_R`, `R_P`, or `R_Y`
+    * translation_units (str): The units of x, y and z: `meters` or `millimeters`
+    * rotation_units (str): The units of roll, pitch and yaw: `degrees` or `radians`
+
+    Return (float): The pose value in the selected units
+    """
+    t = _unit_scale(translation_units, _LENGTH_UNIT_SCALES, "translation")
+    r = _unit_scale(rotation_units, _ANGLE_UNIT_SCALES, "rotation")
+    value = geometry_pose_component_get(pose, component_name)
+    return value / (r if component_name.startswith("R_") else t)
+
+
 def proc_result_get():
     """
     Return the current procedure result. This result is used
@@ -1227,6 +1324,10 @@ def _get_sandbox_functions():
         "global_variable_query_count": global_variable_query_count,
         "global_variables_with_tag": global_variables_with_tag,
         "geometry_pose_new": geometry_pose_new,
+        "geometry_pose_new_with_units": geometry_pose_new_with_units,
+        "geometry_joint_pose_new": geometry_joint_pose_new,
+        "geometry_joint_pose_get": geometry_joint_pose_get,
+        "geometry_pose_component_get_with_units": geometry_pose_component_get_with_units,
         "geometry_pose_component_get": geometry_pose_component_get,
         "geometry_pose_component_set": geometry_pose_component_set,
         "geometry_pose_multiply": geometry_pose_multiply,
