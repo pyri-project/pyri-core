@@ -154,7 +154,57 @@ def test_pick():
 Its arguments are the options above: `path`, `device_manager_url` (`None` for no devices), `with_stored`,
 `restricted`, `strict`, `timeout`, and `print_func` and `warning_func` to collect the output. Each `call` is a run of its
 own (its device actions end with it), and returns the result code; the context variables are shared by the session's
-calls. Call it from the thread that entered the `with` block.
+calls. `printed` has the output of the procedures' `print()`, one entry per call of `print()`. Call it from the thread
+that entered the `with` block. Only one session can be open at a time in a process.
+
+### pytest
+
+pyri-sandbox installs a pytest plugin with a `pyri_run` fixture: a `PyriLocalRun` session for the test, closed after
+it.
+
+```python
+def test_pick(pyri_run):
+    assert pyri_run.call("pick", "3") == "PICKED"
+    assert pyri_run.printed == ["picked 3"]
+```
+
+Set the folders and the other options in the pytest configuration, for example in `pyproject.toml`:
+
+```toml
+[tool.pytest.ini_options]
+pyri_path = ["my_cell"]          # relative to this file
+pyri_no_devices = true           # or pyri_device_manager_url = "rr+tcp://..."
+```
+
+The settings are `pyri_path`, `pyri_device_manager_url`, `pyri_no_devices`, `pyri_with_stored`, `pyri_restricted`
+and `pyri_strict`. The command line options `--pyri-path` (repeatable), `--pyri-device-manager-url`,
+`--pyri-no-devices`, `--pyri-with-stored`, `--pyri-restricted` and `--pyri-strict` override them, so the same tests
+can run without devices on a laptop and against a cell with `--pyri-device-manager-url`.
+
+One test can change the settings with a marker, which takes the arguments of `PyriLocalRun` (`path`,
+`device_manager_url`, `with_stored`, `restricted`, `strict`, `timeout`):
+
+```python
+import pytest
+
+
+@pytest.mark.pyri_run(restricted=True)
+def test_pick_restricted(pyri_run):
+    assert pyri_run.call("pick", "3") == "PICKED"
+```
+
+`pyri_run_factory` opens a session with other settings, for example to run a test both ways. Opening a session
+closes the one the test had open:
+
+```python
+@pytest.mark.parametrize("restricted", [False, True])
+def test_pick(pyri_run_factory, restricted):
+    r = pyri_run_factory(restricted=restricted)
+    assert r.call("pick", "3") == "PICKED"
+```
+
+pyri-run's warnings, such as a procedure the sandbox would refuse, are `PyriRunWarning` warnings in pytest's
+warnings summary. `-W error::pyri.sandbox.local_run.PyriRunWarning` (or `--pyri-strict`) makes them fail the test.
 
 ### Running a user module as a script
 

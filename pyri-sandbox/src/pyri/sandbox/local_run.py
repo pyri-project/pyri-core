@@ -75,6 +75,11 @@ class PyriRunError(Exception):
     """A problem with the command or the folders, such as a procedure that isn't found"""
 
 
+class PyriRunWarning(UserWarning):
+    """A pyri-run warning, such as a procedure the sandbox would refuse (the pytest fixture issues them as Python
+    warnings)"""
+
+
 def search_path(path: Optional[Sequence] = None, first: Optional[Sequence] = None) -> List[Path]:
     """The folder roots, in the order names are looked up: first (such as the root of a file given on the command
     line), then path, then the PYRI_PATH environment variable (os.pathsep separated). If neither path nor PYRI_PATH
@@ -115,7 +120,8 @@ class PyriLocalRun:
     * timeout: seconds to wait for the device manager
 
     The session's context_vars are shared by all its calls. Each call is a run of its own: its device actions end
-    with it, and its result code is last_result.
+    with it, and its result code is last_result. printed has the output of all the calls' print(), one entry per call
+    of print(); clear it between calls if needed.
     """
 
     def __init__(
@@ -138,7 +144,8 @@ class PyriLocalRun:
         self.with_stored = with_stored
         self.restricted = restricted
         self.strict = strict
-        self._print = print_func or _stdout
+        self._print_func = print_func or _stdout
+        self.printed: List[str] = []
         self._warn = warning_func or _stderr
         self._timeout = timeout
         self._node = None
@@ -151,6 +158,10 @@ class PyriLocalRun:
         self._compiler = None
         self._warned = set()
         self.last_result = None
+
+    def _print(self, text):
+        self.printed.append(text)
+        self._print_func(text)
 
     # Setup
 
