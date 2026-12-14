@@ -398,6 +398,36 @@ Parameters:
 
 Return (Pose): The interpolated pose
 
+## geometry_fit_transform
+
+    geometry_fit_transform(points_a, points_b)
+
+Find the pose that best maps one set of points onto another (least squares rigid transform, the Kabsch
+algorithm). Use this for calibration: points_a are points measured in one frame, such as a fixture or camera
+frame, and points_b are the same points measured in another frame, such as the robot base frame. Then
+geometry_pose_transform_point(pose, a) is approximately b for each pair.
+
+Parameters:
+
+* points_a (matrix): N x 3 matrix, one [x, y, z] point per row, at least 3 points not in a line
+* points_b (matrix): N x 3 matrix, the matching points in the same order
+
+Return (Pose): The pose that maps points_a onto points_b
+
+## geometry_fit_plane
+
+    geometry_fit_plane(points)
+
+Find the plane that best fits a set of points (least squares). The plane is returned as [nx, ny, nz, d]: the
+unit normal n and offset d, so that dot(n, x) = d for points x on the plane. The normal points away from the
+origin when d is not zero.
+
+Parameters:
+
+* points (matrix): N x 3 matrix, one [x, y, z] point per row, at least 3 points not in a line
+
+Return (array): [nx, ny, nz, d]
+
 ## Sandbox Functions without Blocks
 
 These functions connect poses to the `rox` module in PyRI procedures.

@@ -176,6 +176,10 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
                         ["normalize", "NORMALIZE"],
                         ["abs", "ABS"],
                         ["sqrt", "SQRT"],
+                        ["rank", "RANK"],
+                        ["condition number", "COND"],
+                        ["mean", "MEAN"],
+                        ["standard deviation", "STD"],
                     ],
                 },
                 {"type": "input_value", "name": "INPUT"},
@@ -209,6 +213,10 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
                 "NORMALIZE": "linalg_normalize",
                 "ABS": "linalg_abs",
                 "SQRT": "linalg_sqrt",
+                "RANK": "linalg_mat_rank",
+                "COND": "linalg_mat_cond",
+                "MEAN": "linalg_mean",
+                "STD": "linalg_std",
             },
         ),
         sandbox_function_arguments=[
@@ -242,6 +250,7 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
                         ["matrix solve", "MATRIXSOLVE"],
                         ["distance to", "DISTANCE"],
                         ["angle between", "ANGLE"],
+                        ["least squares solve", "LSTSQ"],
                     ],
                 },
                 {"type": "input_value", "name": "B"},
@@ -267,6 +276,7 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
                 "MATRIXSOLVE": "linalg_mat_solve",
                 "DISTANCE": "linalg_distance",
                 "ANGLE": "linalg_angle_between",
+                "LSTSQ": "linalg_mat_lstsq",
             },
         ),
         sandbox_function_arguments=[
@@ -1218,6 +1228,41 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
         },
         sandbox_function=(sandbox_functions.geometry_pose_interpolate, "A", "B", "T"),
         toolbox_inputs={"T": number_shadow(0.5)},
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Geometry",
+        blockly_json={
+            "type": "geometry_fit_transform",
+            "message0": "pose that maps points %1 onto points %2 %3",
+            "args0": [
+                {"type": "input_value", "name": "A"},
+                {"type": "input_value", "name": "B"},
+                {"type": "input_dummy"},
+            ],
+            "output": None,
+            "colour": 230,
+            "tooltip": "Best fit pose between two sets of matching points (N x 3 matrices, one point per row). "
+            "Use for calibration.",
+            "helpUrl": "",
+        },
+        sandbox_function=(sandbox_functions.geometry_fit_transform, "A", "B"),
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Geometry",
+        blockly_json={
+            "type": "geometry_fit_plane",
+            "message0": "plane that fits points %1",
+            "args0": [{"type": "input_value", "name": "POINTS"}],
+            "output": None,
+            "colour": 230,
+            "tooltip": "Best fit plane [nx, ny, nz, d] with dot(n, x) = d, for an N x 3 matrix of points",
+            "helpUrl": "",
+        },
+        sandbox_function=(sandbox_functions.geometry_fit_plane, "POINTS"),
     )
 
     add_blockly_block(

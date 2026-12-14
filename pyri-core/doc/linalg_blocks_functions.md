@@ -412,6 +412,57 @@ Parameters:
 
 Return (array or matrix): The elementwise square roots
 
+### linalg_mat_rank
+
+    linalg_mat_rank(matrix)
+
+Compute the rank of a matrix: the number of linearly independent rows or columns
+
+Parameters:
+
+* matrix (matrix): The matrix
+
+Return (int): The rank
+
+### linalg_mat_cond
+
+    linalg_mat_cond(matrix)
+
+Compute the condition number of a matrix: the ratio of its largest and smallest singular values. Large values
+mean the matrix is close to singular, for example a robot Jacobian near a singularity.
+
+Parameters:
+
+* matrix (matrix): The matrix
+
+Return (number): The condition number
+
+### linalg_mean
+
+    linalg_mean(a)
+
+Compute the mean of a vector, or the mean of the rows of a matrix (for example the centroid of points stored
+one per row)
+
+Parameters:
+
+* a (array or matrix): The input
+
+Return (number or array): The mean of the vector, or the mean row of the matrix
+
+### linalg_std
+
+    linalg_std(a)
+
+Compute the standard deviation of a vector, or of each column of a matrix (for example the spread of repeated
+measurements stored one per row)
+
+Parameters:
+
+* a (array or matrix): The input
+
+Return (number or array): The standard deviation of the vector, or of each column of the matrix
+
 ## Matrix Binary Operations
 
 ![](figures/blocks/linalg_binary_op.png)
@@ -573,6 +624,20 @@ Parameters:
 * b (array): The second vector
 
 Return (number): The angle in radians
+
+### linalg_mat_lstsq
+
+    linalg_mat_lstsq(A, b)
+
+Solve Ax = b for x in the least squares sense: the x that minimizes the length of (Ax - b). Use this when there
+are more equations than unknowns, for example fitting to measurements.
+
+Parameters:
+
+* A (matrix): The matrix
+* b (array): The vector
+
+Return (array): The least squares solution for x
 
 ## linalg_identity
 

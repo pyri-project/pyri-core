@@ -210,6 +210,7 @@ LINALG_NAMES = frozenset(
         "qr",
         "cholesky",
         "matrix_rank",
+        "cond",
         "matrix_power",
     ]
 )

@@ -187,3 +187,36 @@ def test_pose_difference_and_interpolate(sandbox_node):
     assert sf.geometry_pose_distance(b, same) == pytest.approx(0, abs=1e-12)
     with pytest.raises(AssertionError, match="from 0 to 1"):
         sf.geometry_pose_interpolate(a, b, 1.5)
+
+
+def test_fit_transform(sandbox_node):
+    rng = np.random.default_rng(1)
+    pose = sf.geometry_pose_new(0.5, -0.2, 0.3, 0.1, 0.7, -1.2)
+    a = rng.uniform(-1, 1, (6, 3))
+    b = np.array([sf.geometry_pose_transform_point(pose, p) for p in a])
+    fit = sf.geometry_fit_transform(a, b + rng.normal(0, 1e-6, b.shape))
+    assert sf.geometry_pose_distance(fit, pose) < 1e-5
+    assert sf.geometry_pose_rotation_angle(fit, pose) < 1e-5
+    # Mirrored points have no proper rotation fit: the result is still a rotation, not a reflection
+    fit = sf.geometry_fit_transform(a, a * [1, 1, -1])
+    assert np.linalg.det(sf.geometry_pose_get_rotation(fit)) == pytest.approx(1)
+    with pytest.raises(AssertionError, match="in a line"):
+        sf.geometry_fit_transform([[0, 0, 0], [1, 0, 0], [2, 0, 0]], [[0, 0, 0], [1, 0, 0], [2, 0, 0]])
+    with pytest.raises(AssertionError, match="same number"):
+        sf.geometry_fit_transform(a, b[:4])
+
+
+def test_fit_plane():
+    rng = np.random.default_rng(2)
+    n = np.array([1.0, 2.0, 2.0]) / 3
+    d = 0.5
+    # Points on the plane: d * n plus combinations of two directions in the plane
+    u = np.cross(n, [1, 0, 0])
+    u /= np.linalg.norm(u)
+    v = np.cross(n, u)
+    pts = np.array([d * n + s * u + t * v for s, t in rng.uniform(-1, 1, (10, 2))])
+    plane = sf.geometry_fit_plane(pts + rng.normal(0, 1e-7, pts.shape))
+    np.testing.assert_allclose(plane[0:3], n, atol=1e-5)
+    assert plane[3] == pytest.approx(d, abs=1e-5)
+    with pytest.raises(AssertionError, match="one \\[x, y, z\\] point per row"):
+        sf.geometry_fit_plane([1, 2, 3])

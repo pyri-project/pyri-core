@@ -93,3 +93,19 @@ def test_clip_interpolate():
         sf.linalg_clip(1, 2, 0)
     np.testing.assert_allclose(sf.linalg_interpolate([0, 0], [2, 4], 0.25), [0.5, 1])
     assert sf.linalg_interpolate(1, 3, 0.5) == 2.0
+
+
+def test_rank_cond_lstsq():
+    assert sf.linalg_mat_rank(np.eye(3)) == 3
+    assert sf.linalg_mat_rank([[1, 2], [2, 4]]) == 1
+    assert sf.linalg_mat_cond(np.diag([1.0, 100.0])) == pytest.approx(100)
+    # Fit y = 2x + 1 to points
+    x = np.array([0.0, 1.0, 2.0, 3.0])
+    A = np.column_stack([x, np.ones(4)])
+    np.testing.assert_allclose(sf.linalg_mat_lstsq(A, 2 * x + 1), [2, 1])
+
+
+def test_mean_std():
+    assert sf.linalg_mean([1, 2, 3]) == pytest.approx(2)
+    np.testing.assert_allclose(sf.linalg_mean([[0, 0, 0], [2, 4, 6]]), [1, 2, 3])
+    np.testing.assert_allclose(sf.linalg_std([[0, 0, 0], [2, 4, 6]]), [1, 2, 3])

@@ -891,6 +891,78 @@ def linalg_interpolate(a, b, t):
     return float(res) if np.ndim(res) == 0 else res
 
 
+def linalg_mat_rank(matrix):
+    """
+    Compute the rank of a matrix: the number of linearly independent rows or columns
+
+    Parameters:
+
+    * matrix (matrix): The matrix
+
+    Return (int): The rank
+    """
+    return int(np.linalg.matrix_rank(matrix))
+
+
+def linalg_mat_cond(matrix):
+    """
+    Compute the condition number of a matrix: the ratio of its largest and smallest singular values. Large values
+    mean the matrix is close to singular, for example a robot Jacobian near a singularity.
+
+    Parameters:
+
+    * matrix (matrix): The matrix
+
+    Return (number): The condition number
+    """
+    return float(np.linalg.cond(matrix))
+
+
+def linalg_mean(a):
+    """
+    Compute the mean of a vector, or the mean of the rows of a matrix (for example the centroid of points stored
+    one per row)
+
+    Parameters:
+
+    * a (array or matrix): The input
+
+    Return (number or array): The mean of the vector, or the mean row of the matrix
+    """
+    res = np.mean(np.asarray(a, dtype=np.float64), axis=0)
+    return float(res) if np.ndim(res) == 0 else res
+
+
+def linalg_std(a):
+    """
+    Compute the standard deviation of a vector, or of each column of a matrix (for example the spread of repeated
+    measurements stored one per row)
+
+    Parameters:
+
+    * a (array or matrix): The input
+
+    Return (number or array): The standard deviation of the vector, or of each column of the matrix
+    """
+    res = np.std(np.asarray(a, dtype=np.float64), axis=0)
+    return float(res) if np.ndim(res) == 0 else res
+
+
+def linalg_mat_lstsq(A, b):
+    """
+    Solve Ax = b for x in the least squares sense: the x that minimizes the length of (Ax - b). Use this when there
+    are more equations than unknowns, for example fitting to measurements.
+
+    Parameters:
+
+    * A (matrix): The matrix
+    * b (array): The vector
+
+    Return (array): The least squares solution for x
+    """
+    return np.linalg.lstsq(A, b, rcond=None)[0]
+
+
 def global_variable_get(global_name):
     """
     Get the value of a global variable from the global variable table.
@@ -1646,6 +1718,66 @@ def geometry_pose_interpolate(pose_a, pose_b, t):
     return _from_transform(rox.Transform(R, p))
 
 
+def _points_arg(points, what):
+    points = np.asarray(points, dtype=np.float64)
+    assert points.ndim == 2 and points.shape[1] == 3, f"{what} must be a matrix with one [x, y, z] point per row"
+    return points
+
+
+def geometry_fit_transform(points_a, points_b):
+    """
+    Find the pose that best maps one set of points onto another (least squares rigid transform, the Kabsch
+    algorithm). Use this for calibration: points_a are points measured in one frame, such as a fixture or camera
+    frame, and points_b are the same points measured in another frame, such as the robot base frame. Then
+    geometry_pose_transform_point(pose, a) is approximately b for each pair.
+
+    Parameters:
+
+    * points_a (matrix): N x 3 matrix, one [x, y, z] point per row, at least 3 points not in a line
+    * points_b (matrix): N x 3 matrix, the matching points in the same order
+
+    Return (Pose): The pose that maps points_a onto points_b
+    """
+    a = _points_arg(points_a, "points_a")
+    b = _points_arg(points_b, "points_b")
+    assert a.shape == b.shape, "points_a and points_b must have the same number of points"
+    assert a.shape[0] >= 3, "At least 3 points are required"
+    ca = a.mean(axis=0)
+    cb = b.mean(axis=0)
+    H = (a - ca).T @ (b - cb)
+    U, S, Vt = np.linalg.svd(H)
+    assert S[1] > 1e-9 * max(S[0], 1e-300), "The points must not all be in a line"
+    D = np.diag([1.0, 1.0, np.sign(np.linalg.det(Vt.T @ U.T))])
+    R = Vt.T @ D @ U.T
+    p = cb - R @ ca
+    return _from_transform(rox.Transform(R, p))
+
+
+def geometry_fit_plane(points):
+    """
+    Find the plane that best fits a set of points (least squares). The plane is returned as [nx, ny, nz, d]: the
+    unit normal n and offset d, so that dot(n, x) = d for points x on the plane. The normal points away from the
+    origin when d is not zero.
+
+    Parameters:
+
+    * points (matrix): N x 3 matrix, one [x, y, z] point per row, at least 3 points not in a line
+
+    Return (array): [nx, ny, nz, d]
+    """
+    pts = _points_arg(points, "points")
+    assert pts.shape[0] >= 3, "At least 3 points are required"
+    c = pts.mean(axis=0)
+    _, S, Vt = np.linalg.svd(pts - c)
+    assert S[1] > 1e-9 * max(S[0], 1e-300), "The points must not all be in a line"
+    n = Vt[2]
+    d = float(n @ c)
+    if d < 0:
+        n = -n
+        d = -d
+    return np.array([n[0], n[1], n[2], d])
+
+
 def _convert_angles(value, convert):
     a = convert(np.asarray(value, dtype=np.float64))
     return float(a) if a.ndim == 0 else a.tolist()
@@ -1870,6 +2002,11 @@ def _get_sandbox_functions():
         "linalg_matrix_set_column": linalg_matrix_set_column,
         "linalg_clip": linalg_clip,
         "linalg_interpolate": linalg_interpolate,
+        "linalg_mat_rank": linalg_mat_rank,
+        "linalg_mat_cond": linalg_mat_cond,
+        "linalg_mean": linalg_mean,
+        "linalg_std": linalg_std,
+        "linalg_mat_lstsq": linalg_mat_lstsq,
         "global_variable_get": global_variable_get,
         "global_variable_set": global_variable_set,
         "global_variable_add": global_variable_add,
@@ -1913,6 +2050,8 @@ def _get_sandbox_functions():
         "geometry_pose_distance": geometry_pose_distance,
         "geometry_pose_rotation_angle": geometry_pose_rotation_angle,
         "geometry_pose_interpolate": geometry_pose_interpolate,
+        "geometry_fit_transform": geometry_fit_transform,
+        "geometry_fit_plane": geometry_fit_plane,
         "geometry_degrees_to_radians": geometry_degrees_to_radians,
         "geometry_radians_to_degrees": geometry_radians_to_degrees,
         "proc_result_get": proc_result_get,
