@@ -94,8 +94,9 @@ class PyriDatabaseValueFormatPluginFactory:
     def export_value(
         self, format: str, ctx, datatype: str, tags: Tuple[str, ...], value: Any
     ) -> Dict[str, DatabaseValuePart]:
-        """The files of the value: {part name: DatabaseValuePart}, with "main". Raise DatabaseValueFormatError if the
-        value can't be written: it is then written as rr-json"""
+        """The files of the value: {part name: DatabaseValuePart}, with "main". Return None if the format isn't for
+        this value (the next format is used, silently), or raise DatabaseValueFormatError if the value can't be
+        written (the next format is used, with a warning)"""
         raise DatabaseValueFormatError(f"{format} can't export")
 
     def import_value(self, format: str, ctx, parts: Dict[str, bytes], datatype: str) -> Any:

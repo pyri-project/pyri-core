@@ -84,6 +84,8 @@ class ValueCodec:
                 continue
             try:
                 parts = f.factory.export_value(fid, ctx, datatype, tuple(tags), value)
+                if parts is None:
+                    continue  # not for this value
                 dvf.check_parts(parts)
                 if verify:
                     back = f.factory.import_value(fid, ctx, {k: bytes(p.data) for k, p in parts.items()}, datatype)
