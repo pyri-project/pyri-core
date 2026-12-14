@@ -63,3 +63,37 @@ def test_pose_new_with_units_invalid(sandbox_node):
         sf.geometry_pose_new_with_units(1, 2, 3, 0, 0, 0, "inches", "degrees")
     with pytest.raises(AssertionError, match="Invalid rotation units"):
         sf.geometry_pose_new_with_units(1, 2, 3, 0, 0, 0, "meters", "turns")
+
+
+def test_joint_pose_get_round_trip():
+    joints = sf.geometry_joint_pose_new("0, 90, -45, 0, 30, 0", "degrees")
+    np.testing.assert_allclose(sf.geometry_joint_pose_get(joints, "degrees"), [0, 90, -45, 0, 30, 0], atol=1e-12)
+    np.testing.assert_allclose(sf.geometry_joint_pose_get(joints, "radians"), joints)
+
+
+def test_joint_pose_get_invalid():
+    with pytest.raises(AssertionError, match="Invalid angle units"):
+        sf.geometry_joint_pose_get([0.0, 1.0], "gradians")
+
+
+@pytest.mark.parametrize("translation_units", ["meters", "millimeters"])
+@pytest.mark.parametrize("rotation_units", ["degrees", "radians"])
+def test_pose_component_get_with_units_round_trip(sandbox_node, translation_units, rotation_units):
+    values = {"X": 100.0, "Y": -200.0, "Z": 300.0, "R_R": 30.0, "R_P": -20.0, "R_Y": 45.0}
+    if translation_units == "meters":
+        values.update(X=0.1, Y=-0.2, Z=0.3)
+    if rotation_units == "radians":
+        values.update(R_R=0.5, R_P=-0.3, R_Y=0.7)
+    pose = sf.geometry_pose_new_with_units(*values.values(), translation_units, rotation_units)
+    for c, v in values.items():
+        assert sf.geometry_pose_component_get_with_units(pose, c, translation_units, rotation_units) == pytest.approx(
+            v
+        ), c
+
+
+def test_pose_component_get_with_units_invalid(sandbox_node):
+    pose = sf.geometry_pose_new(0.1, 0.2, 0.3, 0, 0, 0)
+    with pytest.raises(AssertionError, match="Invalid translation units"):
+        sf.geometry_pose_component_get_with_units(pose, "X", "inches", "degrees")
+    with pytest.raises(AssertionError, match="Invalid pose component"):
+        sf.geometry_pose_component_get_with_units(pose, "W", "meters", "degrees")

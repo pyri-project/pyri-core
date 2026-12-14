@@ -1193,6 +1193,43 @@ def geometry_pose_new_with_units(x, y, z, r_r, r_p, r_y, translation_units: str,
     return geometry_pose_new(x * t, y * t, z * t, r_r * r, r_p * r, r_y * r)
 
 
+def geometry_joint_pose_get(joint_position, units: str):
+    """
+    Get the angles of a joint pose (joint position) in degrees or radians. Joint poses are stored in radians.
+
+    Parameters:
+
+    * joint_position (array): The joint position in radians, such as a joint pose global or the robot's
+      joint position
+    * units (str): The units to return the angles in: `degrees` or `radians`
+
+    Return (array): The joint angles in the selected units
+    """
+    scale = _unit_scale(units, _ANGLE_UNIT_SCALES, "angle")
+    a = np.asarray(joint_position, dtype=np.float64).reshape(-1)
+    return (a / scale).tolist()
+
+
+def geometry_pose_component_get_with_units(pose, component_name: str, translation_units: str, rotation_units: str):
+    """
+    Get an XYZ-RPY component of a pose, with x, y and z in meters or millimeters and roll, pitch and yaw in
+    degrees or radians. The units that do not apply to the component are not used.
+
+    Parameters:
+
+    * pose (Pose): The pose
+    * component_name (str): The component to get. May be `X`, `Y`, `Z`, `R_R`, `R_P`, or `R_Y`
+    * translation_units (str): The units of x, y and z: `meters` or `millimeters`
+    * rotation_units (str): The units of roll, pitch and yaw: `degrees` or `radians`
+
+    Return (float): The pose value in the selected units
+    """
+    t = _unit_scale(translation_units, _LENGTH_UNIT_SCALES, "translation")
+    r = _unit_scale(rotation_units, _ANGLE_UNIT_SCALES, "rotation")
+    value = geometry_pose_component_get(pose, component_name)
+    return value / (r if component_name.startswith("R_") else t)
+
+
 def proc_result_get():
     """
     Return the current procedure result. This result is used
@@ -1289,6 +1326,8 @@ def _get_sandbox_functions():
         "geometry_pose_new": geometry_pose_new,
         "geometry_pose_new_with_units": geometry_pose_new_with_units,
         "geometry_joint_pose_new": geometry_joint_pose_new,
+        "geometry_joint_pose_get": geometry_joint_pose_get,
+        "geometry_pose_component_get_with_units": geometry_pose_component_get_with_units,
         "geometry_pose_component_get": geometry_pose_component_get,
         "geometry_pose_component_set": geometry_pose_component_set,
         "geometry_pose_multiply": geometry_pose_multiply,

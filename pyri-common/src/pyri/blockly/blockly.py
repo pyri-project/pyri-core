@@ -660,6 +660,67 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
         blocks,
         category="Geometry",
         blockly_json={
+            "type": "geometry_joint_pose_get",
+            "message0": "joint pose angles in %1 %2",
+            "args0": [
+                {
+                    "type": "field_dropdown",
+                    "name": "UNITS",
+                    "options": [["degrees", "degrees"], ["radians", "radians"]],
+                },
+                {"type": "input_value", "name": "JOINT_POSITION"},
+            ],
+            "output": None,
+            "colour": 230,
+            "tooltip": "Get the angles of a joint pose in degrees or radians. Joint poses are stored in radians",
+            "helpUrl": "",
+        },
+        sandbox_function=(sandbox_functions.geometry_joint_pose_get, "JOINT_POSITION", "UNITS"),
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Geometry",
+        blockly_json={
+            "type": "geometry_pose_component_get_with_units",
+            "message0": "get pose component %1 translation %2 rotation %3 %4",
+            "args0": [
+                {
+                    "type": "field_dropdown",
+                    "name": "COMPONENT",
+                    "options": [["x", "X"], ["y", "Y"], ["z", "Z"], ["R", "R_R"], ["P", "R_P"], ["Y", "R_Y"]],
+                },
+                {
+                    "type": "field_dropdown",
+                    "name": "TRANSLATION_UNITS",
+                    "options": [["meters", "meters"], ["millimeters", "millimeters"]],
+                },
+                {
+                    "type": "field_dropdown",
+                    "name": "ROTATION_UNITS",
+                    "options": [["degrees", "degrees"], ["radians", "radians"]],
+                },
+                {"type": "input_value", "name": "POSE"},
+            ],
+            "output": None,
+            "colour": 230,
+            "tooltip": "Get component of a pose, x, y and z in meters or millimeters and R, P and Y (roll, pitch and"
+            " yaw) in degrees or radians",
+            "helpUrl": "",
+        },
+        sandbox_function=(
+            sandbox_functions.geometry_pose_component_get_with_units,
+            "POSE",
+            "COMPONENT",
+            "TRANSLATION_UNITS",
+            "ROTATION_UNITS",
+        ),
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Geometry",
+        blockly_json={
             "type": "geometry_pose_component_get",
             "message0": "get pose component %1 %2",
             "args0": [
