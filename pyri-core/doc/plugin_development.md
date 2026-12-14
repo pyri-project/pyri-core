@@ -132,6 +132,29 @@ The entry point `pyri.plugins.sandbox_functions` is used for this plugin type.
 
 See https://github.com/pyri-project/pyri-example-plugin/blob/master/src/pyri_example_plugin/sandbox_functions.py for a simple example of a sandbox function plugin. See https://github.com/pyri-project/pyri-robotics/blob/master/pyri-robotics/src/pyri/robotics/sandbox_functions.py for a more complicated example of sandbox functions, used for robotics. See https://github.com/pyri-project/pyri-example-plugin/blob/master/setup.py#L22 for an example of the `entry_points` specification in `setup.py`.
 
+#### Sandbox Guard Plugins
+
+Sandbox code can only use the attributes, items and operators of types the sandbox knows are safe. A sandbox guard plugin
+adds globals and value types for sandbox code. The `np` global and numpy arrays, for example, come from the
+`pyri-sandbox-numpy` guard plugin in `pyri-sandbox` (`pyri/sandbox/numpy_guards.py`).
+
+```
+class PyriSandboxGuardsPluginFactory:
+    def get_plugin_name(self) -> str: ...
+    # Globals for sandbox code, usually a SandboxNamespace that exposes an allowlisted part of a module
+    def get_sandbox_globals(self) -> Dict[str, Any]: ...
+    # One PyriSandboxValueGuard per family of value types: matches(), hasattr(), getattr(), getitem(),
+    # write_wrapper() and the allow_unary_op/allow_binary_op/allow_bool_op/allow_compare flags. The defaults deny.
+    def get_value_guards(self) -> List[PyriSandboxValueGuard]: ...
+    # Modules that C code may import lazily while sandbox code runs (["numpy"] for numpy)
+    def get_internal_import_prefixes(self) -> List[str]: ...
+```
+
+The entry point `pyri.plugins.sandbox_guards` is used for this plugin type. A global that starts with `_`, that
+shadows a sandbox builtin, or that another guard plugin already provides is ignored, with a warning. Guard plugins are
+trusted code: whatever they allow, sandbox code can reach. Use allowlists, match exact types, and never expose
+attributes that reach raw memory, files, modules or interpreter internals.
+
 #### Debugging Sandbox Plugins
 
 Run the sandbox under VS Code's Python debugger (debugpy) with `pyri-core --debugpy-service sandbox`, then attach to

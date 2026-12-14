@@ -172,6 +172,16 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
                         ["hat", "HAT"],
                         ["sum", "SUM"],
                         ["multiply", "MULTIPLY"],
+                        ["norm", "NORM"],
+                        ["normalize", "NORMALIZE"],
+                        ["abs", "ABS"],
+                        ["sqrt", "SQRT"],
+                        ["rank", "RANK"],
+                        ["condition number", "COND"],
+                        ["inverse condition number", "INVCOND"],
+                        ["svd [U, S, Vh]", "SVD"],
+                        ["mean", "MEAN"],
+                        ["standard deviation", "STD"],
                     ],
                 },
                 {"type": "input_value", "name": "INPUT"},
@@ -184,23 +194,33 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
         sandbox_function_name_selector=PyriBlocklyBlockFunctionSelector(
             selector_field="OP",
             sandbox_function_names={
-                "TRANSPOSE": "linalg_mat_transpose",
-                "INVERSE": "linalg_mat_inv",
+                "TRANSPOSE": "linalg_matrix_transpose",
+                "INVERSE": "linalg_matrix_inv",
                 "NEGATIVE": "linalg_negative",
-                "DETERMINANT": "linalg_mat_det",
-                "CONJUGATE": "linalg_mat_conj",
-                "EIGENVALUES": "linalg_mat_eigenvalues",
-                "EIGENVECTORS": "linalg_mat_eigenvectors",
+                "DETERMINANT": "linalg_matrix_det",
+                "CONJUGATE": "linalg_matrix_conj",
+                "EIGENVALUES": "linalg_matrix_eigenvalues",
+                "EIGENVECTORS": "linalg_matrix_eigenvectors",
                 "MIN": "linalg_min",
-                "MAX": "linalg_man",
+                "MAX": "linalg_max",
                 "ARGMIN": "linalg_argmin",
                 "ARGMAX": "linalg_argmax",
-                "PINV": "linalg_mat_pinv",
-                "TRACE": "linalg_mat_trace",
-                "DIAG": "linalg_mat_diag",
+                "PINV": "linalg_matrix_pinv",
+                "TRACE": "linalg_matrix_trace",
+                "DIAG": "linalg_matrix_diag",
                 "HAT": "linalg_hat",
                 "SUM": "linalg_sum",
                 "MULTIPLY": "linalg_multiply",
+                "NORM": "linalg_norm",
+                "NORMALIZE": "linalg_normalize",
+                "ABS": "linalg_abs",
+                "SQRT": "linalg_sqrt",
+                "RANK": "linalg_matrix_rank",
+                "COND": "linalg_matrix_cond",
+                "INVCOND": "linalg_matrix_inv_cond",
+                "SVD": "linalg_matrix_svd",
+                "MEAN": "linalg_mean",
+                "STD": "linalg_std",
             },
         ),
         sandbox_function_arguments=[
@@ -232,6 +252,9 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
                         ["dot", "DOT"],
                         ["cross", "CROSS"],
                         ["matrix solve", "MATRIXSOLVE"],
+                        ["distance to", "DISTANCE"],
+                        ["angle between", "ANGLE"],
+                        ["least squares solve", "LSTSQ"],
                     ],
                 },
                 {"type": "input_value", "name": "B"},
@@ -245,16 +268,19 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
         sandbox_function_name_selector=PyriBlocklyBlockFunctionSelector(
             selector_field="OP",
             sandbox_function_names={
-                "MATRIXADD": "linalg_mat_add",
-                "MATRIXSUB": "linalg_mat_subtract",
-                "MATRIXMULT": "linalg_mat_multiply",
+                "MATRIXADD": "linalg_matrix_add",
+                "MATRIXSUB": "linalg_matrix_subtract",
+                "MATRIXMULT": "linalg_matrix_multiply",
                 "ELEMENTADD": "linalg_elem_add",
                 "ELEMENTSUB": "linalg_elem_subtract",
                 "ELEMENTMULT": "linalg_elem_multiply",
                 "ELEMENTDIV": "linalg_elem_divide",
                 "DOT": "linalg_dot",
                 "CROSS": "linalg_cross",
-                "MATRIXSOLVE": "linalg_mat_solve",
+                "MATRIXSOLVE": "linalg_matrix_solve",
+                "DISTANCE": "linalg_distance",
+                "ANGLE": "linalg_angle_between",
+                "LSTSQ": "linalg_matrix_lstsq",
             },
         ),
         sandbox_function_arguments=[
@@ -375,6 +401,183 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
             "helpUrl": "",
         },
         sandbox_function=(sandbox_functions.linalg_matrix_size, "MATRIX"),
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Linalg",
+        blockly_json={
+            "type": "linalg_identity",
+            "message0": "identity matrix size %1",
+            "args0": [{"type": "input_value", "name": "N", "check": "Number"}],
+            "output": None,
+            "colour": 230,
+            "tooltip": "Create an n x n identity matrix",
+            "helpUrl": "",
+        },
+        sandbox_function=(sandbox_functions.linalg_identity, "N"),
+        toolbox_inputs={"N": number_shadow(3)},
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Linalg",
+        blockly_json={
+            "type": "linalg_vector_slice",
+            "message0": "in vector %1 get elements from %2 up to %3 %4",
+            "args0": [
+                {"type": "input_value", "name": "VECTOR"},
+                {"type": "input_value", "name": "START", "check": "Number"},
+                {"type": "input_value", "name": "END", "check": "Number"},
+                {"type": "input_dummy"},
+            ],
+            "output": None,
+            "colour": 230,
+            "tooltip": "Get the elements from index start up to, but not including, index end. Indexes start at 0.",
+            "helpUrl": "",
+        },
+        sandbox_function=(sandbox_functions.linalg_vector_slice, "VECTOR", "START", "END"),
+        toolbox_inputs={"START": number_shadow(0), "END": number_shadow(3)},
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Linalg",
+        blockly_json={
+            "type": "linalg_concatenate",
+            "message0": "join vectors %1 and %2 %3",
+            "args0": [
+                {"type": "input_value", "name": "A"},
+                {"type": "input_value", "name": "B"},
+                {"type": "input_dummy"},
+            ],
+            "output": None,
+            "colour": 230,
+            "tooltip": "Join two vectors end to end",
+            "helpUrl": "",
+        },
+        sandbox_function=(sandbox_functions.linalg_concatenate, "A", "B"),
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Linalg",
+        blockly_json={
+            "type": "linalg_matrix_get_vector",
+            "message0": "in matrix %1 get %2 %3 %4",
+            "args0": [
+                {"type": "input_value", "name": "MATRIX"},
+                {"type": "field_dropdown", "name": "OP", "options": [["row", "ROW"], ["column", "COLUMN"]]},
+                {"type": "input_value", "name": "I", "check": "Number"},
+                {"type": "input_dummy"},
+            ],
+            "output": None,
+            "colour": 230,
+            "tooltip": "Get a row or column of a matrix. Indexes start at 0.",
+            "helpUrl": "",
+        },
+        sandbox_function_name_selector=PyriBlocklyBlockFunctionSelector(
+            selector_field="OP",
+            sandbox_function_names={"ROW": "linalg_matrix_get_row", "COLUMN": "linalg_matrix_get_column"},
+        ),
+        sandbox_function_arguments=[
+            PyriBlocklyBlockArgument(blockly_arg_name="MATRIX", sandbox_function_arg_name="a"),
+            PyriBlocklyBlockArgument(blockly_arg_name="I", sandbox_function_arg_name="i"),
+        ],
+        toolbox_inputs={"I": number_shadow(0)},
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Linalg",
+        blockly_json={
+            "type": "linalg_matrix_set_vector",
+            "message0": "in matrix %1 set %2 %3 as %4 %5",
+            "args0": [
+                {"type": "input_value", "name": "MATRIX"},
+                {"type": "field_dropdown", "name": "OP", "options": [["row", "ROW"], ["column", "COLUMN"]]},
+                {"type": "input_value", "name": "I", "check": "Number"},
+                {"type": "input_value", "name": "VALUE"},
+                {"type": "input_dummy"},
+            ],
+            "output": None,
+            "colour": 230,
+            "tooltip": "Set a row or column of a matrix. Returns a copy of the matrix with the change.",
+            "helpUrl": "",
+        },
+        sandbox_function_name_selector=PyriBlocklyBlockFunctionSelector(
+            selector_field="OP",
+            sandbox_function_names={"ROW": "linalg_matrix_set_row", "COLUMN": "linalg_matrix_set_column"},
+        ),
+        sandbox_function_arguments=[
+            PyriBlocklyBlockArgument(blockly_arg_name="MATRIX", sandbox_function_arg_name="a"),
+            PyriBlocklyBlockArgument(blockly_arg_name="I", sandbox_function_arg_name="i"),
+            PyriBlocklyBlockArgument(blockly_arg_name="VALUE", sandbox_function_arg_name="v"),
+        ],
+        toolbox_inputs={"I": number_shadow(0)},
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Linalg",
+        blockly_json={
+            "type": "linalg_is_close",
+            "message0": "%1 is close to %2 within %3 %4",
+            "args0": [
+                {"type": "input_value", "name": "A"},
+                {"type": "input_value", "name": "B"},
+                {"type": "input_value", "name": "TOLERANCE", "check": "Number"},
+                {"type": "input_dummy"},
+            ],
+            "output": "Boolean",
+            "colour": 230,
+            "tooltip": "True if every element of the first input is within the tolerance of the second",
+            "helpUrl": "",
+        },
+        sandbox_function=(sandbox_functions.linalg_is_close, "A", "B", "TOLERANCE"),
+        toolbox_inputs={"TOLERANCE": number_shadow(0.001)},
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Linalg",
+        blockly_json={
+            "type": "linalg_clip",
+            "message0": "limit %1 between %2 and %3 %4",
+            "args0": [
+                {"type": "input_value", "name": "A"},
+                {"type": "input_value", "name": "LOWER"},
+                {"type": "input_value", "name": "UPPER"},
+                {"type": "input_dummy"},
+            ],
+            "output": None,
+            "colour": 230,
+            "tooltip": "Limit each element to the range lower to upper",
+            "helpUrl": "",
+        },
+        sandbox_function=(sandbox_functions.linalg_clip, "A", "LOWER", "UPPER"),
+        toolbox_inputs={"LOWER": number_shadow(0), "UPPER": number_shadow(1)},
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Linalg",
+        blockly_json={
+            "type": "linalg_interpolate",
+            "message0": "interpolate from %1 to %2 at fraction %3 %4",
+            "args0": [
+                {"type": "input_value", "name": "A"},
+                {"type": "input_value", "name": "B"},
+                {"type": "input_value", "name": "T", "check": "Number"},
+                {"type": "input_dummy"},
+            ],
+            "output": None,
+            "colour": 230,
+            "tooltip": "Linear interpolation: the start value at fraction 0, the end value at fraction 1",
+            "helpUrl": "",
+        },
+        sandbox_function=(sandbox_functions.linalg_interpolate, "A", "B", "T"),
+        toolbox_inputs={"T": number_shadow(0.5)},
     )
 
     add_blockly_block(
@@ -799,6 +1002,271 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
             "helpUrl": "",
         },
         sandbox_function=(sandbox_functions.geometry_pose_inv, "A"),
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Geometry",
+        blockly_json={
+            "type": "geometry_rotation_matrix",
+            "message0": "rotation matrix about axis %1 by angle %2 radians %3",
+            "args0": [
+                {"type": "input_value", "name": "AXIS"},
+                {"type": "input_value", "name": "ANGLE", "check": "Number"},
+                {"type": "input_dummy"},
+            ],
+            "output": None,
+            "colour": 230,
+            "tooltip": "Rotation matrix for a rotation about an axis, angle in radians",
+            "helpUrl": "",
+        },
+        sandbox_function=(sandbox_functions.geometry_rotation_matrix, "AXIS", "ANGLE"),
+        toolbox_inputs={"ANGLE": number_shadow(0)},
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Geometry",
+        blockly_json={
+            "type": "geometry_rotation_convert",
+            "message0": "convert rotation matrix %1 to %2",
+            "args0": [
+                {"type": "input_value", "name": "R"},
+                {
+                    "type": "field_dropdown",
+                    "name": "OP",
+                    "options": [["RPY", "RPY"], ["quaternion", "QUATERNION"], ["rotation vector", "ROTATION_VECTOR"]],
+                },
+            ],
+            "output": None,
+            "colour": 230,
+            "tooltip": "Convert a rotation matrix to RPY radians, a quaternion [w, x, y, z] or a rotation vector",
+            "helpUrl": "",
+        },
+        sandbox_function_name_selector=PyriBlocklyBlockFunctionSelector(
+            selector_field="OP",
+            sandbox_function_names={
+                "RPY": "geometry_rotation_to_rpy",
+                "QUATERNION": "geometry_rotation_to_quaternion",
+                "ROTATION_VECTOR": "geometry_rotation_to_rotation_vector",
+            },
+        ),
+        sandbox_function_arguments=[
+            PyriBlocklyBlockArgument(blockly_arg_name="R", sandbox_function_arg_name="R"),
+        ],
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Geometry",
+        blockly_json={
+            "type": "geometry_rotation_from",
+            "message0": "rotation matrix from %1 %2",
+            "args0": [
+                {
+                    "type": "field_dropdown",
+                    "name": "OP",
+                    "options": [["RPY", "RPY"], ["quaternion", "QUATERNION"], ["rotation vector", "ROTATION_VECTOR"]],
+                },
+                {"type": "input_value", "name": "A"},
+            ],
+            "output": None,
+            "colour": 230,
+            "tooltip": "Rotation matrix from RPY radians, a quaternion [w, x, y, z] or a rotation vector",
+            "helpUrl": "",
+        },
+        sandbox_function_name_selector=PyriBlocklyBlockFunctionSelector(
+            selector_field="OP",
+            sandbox_function_names={
+                "RPY": "geometry_rpy_to_rotation",
+                "QUATERNION": "geometry_quaternion_to_rotation",
+                "ROTATION_VECTOR": "geometry_rotation_vector_to_rotation",
+            },
+        ),
+        sandbox_function_arguments=[
+            PyriBlocklyBlockArgument(blockly_arg_name="A", sandbox_function_arg_name="a"),
+        ],
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Geometry",
+        blockly_json={
+            "type": "geometry_pose_get_rotation_position",
+            "message0": "get pose %1 %2",
+            "args0": [
+                {
+                    "type": "field_dropdown",
+                    "name": "OP",
+                    "options": [["rotation matrix", "ROTATION"], ["position", "POSITION"]],
+                },
+                {"type": "input_value", "name": "POSE"},
+            ],
+            "output": None,
+            "colour": 230,
+            "tooltip": "Get the rotation matrix or the position vector (meters) of a pose",
+            "helpUrl": "",
+        },
+        sandbox_function_name_selector=PyriBlocklyBlockFunctionSelector(
+            selector_field="OP",
+            sandbox_function_names={"ROTATION": "geometry_pose_get_rotation", "POSITION": "geometry_pose_get_position"},
+        ),
+        sandbox_function_arguments=[
+            PyriBlocklyBlockArgument(blockly_arg_name="POSE", sandbox_function_arg_name="pose"),
+        ],
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Geometry",
+        blockly_json={
+            "type": "geometry_pose_from_rotation_position",
+            "message0": "pose from rotation matrix %1 position %2 %3",
+            "args0": [
+                {"type": "input_value", "name": "R"},
+                {"type": "input_value", "name": "P"},
+                {"type": "input_dummy"},
+            ],
+            "output": None,
+            "colour": 230,
+            "tooltip": "Create a pose from a rotation matrix and a position vector in meters",
+            "helpUrl": "",
+        },
+        sandbox_function=(sandbox_functions.geometry_pose_from_rotation_position, "R", "P"),
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Geometry",
+        blockly_json={
+            "type": "geometry_pose_matrix",
+            "message0": "%1 %2",
+            "args0": [
+                {
+                    "type": "field_dropdown",
+                    "name": "OP",
+                    "options": [["pose to 4x4 matrix", "TO_MATRIX"], ["4x4 matrix to pose", "TO_POSE"]],
+                },
+                {"type": "input_value", "name": "A"},
+            ],
+            "output": None,
+            "colour": 230,
+            "tooltip": "Convert between a pose and a 4 x 4 homogeneous transform matrix",
+            "helpUrl": "",
+        },
+        sandbox_function_name_selector=PyriBlocklyBlockFunctionSelector(
+            selector_field="OP",
+            sandbox_function_names={"TO_MATRIX": "geometry_pose_to_matrix", "TO_POSE": "geometry_matrix_to_pose"},
+        ),
+        sandbox_function_arguments=[
+            PyriBlocklyBlockArgument(blockly_arg_name="A", sandbox_function_arg_name="a"),
+        ],
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Geometry",
+        blockly_json={
+            "type": "geometry_pose_transform_point",
+            "message0": "transform point %1 by pose %2 %3",
+            "args0": [
+                {"type": "input_value", "name": "POINT"},
+                {"type": "input_value", "name": "POSE"},
+                {"type": "input_dummy"},
+            ],
+            "output": None,
+            "colour": 230,
+            "tooltip": "Rotate a point by the pose orientation, then add the pose position. Meters.",
+            "helpUrl": "",
+        },
+        sandbox_function=(sandbox_functions.geometry_pose_transform_point, "POSE", "POINT"),
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Geometry",
+        blockly_json={
+            "type": "geometry_pose_difference",
+            "message0": "%1 between poses %2 and %3 %4",
+            "args0": [
+                {
+                    "type": "field_dropdown",
+                    "name": "OP",
+                    "options": [["distance", "DISTANCE"], ["rotation angle", "ANGLE"]],
+                },
+                {"type": "input_value", "name": "A"},
+                {"type": "input_value", "name": "B"},
+                {"type": "input_dummy"},
+            ],
+            "output": None,
+            "colour": 230,
+            "tooltip": "Distance between pose positions in meters, or the rotation angle between orientations in radians",
+            "helpUrl": "",
+        },
+        sandbox_function_name_selector=PyriBlocklyBlockFunctionSelector(
+            selector_field="OP",
+            sandbox_function_names={"DISTANCE": "geometry_pose_distance", "ANGLE": "geometry_pose_rotation_angle"},
+        ),
+        sandbox_function_arguments=[
+            PyriBlocklyBlockArgument(blockly_arg_name="A", sandbox_function_arg_name="pose_a"),
+            PyriBlocklyBlockArgument(blockly_arg_name="B", sandbox_function_arg_name="pose_b"),
+        ],
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Geometry",
+        blockly_json={
+            "type": "geometry_pose_interpolate",
+            "message0": "interpolate pose from %1 to %2 at fraction %3 %4",
+            "args0": [
+                {"type": "input_value", "name": "A"},
+                {"type": "input_value", "name": "B"},
+                {"type": "input_value", "name": "T", "check": "Number"},
+                {"type": "input_dummy"},
+            ],
+            "output": None,
+            "colour": 230,
+            "tooltip": "Interpolate between two poses: the start pose at fraction 0, the end pose at fraction 1",
+            "helpUrl": "",
+        },
+        sandbox_function=(sandbox_functions.geometry_pose_interpolate, "A", "B", "T"),
+        toolbox_inputs={"T": number_shadow(0.5)},
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Geometry",
+        blockly_json={
+            "type": "geometry_fit_transform",
+            "message0": "pose that maps points %1 onto points %2 %3",
+            "args0": [
+                {"type": "input_value", "name": "A"},
+                {"type": "input_value", "name": "B"},
+                {"type": "input_dummy"},
+            ],
+            "output": None,
+            "colour": 230,
+            "tooltip": "Best fit pose between two sets of matching points (N x 3 matrices, one point per row). "
+            "Use for calibration.",
+            "helpUrl": "",
+        },
+        sandbox_function=(sandbox_functions.geometry_fit_transform, "A", "B"),
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Geometry",
+        blockly_json={
+            "type": "geometry_fit_plane",
+            "message0": "plane that fits points %1",
+            "args0": [{"type": "input_value", "name": "POINTS"}],
+            "output": None,
+            "colour": 230,
+            "tooltip": "Best fit plane [nx, ny, nz, d] with dot(n, x) = d, for an N x 3 matrix of points",
+            "helpUrl": "",
+        },
+        sandbox_function=(sandbox_functions.geometry_fit_plane, "POINTS"),
     )
 
     add_blockly_block(

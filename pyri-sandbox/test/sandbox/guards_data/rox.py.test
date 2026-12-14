@@ -1,0 +1,50 @@
+def rotations():
+    R = rox.rot([0, 0, 1], np.pi / 2)
+    rpy = rox.R2rpy(R)
+    k, theta = rox.R2rot(R)
+    q = rox.R2q(R)
+    return R, rpy, k, theta, rox.q2R(q), rox.rpy2R(rpy), rox.hat([1, 2, 3])
+
+
+def transforms():
+    T1 = rox.Transform(rox.rot([0, 0, 1], np.pi / 2), [1, 0, 0])
+    T2 = rox.Transform(np.eye(3), [0, 1, 0])
+    T3 = T1 * T2
+    T4 = T3 * T3.inv()
+    return T3.R, T3.p, T4.isclose(rox.identity_transform()), T1 == T1
+
+
+def kinematics():
+    ex = np.array([1.0, 0.0, 0.0])
+    ey = np.array([0.0, 1.0, 0.0])
+    ez = np.array([0.0, 0.0, 1.0])
+    H = np.column_stack([ez, ey])
+    P = np.column_stack([np.zeros(3), ex, ex])
+    robot = rox.Robot(H, P, [0, 0])
+    T = rox.fwdkin(robot, [0.0, 0.0])
+    J = rox.robotjacobian(robot, [0.0, 0.0])
+    return T.p, J.shape, robot.H
+
+
+def transform_set_attr(T):
+    T.p = np.zeros(3)
+
+
+def robot_set_attr(robot):
+    robot.H = np.zeros((3, 2))
+
+
+def get_attr(ob, name):
+    return getattr(ob, name)
+
+
+def index(T):
+    return T[0]
+
+
+def less_than(a, b):
+    return a < b
+
+
+def rox_name(name):
+    return getattr(rox, name)

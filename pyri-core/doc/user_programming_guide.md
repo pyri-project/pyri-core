@@ -195,6 +195,17 @@ The PyRI procedure editor is opened by clicking "New PyRI" or opening an existin
 * Global module scope are denied
 * Functions are added to the execution sandbox using "sandbox functions", which are provided by PyRI plugins. See [Blocks and Sandbox Functions Reference](#blocks-and-sandbox-functions-reference) for a reference on the available sandbox functions.
 
+Two modules are available without an import, restricted to allowlisted names:
+
+* `np`: a subset of numpy, including `np.linalg` and `np.random`. Arrays can be indexed, assigned by item and used
+  with operators, but their memory and layout attributes are not available.
+* `rox`: a subset of `general_robotics_toolbox` for rotations and kinematics, for example `rox.rot(k, theta)`,
+  `rox.R2rpy(R)`, `rox.q2R(q)`, `rox.slerp(q0, q1, t)`, `rox.Transform(R, p)`, `rox.fwdkin(robot, q)` and
+  `rox.robotjacobian(robot, q)`. Transforms support `T1 * T2`, `T.inv()`, `T.R` and `T.p`, and can't be modified.
+  Convert between poses and transforms with `geometry_pose_to_transform(pose)` and `geometry_transform_to_pose(T)`.
+
+Plugins can make more modules available. See "Sandbox Guard Plugins" in [plugin_development.md](plugin_development.md).
+
 PyRI is intended to reduce the complexity of Python down to a simple scripting language, while still having it seem natural to existing Python programmers. For complex functions that require more capability than is allowed in the sandbox, it is recommended that sandbox function plugins be developed. See [plugin_development.md](plugin_development.md) for information on developing plugins.
 
 A screenshot of a simple "Hello World" Blockly procedure:

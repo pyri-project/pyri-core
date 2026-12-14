@@ -1920,33 +1920,33 @@ def test_blockly_compiler_linalg():
         '  val2 = linalg_matrix("[[11.2, 22.3, 44.5],[55.6,66.7,77.8]]")\n'
         "  val3 = linalg_fill_vector(3, val4)\n"
         "  val3 = linalg_fill_matrix(3, 4, val4)\n"
-        "  val4 = linalg_mat_transpose(val3)\n"
-        "  val4 = linalg_mat_inv(val3)\n"
+        "  val4 = linalg_matrix_transpose(val3)\n"
+        "  val4 = linalg_matrix_inv(val3)\n"
         "  val4 = linalg_negative(val3)\n"
-        "  val4 = linalg_mat_det(val3)\n"
-        "  val4 = linalg_mat_conj(val3)\n"
-        "  val4 = linalg_mat_eigenvalues(val3)\n"
-        "  val4 = linalg_mat_eigenvectors(val3)\n"
+        "  val4 = linalg_matrix_det(val3)\n"
+        "  val4 = linalg_matrix_conj(val3)\n"
+        "  val4 = linalg_matrix_eigenvalues(val3)\n"
+        "  val4 = linalg_matrix_eigenvectors(val3)\n"
         "  val4 = linalg_min(val3)\n"
-        "  val4 = linalg_man(val3)\n"
+        "  val4 = linalg_max(val3)\n"
         "  val4 = linalg_argmin(val3)\n"
         "  val4 = linalg_argmax(val3)\n"
-        "  val4 = linalg_mat_pinv(val3)\n"
-        "  val4 = linalg_mat_trace(val3)\n"
-        "  val4 = linalg_mat_diag(val3)\n"
+        "  val4 = linalg_matrix_pinv(val3)\n"
+        "  val4 = linalg_matrix_trace(val3)\n"
+        "  val4 = linalg_matrix_diag(val3)\n"
         "  val4 = linalg_hat(val3)\n"
         "  val4 = linalg_sum(val3)\n"
         "  val4 = linalg_multiply(val3)\n"
-        '  val5 = linalg_mat_add((linalg_matrix("[[11.2, 22.3, 44.5],[55.6,66.7,77.8]]")), val3)\n'
-        '  val5 = linalg_mat_subtract((linalg_matrix("[[11.2, 22.3, 44.5],[55.6,66.7,77.8]]")), val3)\n'
-        '  val5 = linalg_mat_multiply((linalg_matrix("[[11.2, 22.3, 44.5],[55.6,66.7,77.8]]")), val3)\n'
+        '  val5 = linalg_matrix_add((linalg_matrix("[[11.2, 22.3, 44.5],[55.6,66.7,77.8]]")), val3)\n'
+        '  val5 = linalg_matrix_subtract((linalg_matrix("[[11.2, 22.3, 44.5],[55.6,66.7,77.8]]")), val3)\n'
+        '  val5 = linalg_matrix_multiply((linalg_matrix("[[11.2, 22.3, 44.5],[55.6,66.7,77.8]]")), val3)\n'
         '  val5 = linalg_elem_add((linalg_matrix("[[11.2, 22.3, 44.5],[55.6,66.7,77.8]]")), val3)\n'
         '  val5 = linalg_elem_subtract((linalg_matrix("[[11.2, 22.3, 44.5],[55.6,66.7,77.8]]")), val3)\n'
         '  val5 = linalg_elem_multiply((linalg_matrix("[[11.2, 22.3, 44.5],[55.6,66.7,77.8]]")), val3)\n'
         '  val5 = linalg_elem_divide((linalg_matrix("[[11.2, 22.3, 44.5],[55.6,66.7,77.8]]")), val3)\n'
         '  val5 = linalg_dot((linalg_matrix("[[11.2, 22.3, 44.5],[55.6,66.7,77.8]]")), val3)\n'
         '  val5 = linalg_cross((linalg_matrix("[[11.2, 22.3, 44.5],[55.6,66.7,77.8]]")), val3)\n'
-        '  val5 = linalg_mat_solve((linalg_matrix("[[11.2, 22.3, 44.5],[55.6,66.7,77.8]]")), val3)\n'
+        '  val5 = linalg_matrix_solve((linalg_matrix("[[11.2, 22.3, 44.5],[55.6,66.7,77.8]]")), val3)\n'
         "  val6 = linalg_vector_get_elem(val1, 2)\n"
         "  val6 = linalg_vector_set_elem(val1, 2, 3.333)\n"
         "  val6 = linalg_vector_len(val1)\n"
@@ -2243,3 +2243,113 @@ def test_blockly_compiler_geometry():
     )
 
     run_blockly_compile_test(geometry_blockly_json, expected_pysrc)
+
+
+def _num(n):
+    return {"block": {"type": "math_number", "fields": {"NUM": n}}}
+
+
+def _vec(text):
+    return {"block": {"type": "linalg_vector", "fields": {"VECTOR": text}}}
+
+
+def _print_chain(values):
+    """Blockly JSON for a procedure that prints each value block in turn"""
+    import json
+
+    stack = None
+    for v in reversed(values):
+        b = {"type": "text_print", "inputs": {"TEXT": {"block": v}}}
+        if stack is not None:
+            b["next"] = {"block": stack}
+        stack = b
+    proc = {
+        "type": "procedures_defnoreturn",
+        "x": 20,
+        "y": 20,
+        "fields": {"NAME": "linalg_robotics_test"},
+        "inputs": {"STACK": {"block": stack}},
+    }
+    return json.dumps({"blocks": {"languageVersion": 0, "blocks": [proc]}})
+
+
+def test_blockly_compiler_linalg_robotics():
+    m = {"block": {"type": "linalg_identity", "inputs": {"N": _num(3)}}}
+    blockly_json = _print_chain(
+        [
+            {"type": "linalg_unary_op", "fields": {"OP": "NORM"}, "inputs": {"INPUT": _vec("3,4")}},
+            {"type": "linalg_unary_op", "fields": {"OP": "MAX"}, "inputs": {"INPUT": _vec("3,4")}},
+            {
+                "type": "linalg_binary_op",
+                "fields": {"OP": "ANGLE"},
+                "inputs": {"A": _vec("1,0,0"), "B": _vec("0,1,0")},
+            },
+            {
+                "type": "linalg_is_close",
+                "inputs": {"A": _vec("1,2"), "B": _vec("1,2.0001"), "TOLERANCE": _num(0.001)},
+            },
+            {"type": "linalg_vector_slice", "inputs": {"VECTOR": _vec("1,2,3,4"), "START": _num(1), "END": _num(3)}},
+            {"type": "linalg_concatenate", "inputs": {"A": _vec("1,2"), "B": _vec("3")}},
+            {"type": "linalg_matrix_get_vector", "fields": {"OP": "COLUMN"}, "inputs": {"MATRIX": m, "I": _num(1)}},
+            {
+                "type": "linalg_matrix_set_vector",
+                "fields": {"OP": "ROW"},
+                "inputs": {"MATRIX": m, "I": _num(0), "VALUE": _vec("7,8,9")},
+            },
+            {"type": "linalg_clip", "inputs": {"A": _vec("-1,2"), "LOWER": _num(0), "UPPER": _num(1)}},
+            {"type": "linalg_interpolate", "inputs": {"A": _vec("0,0"), "B": _vec("2,4"), "T": _num(0.5)}},
+        ]
+    )
+    expected_pysrc = (
+        "def linalg_robotics_test():\n"
+        '  print(linalg_norm((linalg_vector("3,4"))))\n'
+        '  print(linalg_max((linalg_vector("3,4"))))\n'
+        '  print(linalg_angle_between((linalg_vector("1,0,0")), (linalg_vector("0,1,0"))))\n'
+        '  print(linalg_is_close((linalg_vector("1,2")), (linalg_vector("1,2.0001")), 0.001))\n'
+        '  print(linalg_vector_slice((linalg_vector("1,2,3,4")), 1, 3))\n'
+        '  print(linalg_concatenate((linalg_vector("1,2")), (linalg_vector("3"))))\n'
+        "  print(linalg_matrix_get_column((linalg_identity(3)), 1))\n"
+        '  print(linalg_matrix_set_row((linalg_identity(3)), 0, (linalg_vector("7,8,9"))))\n'
+        '  print(linalg_clip((linalg_vector("-1,2")), 0, 1))\n'
+        '  print(linalg_interpolate((linalg_vector("0,0")), (linalg_vector("2,4")), 0.5))\n'
+    )
+    run_blockly_compile_test(blockly_json, expected_pysrc)
+
+
+def test_blockly_compiler_geometry_rotations():
+    pose = {"block": {"type": "variables_get", "fields": {"VAR": {"id": "pose_var"}}}}
+    blockly_json = _print_chain(
+        [
+            {
+                "type": "geometry_rotation_matrix",
+                "inputs": {"AXIS": _vec("0,0,1"), "ANGLE": _num(1.5)},
+            },
+            {
+                "type": "geometry_rotation_convert",
+                "fields": {"OP": "QUATERNION"},
+                "inputs": {"R": {"block": {"type": "linalg_identity", "inputs": {"N": _num(3)}}}},
+            },
+            {"type": "geometry_rotation_from", "fields": {"OP": "RPY"}, "inputs": {"A": _vec("0,0,1")}},
+            {"type": "geometry_pose_get_rotation_position", "fields": {"OP": "POSITION"}, "inputs": {"POSE": pose}},
+            {"type": "geometry_pose_matrix", "fields": {"OP": "TO_MATRIX"}, "inputs": {"A": pose}},
+            {"type": "geometry_pose_transform_point", "inputs": {"POINT": _vec("1,0,0"), "POSE": pose}},
+            {"type": "geometry_pose_difference", "fields": {"OP": "ANGLE"}, "inputs": {"A": pose, "B": pose}},
+            {"type": "geometry_pose_interpolate", "inputs": {"A": pose, "B": pose, "T": _num(0.25)}},
+        ]
+    )
+    import json
+
+    j = json.loads(blockly_json)
+    j["variables"] = [{"name": "pose", "id": "pose_var"}]
+    expected_pysrc = (
+        "def linalg_robotics_test():\n\n"
+        '  print(geometry_rotation_matrix((linalg_vector("0,0,1")), 1.5))\n'
+        "  print(geometry_rotation_to_quaternion((linalg_identity(3))))\n"
+        '  print(geometry_rpy_to_rotation((linalg_vector("0,0,1"))))\n'
+        "  print(geometry_pose_get_position(pose))\n"
+        "  print(geometry_pose_to_matrix(pose))\n"
+        '  print(geometry_pose_transform_point(pose, (linalg_vector("1,0,0"))))\n'
+        "  print(geometry_pose_rotation_angle(pose, pose))\n"
+        "  print(geometry_pose_interpolate(pose, pose, 0.25))\n"
+    )
+    run_blockly_compile_test(json.dumps(j), expected_pysrc)

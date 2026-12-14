@@ -160,9 +160,9 @@ Return (array): [m,n] size of matrix
 
 The Unary Operations block supports many unary operations, selected using the drop down list. The selected operation expands to one of the sandbox functions below:
 
-### linalg_mat_transpose
+### linalg_matrix_transpose
 
-    linalg_mat_transpose(matrix)
+    linalg_matrix_transpose(matrix)
 
 Compute transpose of matrix
 
@@ -172,9 +172,9 @@ Parameters:
 
 Return (matrix): The transpose of the matrix
 
-### linalg_mat_inv
+### linalg_matrix_inv
 
-    linalg_mat_inv(matrix)
+    linalg_matrix_inv(matrix)
 
 Compute multiplicative inverse of matrix
 
@@ -196,9 +196,9 @@ Parameters:
 
 Return (array or matrix): The negated input
 
-### linalg_mat_det
+### linalg_matrix_det
 
-    linalg_mat_det(matrix)
+    linalg_matrix_det(matrix)
 
 Compute determinant of matrix
 
@@ -208,9 +208,9 @@ Parameters:
 
 Return (number): The determinant of the matrix
 
-### linalg_mat_conj
+### linalg_matrix_conj
 
-    linalg_mat_conj(matrix)
+    linalg_matrix_conj(matrix)
 
 Compute conjugate transpose of matrix
 
@@ -220,9 +220,9 @@ Parameters:
 
 Return (matrix): The conjugate of the matrix
 
-### linalg_mat_eigenvalues
+### linalg_matrix_eigenvalues
 
-    linalg_mat_eigenvalues(matrix)
+    linalg_matrix_eigenvalues(matrix)
 
 Compute eigenvalues of matrix
 
@@ -232,9 +232,9 @@ Parameters:
 
 Return (array): The eigenvalues of the matrix
 
-### linalg_mat_eigenvectors
+### linalg_matrix_eigenvectors
 
-    linalg_mat_eigenvectors(matrix)
+    linalg_matrix_eigenvectors(matrix)
 
 Compute eigenvectors of matrix
 
@@ -292,9 +292,9 @@ Parameters:
 
 Return (number or array): The minimum value indices
 
-### linalg_mat_pinv
+### linalg_matrix_pinv
 
-    linalg_mat_pinv(matrix)
+    linalg_matrix_pinv(matrix)
 
 Compute Moore-Penrose pseudo-inverse of matrix
 
@@ -304,9 +304,9 @@ Parameters:
 
 Return (matrix): The inverse of the matrix
 
-### linalg_mat_trace
+### linalg_matrix_trace
 
-    linalg_mat_trace(matrix)
+    linalg_matrix_trace(matrix)
 
 Compute the trace of matrix
 
@@ -316,9 +316,9 @@ Parameters:
 
 Return (number): The trace of the matrix
 
-### linalg_mat_diag
+### linalg_matrix_diag
 
-    linalg_mat_diag(matrix)
+    linalg_matrix_diag(matrix)
 
 Compute the diagonal of matrix
 
@@ -364,15 +364,145 @@ Parameters:
 
 Return (number): The product of all elements
 
+### linalg_norm
+
+    linalg_norm(a)
+
+Compute the length (Euclidean norm) of a vector, or the Frobenius norm of a matrix
+
+Parameters:
+
+* a (array or matrix): The input
+
+Return (number): The norm
+
+### linalg_normalize
+
+    linalg_normalize(a)
+
+Scale a vector to length 1
+
+Parameters:
+
+* a (array): The vector
+
+Return (array): The unit vector in the direction of a
+
+### linalg_abs
+
+    linalg_abs(a)
+
+Compute the absolute value of each element
+
+Parameters:
+
+* a (array or matrix): The input
+
+Return (array or matrix): The elementwise absolute values
+
+### linalg_sqrt
+
+    linalg_sqrt(a)
+
+Compute the square root of each element
+
+Parameters:
+
+* a (array or matrix): The input
+
+Return (array or matrix): The elementwise square roots
+
+### linalg_matrix_rank
+
+    linalg_matrix_rank(matrix)
+
+Compute the rank of a matrix: the number of linearly independent rows or columns
+
+Parameters:
+
+* matrix (matrix): The matrix
+
+Return (int): The rank
+
+### linalg_matrix_cond
+
+    linalg_matrix_cond(matrix)
+
+Compute the condition number of a matrix: the ratio of its largest and smallest singular values. Large values
+mean the matrix is close to singular, for example a robot Jacobian near a singularity.
+
+Parameters:
+
+* matrix (matrix): The matrix
+
+Return (number): The condition number
+
+### linalg_matrix_inv_cond
+
+    linalg_matrix_inv_cond(matrix)
+
+Compute the inverse condition number of a matrix: the ratio of its smallest and largest singular values (numpy's
+`cond` with `p=-2`), the form usually used in robotics. It is 1 for a perfectly conditioned matrix and goes to 0
+as the matrix becomes singular, for example a robot Jacobian near a singularity.
+
+Parameters:
+
+* matrix (matrix): The matrix
+
+Return (number): The inverse condition number, from 0 to 1
+
+### linalg_matrix_svd
+
+    linalg_matrix_svd(matrix)
+
+Compute the singular value decomposition of a matrix, A = U @ diag(S) @ Vh, in the same format as numpy's
+`np.linalg.svd(A)`: a list [U, S, Vh]. Use the Lists "get item" block or `[0]`, `[1]`, `[2]` to get each part.
+
+For an m x n matrix, U is m x m, S has the min(m, n) singular values in descending order, and Vh is n x n. Vh is
+V transposed: the right singular vectors are its rows. For a robot Jacobian, the rows of Vh after the last
+nonzero singular value span the null space.
+
+Parameters:
+
+* matrix (matrix): The matrix
+
+Return (list): [U, S, Vh]
+
+### linalg_mean
+
+    linalg_mean(a)
+
+Compute the mean of a vector, or the mean of the rows of a matrix (for example the centroid of points stored
+one per row)
+
+Parameters:
+
+* a (array or matrix): The input
+
+Return (number or array): The mean of the vector, or the mean row of the matrix
+
+### linalg_std
+
+    linalg_std(a)
+
+Compute the standard deviation of a vector, or of each column of a matrix (for example the spread of repeated
+measurements stored one per row)
+
+Parameters:
+
+* a (array or matrix): The input
+
+Return (number or array): The standard deviation of the vector, or of each column of the matrix
+
 ## Matrix Binary Operations
 
 ![](figures/blocks/linalg_binary_op.png)
 
 The Binary Operations block supports many binary operations, selected using the drop down list. The selected operation expands to one of the sandbox functions below:
 
-### linalg_mat_add
+### linalg_matrix_add
 
-    linalg_mat_add(a, b)
+    linalg_matrix_add(a, b)
 
 Add two matrices
 
@@ -383,9 +513,9 @@ b (matrix): The second matrix
 
 Return (matrix): The sum of the two matrices
 
-### linalg_mat_subtract
+### linalg_matrix_subtract
 
-    linalg_mat_subtract(a, b)
+    linalg_matrix_subtract(a, b)
 
 Subtract two matrices
 
@@ -396,9 +526,9 @@ b (matrix): The second matrix
 
 Return (matrix): The result of (a-b)
 
-### linalg_mat_multiply
+### linalg_matrix_multiply
 
-    linalg_mat_multiply(a, b)
+    linalg_matrix_multiply(a, b)
 
 Multiply two matrices
 
@@ -487,9 +617,9 @@ b (array: The second operand
 
 Return (array): The result of a cross b
 
-### linalg_mat_solve
+### linalg_matrix_solve
 
-    linalg_mat_solve(A, b)
+    linalg_matrix_solve(A, b)
 
 Solve Ax = b for x, given A and b
 
@@ -499,3 +629,186 @@ A (matrix): The matrix
 b (array): The vector
 
 Return (matrix): The solution for x
+
+### linalg_distance
+
+    linalg_distance(a, b)
+
+Compute the distance between two points, the length of (a - b)
+
+Parameters:
+
+* a (array): The first point
+* b (array): The second point
+
+Return (number): The distance
+
+### linalg_angle_between
+
+    linalg_angle_between(a, b)
+
+Compute the angle between two vectors in radians, from 0 to pi
+
+Parameters:
+
+* a (array): The first vector
+* b (array): The second vector
+
+Return (number): The angle in radians
+
+### linalg_matrix_lstsq
+
+    linalg_matrix_lstsq(A, b)
+
+Solve Ax = b for x in the least squares sense: the x that minimizes the length of (Ax - b). Use this when there
+are more equations than unknowns, for example fitting to measurements.
+
+Parameters:
+
+* A (matrix): The matrix
+* b (array): The vector
+
+Return (array): The least squares solution for x
+
+## linalg_identity
+
+    linalg_identity(n)
+
+Create an identity matrix
+
+Parameters:
+
+* n (int): The number of rows and columns
+
+Return (matrix): The n x n identity matrix
+
+## linalg_vector_slice
+
+    linalg_vector_slice(a, start, end)
+
+Get part of a vector: the elements from index start up to, but not including, index end. Indexes start at 0.
+
+Parameters:
+
+* a (array): The vector
+* start (int): The index of the first element
+* end (int): The index after the last element
+
+Return (array): The elements a[start] to a[end-1]
+
+## linalg_concatenate
+
+    linalg_concatenate(a, b)
+
+Join two vectors end to end
+
+Parameters:
+
+* a (array or number): The first vector
+* b (array or number): The second vector
+
+Return (array): The elements of a followed by the elements of b
+
+## Matrix Get Row or Column
+
+The row/column drop down selects one of the sandbox functions below:
+
+### linalg_matrix_get_row
+
+    linalg_matrix_get_row(a, i)
+
+Get a row of a matrix. Indexes start at 0.
+
+Parameters:
+
+* a (matrix): The matrix
+* i (int): The row index
+
+Return (array): Row i of the matrix
+
+### linalg_matrix_get_column
+
+    linalg_matrix_get_column(a, i)
+
+Get a column of a matrix. Indexes start at 0.
+
+Parameters:
+
+* a (matrix): The matrix
+* i (int): The column index
+
+Return (array): Column i of the matrix
+
+## Matrix Set Row or Column
+
+The row/column drop down selects one of the sandbox functions below:
+
+### linalg_matrix_set_row
+
+    linalg_matrix_set_row(a, i, v)
+
+Set a row of a matrix. Returns a copy of the matrix with the change.
+
+Parameters:
+
+* a (matrix): The matrix
+* i (int): The row index
+* v (array): The new row
+
+Return (matrix): The changed matrix
+
+### linalg_matrix_set_column
+
+    linalg_matrix_set_column(a, i, v)
+
+Set a column of a matrix. Returns a copy of the matrix with the change.
+
+Parameters:
+
+* a (matrix): The matrix
+* i (int): The column index
+* v (array): The new column
+
+Return (matrix): The changed matrix
+
+## linalg_is_close
+
+    linalg_is_close(a, b, tolerance)
+
+Test if two numbers, vectors or matrices are equal within a tolerance
+
+Parameters:
+
+* a (number, array or matrix): The first input
+* b (number, array or matrix): The second input
+* tolerance (number): The largest allowed difference between elements
+
+Return (bool): True if every element of a is within tolerance of the matching element of b
+
+## linalg_clip
+
+    linalg_clip(a, lower, upper)
+
+Limit each element to the range lower to upper
+
+Parameters:
+
+* a (number, array or matrix): The input
+* lower (number or array): The lower limit
+* upper (number or array): The upper limit
+
+Return (number, array or matrix): The input with each element limited to the range
+
+## linalg_interpolate
+
+    linalg_interpolate(a, b, t)
+
+Linear interpolation between a and b: a at t = 0, b at t = 1, and halfway between at t = 0.5
+
+Parameters:
+
+* a (number, array or matrix): The start value
+* b (number, array or matrix): The end value
+* t (number): The fraction of the way from a to b
+
+Return (number, array or matrix): (1 - t) * a + t * b

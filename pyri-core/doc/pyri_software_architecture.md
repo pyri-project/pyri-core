@@ -1222,6 +1222,7 @@ The following runtime plugin types are available:
 | ---         | ---          | ---         |
 | `pyri.plugins.robdef` | `pyri.plugins.robdef.PyriRobDefPluginFactory` | Additional Robot Raconteur robdef service types |
 | `pyri.plugins.sandbox_functions` | `pyri.plugins.sandbox_functions.PyriSandboxFunctionsPluginFactory` | Functions to make available in the PyRI sandbox |
+| `pyri.plugins.sandbox_guards` | `pyri.plugins.sandbox_guards.PyriSandboxGuardsPluginFactory` | Globals and value types (for example `np` and numpy arrays) that sandbox code may use |
 | `pyri.plugins.blockly` | `pyri.plugins.blockly.PyriBlocklyPluginFactory` | Custom blocks and generators to add to the blockly workspace |
 | `pyri.plugins.device_type_adapter` | `pyri.plugins.device_type_adapter.PyriDeviceTypeAdapterPluginFactory` | Add support for additional device state and device info types |
 | `pyri.plugins.webui_server` | `pyri.plugins.webui_server.PyriWebUIServerPluginFactory` | WebUI server routes and data to serve to the teach pendant browser user interface |

@@ -6,10 +6,15 @@ from RestrictedPython.Guards import (
 from RestrictedPython.Utilities import utility_builtins
 import copy
 import builtins
+import functools
+import logging
 import math
 import random
 import string
-from . import numpy_guards
+from typing import List, Optional
+from pyri.plugins.sandbox_guards import PyriSandboxGuardsPluginFactory, get_sandbox_guards_plugin_factories
+
+_log = logging.getLogger("pyri.sandbox.guards")
 
 # TODO: Do implicit conversions and iterators need to be guarded? Currently unguarded
 
@@ -35,8 +40,35 @@ _pyri_safe_names = [
 ]
 
 
+@functools.lru_cache(maxsize=None)
+def _installed_guard_factories():
+    # Guard plugins are installed packages, so they don't change while the process runs
+    return tuple(get_sandbox_guards_plugin_factories())
+
+
+def make_internal_import(prefixes):
+    """
+    ``__import__`` for the sandbox builtins
+
+    C code in extension modules imports helper modules lazily (for example numpy imports ``numpy._core._methods``
+    for ``ndarray.mean()``). CPython resolves those imports with the ``__import__`` in the builtins of the calling
+    frame, which is the sandbox. Only the modules under the guard plugins' prefixes are allowed. Sandbox code itself
+    can't reach this function: import statements are rejected by the transformer, and names starting with "_" are
+    rejected everywhere.
+    """
+    prefixes = tuple(prefixes)
+
+    def internal_import(name, globals=None, locals=None, fromlist=(), level=0):
+        if level == 0 and any(name == p or name.startswith(p + ".") for p in prefixes):
+            return builtins.__import__(name, globals, locals, fromlist, level)
+        raise ImportError("import is not allowed in the PyRI sandbox")
+
+    return internal_import
+
+
 class PyriGuards:
-    def __init__(self):
+    def __init__(self, guard_factories: Optional[List[PyriSandboxGuardsPluginFactory]] = None):
+        """guard_factories: the sandbox guard plugins to use, default the installed ones"""
         self.safe_builtins = copy.deepcopy(safe_builtins_zope)
 
         for name in _pyri_safe_names:
@@ -68,8 +100,30 @@ class PyriGuards:
         self.safe_builtins["_iter_unpack_sequence_"] = guarded_iter_unpack_sequence
         self.safe_builtins["_unpack_sequence_"] = guarded_unpack_sequence
         del self.safe_builtins["__build_class__"]
-        self.safe_builtins["np"] = numpy_guards.SandboxNumpy()
-        self.safe_builtins["__import__"] = numpy_guards.numpy_internal_import
+
+        if guard_factories is None:
+            guard_factories = _installed_guard_factories()
+        self.value_guards = []
+        import_prefixes = []
+        global_sources = dict()
+        for factory in guard_factories:
+            plugin_name = factory.get_plugin_name()
+            for name, value in factory.get_sandbox_globals().items():
+                if name.startswith("_") or name in self.safe_builtins:
+                    source = global_sources.get(name, "the sandbox")
+                    _log.warning(
+                        "Sandbox guard plugin %r provides global %r, which is reserved or already provided by %s: "
+                        "ignoring it",
+                        plugin_name,
+                        name,
+                        source,
+                    )
+                    continue
+                self.safe_builtins[name] = value
+                global_sources[name] = repr(plugin_name)
+            self.value_guards.extend(factory.get_value_guards())
+            import_prefixes.extend(factory.get_internal_import_prefixes())
+        self.safe_builtins["__import__"] = make_internal_import(import_prefixes)
 
         self.safetypes = {
             dict,
@@ -88,6 +142,13 @@ class PyriGuards:
             random,
             string,
         }
+
+    def _value_guard(self, ob):
+        """The guard plugin value guard that handles ob, or None"""
+        for g in self.value_guards:
+            if g.matches(ob):
+                return g
+        return None
 
     def _is_safe(self, ob):
         # Don't bother wrapping simple types, or objects that claim to
@@ -129,42 +190,20 @@ class PyriGuards:
 
         return Wrapper
 
-    def _numpy_write_wrapper(self):
-        # numpy arrays allow item assignment only. numpy enforces bounds, read-only views and dtype casting.
-        # Attribute assignment (strides, shape, dtype, ...) and item deletion are denied.
-        def _deny(error_msg):
-            def handler(self1, *args):
-                raise TypeError(error_msg)
-
-            return handler
-
-        class NumpyWrapper(object):
-            def __init__(self, ob):
-                self.__dict__["ob"] = ob
-
-            def __setitem__(self, index, value):
-                self.__dict__["ob"][index] = value
-
-            __delitem__ = _deny("numpy arrays do not support item deletion")
-
-            __setattr__ = _deny("numpy array attributes may not be assigned")
-
-            __delattr__ = _deny("numpy array attributes may not be deleted")
-
-        return NumpyWrapper
-
     # Taken from RestrictedPython _full_write_guard, modified for use here
     def full_write_guard(self):
         # Nested scope abuse!
         # safetypes and Wrapper variables are used by guard()
         Wrapper = self._write_wrapper()
-        NumpyWrapper = self._numpy_write_wrapper()
 
         def guard(ob):
             if self._is_safe(ob):
                 return ob
-            if numpy_guards.is_numpy_array(ob):
-                return NumpyWrapper(ob)
+            g = self._value_guard(ob)
+            if g is not None:
+                w = g.write_wrapper(ob)
+                if w is not None:
+                    return w
             # Hand the object to the Wrapper instance, then return the instance.
             return Wrapper(ob)
 
@@ -193,8 +232,9 @@ class PyriGuards:
         if self._is_safe(ob):
             return hasattr(ob, name)
 
-        if numpy_guards.is_numpy_value(ob):
-            return numpy_guards.numpy_hasattr(ob, name)
+        g = self._value_guard(ob)
+        if g is not None:
+            return g.hasattr(ob, name)
 
         try:
             f = getattr(ob, "_pyri_getattr_")
@@ -219,8 +259,9 @@ class PyriGuards:
         if self._is_safe(ob):
             return getattr(ob, name, default)
 
-        if numpy_guards.is_numpy_value(ob):
-            return numpy_guards.numpy_getattr(ob, name, default)
+        g = self._value_guard(ob)
+        if g is not None:
+            return g.getattr(ob, name, default)
 
         try:
             f = getattr(ob, "_pyri_getattr_")
@@ -230,8 +271,12 @@ class PyriGuards:
         return f(name, default)
 
     def guarded_getitem(self, ob, index):
-        if self._is_safe(ob) or numpy_guards.is_numpy_value(ob):
+        if self._is_safe(ob):
             return ob[index]
+
+        g = self._value_guard(ob)
+        if g is not None:
+            return g.getitem(ob, index)
 
         try:
             f = getattr(ob, "_pyri_getitem_")
@@ -248,28 +293,40 @@ class PyriGuards:
         return val
 
     def check_unary_op_allowed(self, ob):
-        if self._is_safe(ob) or numpy_guards.is_numpy_value(ob):
+        if self._is_safe(ob):
+            return ob
+        g = self._value_guard(ob)
+        if g is not None and g.allow_unary_op:
             return ob
         if hasattr(ob, "_pyri_compare_op_"):
             return ob
         raise TypeError("object does not support compare operators")
 
     def check_binary_op_allowed(self, ob):
-        if self._is_safe(ob) or numpy_guards.is_numpy_value(ob):
+        if self._is_safe(ob):
+            return ob
+        g = self._value_guard(ob)
+        if g is not None and g.allow_binary_op:
             return ob
         if hasattr(ob, "_pyri_binary_op_"):
             return ob
         raise TypeError("object does not support binary operators")
 
     def check_bool_op_allowed(self, ob):
-        if self._is_safe(ob) or numpy_guards.is_numpy_value(ob):
+        if self._is_safe(ob):
+            return ob
+        g = self._value_guard(ob)
+        if g is not None and g.allow_bool_op:
             return ob
         if hasattr(ob, "_pyri_bool_op_"):
             return ob
         raise TypeError("object does not support boolean operators")
 
     def check_compare_allowed(self, ob):
-        if self._is_safe(ob) or numpy_guards.is_numpy_value(ob):
+        if self._is_safe(ob):
+            return ob
+        g = self._value_guard(ob)
+        if g is not None and g.allow_compare:
             return ob
         if hasattr(ob, "_pyri_compare_op_"):
             return ob

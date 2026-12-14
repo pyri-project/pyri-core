@@ -11,8 +11,13 @@ file I/O and global numpy state (``seterr``, ``np.random.seed``).
 All checks are allowlists. A name that is not listed here is not available in the sandbox.
 """
 
-import builtins
 import numpy as np
+from pyri.plugins.sandbox_guards import (
+    PyriSandboxGuardsPluginFactory,
+    PyriSandboxValueGuard,
+    SandboxNamespace,
+    plain_tuple_result,
+)
 
 ARRAY_ATTRS = frozenset(["shape", "ndim", "size", "dtype", "T", "real", "imag", "itemsize", "nbytes"])
 
@@ -205,6 +210,7 @@ LINALG_NAMES = frozenset(
         "qr",
         "cholesky",
         "matrix_rank",
+        "cond",
         "matrix_power",
     ]
 )
@@ -290,64 +296,76 @@ def numpy_getattr(ob, name, default=None):
     return getattr(ob, name, default)
 
 
-def numpy_internal_import(name, globals=None, locals=None, fromlist=(), level=0):
-    """
-    ``__import__`` for the sandbox builtins
+class NumpyWrapper:
+    """Write wrapper for numpy arrays: item assignment only. numpy enforces bounds, read-only views and dtype casting.
+    Attribute assignment (strides, shape, dtype, ...) and item deletion are denied."""
 
-    numpy's C code imports helper modules lazily (for example ``numpy._core._methods`` for ``ndarray.mean()`` and
-    ``numpy._core.arrayprint`` for ``str(array)``). CPython resolves those imports with the ``__import__`` in the
-    builtins of the calling frame, which is the sandbox. Sandbox code itself can't reach this function: import
-    statements are rejected by the transformer, and names starting with "_" are rejected everywhere.
-    """
-    if level == 0 and (name == "numpy" or name.startswith("numpy.")):
-        return builtins.__import__(name, globals, locals, fromlist, level)
-    raise ImportError("import is not allowed in the PyRI sandbox")
+    def __init__(self, ob):
+        self.__dict__["ob"] = ob
 
+    def __setitem__(self, index, value):
+        self.__dict__["ob"][index] = value
 
-def _plain_tuple_result(f):
-    # numpy 2 returns namedtuples (EigResult, SVDResult, ...) from linalg. Convert them to plain tuples so the
-    # sandbox can index them.
-    def wrapper(*args, **kwargs):
-        res = f(*args, **kwargs)
-        if isinstance(res, tuple) and type(res) is not tuple:
-            return tuple(res)
-        return res
+    def __delitem__(self, index):
+        raise TypeError("numpy arrays do not support item deletion")
 
-    wrapper.__name__ = getattr(f, "__name__", "wrapper")
-    wrapper.__doc__ = getattr(f, "__doc__", None)
-    return wrapper
+    def __setattr__(self, name, value):
+        raise TypeError("numpy array attributes may not be assigned")
+
+    def __delattr__(self, name):
+        raise TypeError("numpy array attributes may not be deleted")
 
 
-class _SandboxNamespace:
-    """Read-only proxy that exposes only allowlisted names of a module"""
+class NumpyValueGuard(PyriSandboxValueGuard):
+    """Arrays (without object elements), scalars, dtypes and random Generators"""
 
-    def __init__(self, prefix, module, names, wrap=None, extra=None):
-        self.__prefix = prefix
-        self.__module = module
-        self.__names = names
-        self.__wrap = wrap
-        self.__extra = dict(extra or {})
+    allow_unary_op = True
+    allow_binary_op = True
+    allow_bool_op = True
+    allow_compare = True
 
-    def _pyri_getattr_(self, name, default=None):
-        if name in self.__extra:
-            return self.__extra[name]
-        if name not in self.__names:
-            raise AttributeError(
-                '"{prefix}.{name}" is not allowed in the PyRI sandbox'.format(prefix=self.__prefix, name=name)
-            )
-        val = getattr(self.__module, name)
-        if self.__wrap is not None:
-            val = self.__wrap(val)
-        return val
+    def matches(self, ob):
+        return is_numpy_value(ob)
 
-    def __repr__(self):
-        return "<PyRI sandbox namespace {prefix}>".format(prefix=self.__prefix)
+    def hasattr(self, ob, name):
+        return numpy_hasattr(ob, name)
+
+    def getattr(self, ob, name, default=None):
+        return numpy_getattr(ob, name, default)
+
+    def getitem(self, ob, index):
+        return ob[index]
+
+    def write_wrapper(self, ob):
+        if is_numpy_array(ob):
+            return NumpyWrapper(ob)
+        return None
 
 
-class SandboxNumpy(_SandboxNamespace):
+class SandboxNumpy(SandboxNamespace):
     """The ``np`` global available to sandbox code"""
 
     def __init__(self):
-        linalg = _SandboxNamespace("np.linalg", np.linalg, LINALG_NAMES, wrap=_plain_tuple_result)
-        random = _SandboxNamespace("np.random", np.random, RANDOM_NAMES)
+        linalg = SandboxNamespace("np.linalg", np.linalg, LINALG_NAMES, wrap=plain_tuple_result)
+        random = SandboxNamespace("np.random", np.random, RANDOM_NAMES)
         super().__init__("np", np, NUMPY_NAMES, extra={"linalg": linalg, "random": random})
+
+
+class NumpyGuardsPluginFactory(PyriSandboxGuardsPluginFactory):
+    def get_plugin_name(self):
+        return "pyri-sandbox-numpy"
+
+    def get_sandbox_globals(self):
+        return {"np": SandboxNumpy()}
+
+    def get_value_guards(self):
+        return [NumpyValueGuard()]
+
+    def get_internal_import_prefixes(self):
+        # numpy's C code imports helper modules lazily (for example numpy._core._methods for ndarray.mean() and
+        # numpy._core.arrayprint for str(array)), using the __import__ of the sandbox builtins
+        return ["numpy"]
+
+
+def get_sandbox_guards_factory():
+    return NumpyGuardsPluginFactory()

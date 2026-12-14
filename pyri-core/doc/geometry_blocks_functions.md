@@ -175,3 +175,283 @@ Parameters:
 * value (float or array): The angle or angles in radians
 
 Return (float or array): The angle or angles in degrees
+
+## geometry_rotation_matrix
+
+    geometry_rotation_matrix(axis, angle)
+
+Create a rotation matrix for a rotation about an axis
+
+Parameters:
+
+* axis (array): The 3 element rotation axis. It does not need to be a unit vector.
+* angle (float): The rotation angle in radians
+
+Return (matrix): The 3 x 3 rotation matrix
+
+## Convert Rotation Matrix
+
+The drop down selects RPY, quaternion or rotation vector:
+
+### geometry_rotation_to_rpy
+
+    geometry_rotation_to_rpy(R)
+
+Convert a rotation matrix to roll, pitch and yaw angles in radians, the same convention that poses use
+
+Parameters:
+
+* R (matrix): The 3 x 3 rotation matrix
+
+Return (array): [roll, pitch, yaw] in radians
+
+### geometry_rotation_to_quaternion
+
+    geometry_rotation_to_quaternion(R)
+
+Convert a rotation matrix to a unit quaternion [w, x, y, z]
+
+Parameters:
+
+* R (matrix): The 3 x 3 rotation matrix
+
+Return (array): The quaternion [w, x, y, z]
+
+### geometry_rotation_to_rotation_vector
+
+    geometry_rotation_to_rotation_vector(R)
+
+Convert a rotation matrix to a rotation vector: the rotation axis scaled by the rotation angle in radians
+
+Parameters:
+
+* R (matrix): The 3 x 3 rotation matrix
+
+Return (array): The 3 element rotation vector
+
+## Rotation Matrix From
+
+The drop down selects RPY, quaternion or rotation vector:
+
+### geometry_rpy_to_rotation
+
+    geometry_rpy_to_rotation(rpy)
+
+Convert roll, pitch and yaw angles in radians to a rotation matrix
+
+Parameters:
+
+* rpy (array): [roll, pitch, yaw] in radians
+
+Return (matrix): The 3 x 3 rotation matrix
+
+### geometry_quaternion_to_rotation
+
+    geometry_quaternion_to_rotation(q)
+
+Convert a quaternion [w, x, y, z] to a rotation matrix. The quaternion is normalized first.
+
+Parameters:
+
+* q (array): The quaternion [w, x, y, z]
+
+Return (matrix): The 3 x 3 rotation matrix
+
+### geometry_rotation_vector_to_rotation
+
+    geometry_rotation_vector_to_rotation(v)
+
+Convert a rotation vector (the rotation axis scaled by the rotation angle in radians) to a rotation matrix
+
+Parameters:
+
+* v (array): The 3 element rotation vector
+
+Return (matrix): The 3 x 3 rotation matrix
+
+## Get Pose Rotation Matrix or Position
+
+The drop down selects the rotation matrix or the position:
+
+### geometry_pose_get_rotation
+
+    geometry_pose_get_rotation(pose)
+
+Get the orientation of a pose as a rotation matrix
+
+Parameters:
+
+* pose (Pose): The pose
+
+Return (matrix): The 3 x 3 rotation matrix
+
+### geometry_pose_get_position
+
+    geometry_pose_get_position(pose)
+
+Get the position of a pose as a vector, in meters
+
+Parameters:
+
+* pose (Pose): The pose
+
+Return (array): The position [x, y, z] in meters
+
+## geometry_pose_from_rotation_position
+
+    geometry_pose_from_rotation_position(R, p)
+
+Create a pose from a rotation matrix and a position
+
+Parameters:
+
+* R (matrix): The 3 x 3 rotation matrix
+* p (array): The position [x, y, z] in meters
+
+Return (Pose): The pose
+
+## Pose and 4x4 Matrix
+
+The drop down selects the direction of the conversion:
+
+### geometry_pose_to_matrix
+
+    geometry_pose_to_matrix(pose)
+
+Convert a pose to a 4 x 4 homogeneous transform matrix
+
+Parameters:
+
+* pose (Pose): The pose
+
+Return (matrix): The 4 x 4 matrix [[R, p], [0, 0, 0, 1]], position in meters
+
+### geometry_matrix_to_pose
+
+    geometry_matrix_to_pose(H)
+
+Convert a 4 x 4 homogeneous transform matrix to a pose
+
+Parameters:
+
+* H (matrix): The 4 x 4 matrix [[R, p], [0, 0, 0, 1]], position in meters
+
+Return (Pose): The pose
+
+## geometry_pose_transform_point
+
+    geometry_pose_transform_point(pose, point)
+
+Transform a point by a pose: rotate it by the pose orientation, then add the pose position. Use this to
+convert a point in a frame, such as a tool or a camera, to the frame the pose is relative to.
+
+Parameters:
+
+* pose (Pose): The pose
+* point (array): The point [x, y, z] in meters
+
+Return (array): The transformed point [x, y, z] in meters
+
+## Pose Difference
+
+The drop down selects the distance or the rotation angle:
+
+### geometry_pose_distance
+
+    geometry_pose_distance(pose_a, pose_b)
+
+Compute the distance between the positions of two poses, in meters
+
+Parameters:
+
+* pose_a (Pose): The first pose
+* pose_b (Pose): The second pose
+
+Return (float): The distance in meters
+
+### geometry_pose_rotation_angle
+
+    geometry_pose_rotation_angle(pose_a, pose_b)
+
+Compute the angle of the rotation from the orientation of one pose to the orientation of another, in radians
+from 0 to pi
+
+Parameters:
+
+* pose_a (Pose): The first pose
+* pose_b (Pose): The second pose
+
+Return (float): The angle in radians
+
+## geometry_pose_interpolate
+
+    geometry_pose_interpolate(pose_a, pose_b, t)
+
+Interpolate between two poses: pose_a at t = 0, pose_b at t = 1. The position is interpolated in a straight line,
+and the orientation rotates at a constant rate about a fixed axis (spherical linear interpolation).
+
+Parameters:
+
+* pose_a (Pose): The start pose
+* pose_b (Pose): The end pose
+* t (float): The fraction of the way from pose_a to pose_b, from 0 to 1
+
+Return (Pose): The interpolated pose
+
+## geometry_fit_transform
+
+    geometry_fit_transform(points_a, points_b)
+
+Find the pose that best maps one set of points onto another (least squares rigid transform, the Kabsch
+algorithm). Use this for calibration: points_a are points measured in one frame, such as a fixture or camera
+frame, and points_b are the same points measured in another frame, such as the robot base frame. Then
+geometry_pose_transform_point(pose, a) is approximately b for each pair.
+
+Parameters:
+
+* points_a (matrix): N x 3 matrix, one [x, y, z] point per row, at least 3 points not in a line
+* points_b (matrix): N x 3 matrix, the matching points in the same order
+
+Return (Pose): The pose that maps points_a onto points_b
+
+## geometry_fit_plane
+
+    geometry_fit_plane(points)
+
+Find the plane that best fits a set of points (least squares). The plane is returned as [nx, ny, nz, d]: the
+unit normal n and offset d, so that dot(n, x) = d for points x on the plane. The normal points away from the
+origin when d is not zero.
+
+Parameters:
+
+* points (matrix): N x 3 matrix, one [x, y, z] point per row, at least 3 points not in a line
+
+Return (array): [nx, ny, nz, d]
+
+## Sandbox Functions without Blocks
+
+These functions connect poses to the `rox` module in PyRI procedures.
+
+### geometry_pose_to_transform
+
+    geometry_pose_to_transform(pose)
+
+Convert a pose to a rox.Transform, for use with the rox functions (rox.fwdkin, rox.slerp, ...)
+
+Parameters:
+
+pose (Pose): The pose
+
+Return (rox.Transform): The transform, with rotation matrix R and position vector p
+
+### geometry_transform_to_pose
+
+    geometry_transform_to_pose(transform)
+
+Convert a rox.Transform to a pose
+
+Parameters:
+
+transform (rox.Transform): The transform
+
+Return (Pose): The pose

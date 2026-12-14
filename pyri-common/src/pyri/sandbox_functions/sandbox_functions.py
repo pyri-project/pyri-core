@@ -142,7 +142,7 @@ def linalg_fill_matrix(m, n, value):
     return np.full((m, n), value, dtype=np.float64)
 
 
-def linalg_mat_transpose(matrix):
+def linalg_matrix_transpose(matrix):
     """
     Compute transpose of matrix
 
@@ -156,7 +156,7 @@ def linalg_mat_transpose(matrix):
     return np.transpose(matrix)
 
 
-def linalg_mat_inv(matrix):
+def linalg_matrix_inv(matrix):
     """
     Compute multiplicative inverse of matrix
 
@@ -184,7 +184,7 @@ def linalg_negative(a):
     return np.negative(a)
 
 
-def linalg_mat_det(matrix):
+def linalg_matrix_det(matrix):
     """
     Compute determinant of matrix
 
@@ -198,7 +198,7 @@ def linalg_mat_det(matrix):
     return np.linalg.det(matrix)
 
 
-def linalg_mat_conj(matrix):
+def linalg_matrix_conj(matrix):
     """
     Compute conjugate transpose of matrix
 
@@ -212,7 +212,7 @@ def linalg_mat_conj(matrix):
     return np.conjugate(matrix).T
 
 
-def linalg_mat_eigenvalues(matrix):
+def linalg_matrix_eigenvalues(matrix):
     """
     Compute eigenvalues of matrix
 
@@ -226,7 +226,7 @@ def linalg_mat_eigenvalues(matrix):
     return np.linalg.eigvals(matrix)
 
 
-def linalg_mat_eigenvectors(matrix):
+def linalg_matrix_eigenvectors(matrix):
     """
     Compute eigenvectors of matrix
 
@@ -305,7 +305,7 @@ def linalg_argmax(a):
     return x
 
 
-def linalg_mat_pinv(matrix):
+def linalg_matrix_pinv(matrix):
     """
     Compute Moore-Penrose pseudo-inverse of matrix
 
@@ -319,7 +319,7 @@ def linalg_mat_pinv(matrix):
     return np.linalg.pinv(matrix)
 
 
-def linalg_mat_trace(matrix):
+def linalg_matrix_trace(matrix):
     """
     Compute the trace of matrix
 
@@ -333,7 +333,7 @@ def linalg_mat_trace(matrix):
     return np.trace(matrix)
 
 
-def linalg_mat_diag(matrix):
+def linalg_matrix_diag(matrix):
     """
     Compute the diagonal of matrix
 
@@ -394,7 +394,7 @@ def linalg_multiply(a):
     return np.prod(a)
 
 
-def linalg_mat_add(a, b):
+def linalg_matrix_add(a, b):
     """
     Add two matrices
 
@@ -409,7 +409,7 @@ def linalg_mat_add(a, b):
     return np.add(a, b)
 
 
-def linalg_mat_subtract(a, b):
+def linalg_matrix_subtract(a, b):
     """
     Subtract two matrices
 
@@ -424,7 +424,7 @@ def linalg_mat_subtract(a, b):
     return np.subtract(a, b)
 
 
-def linalg_mat_multiply(a, b):
+def linalg_matrix_multiply(a, b):
     """
     Multiply two matrices
 
@@ -535,7 +535,7 @@ def linalg_cross(a, b):
     return np.cross(a, b)
 
 
-def linalg_mat_solve(A, b):
+def linalg_matrix_solve(A, b):
     """
     Solve Ax = b for x, given A and b
 
@@ -640,6 +640,361 @@ def linalg_matrix_size(a):
     """
 
     return a.shape
+
+
+def linalg_norm(a):
+    """
+    Compute the length (Euclidean norm) of a vector, or the Frobenius norm of a matrix
+
+    Parameters:
+
+    * a (array or matrix): The input
+
+    Return (number): The norm
+    """
+    return float(np.linalg.norm(a))
+
+
+def linalg_normalize(a):
+    """
+    Scale a vector to length 1
+
+    Parameters:
+
+    * a (array): The vector
+
+    Return (array): The unit vector in the direction of a
+    """
+    a = np.asarray(a, dtype=np.float64)
+    n = np.linalg.norm(a)
+    assert n > 0, "Cannot normalize a zero vector"
+    return a / n
+
+
+def linalg_abs(a):
+    """
+    Compute the absolute value of each element
+
+    Parameters:
+
+    * a (array or matrix): The input
+
+    Return (array or matrix): The elementwise absolute values
+    """
+    return np.abs(a)
+
+
+def linalg_sqrt(a):
+    """
+    Compute the square root of each element
+
+    Parameters:
+
+    * a (array or matrix): The input
+
+    Return (array or matrix): The elementwise square roots
+    """
+    return np.sqrt(a)
+
+
+def linalg_distance(a, b):
+    """
+    Compute the distance between two points, the length of (a - b)
+
+    Parameters:
+
+    * a (array): The first point
+    * b (array): The second point
+
+    Return (number): The distance
+    """
+    return float(np.linalg.norm(np.subtract(a, b)))
+
+
+def linalg_angle_between(a, b):
+    """
+    Compute the angle between two vectors in radians, from 0 to pi
+
+    Parameters:
+
+    * a (array): The first vector
+    * b (array): The second vector
+
+    Return (number): The angle in radians
+    """
+    a = np.asarray(a, dtype=np.float64)
+    b = np.asarray(b, dtype=np.float64)
+    na = np.linalg.norm(a)
+    nb = np.linalg.norm(b)
+    assert na > 0 and nb > 0, "Cannot compute the angle of a zero vector"
+    a = a / na
+    b = b / nb
+    # More accurate than arccos(dot) for nearly parallel vectors
+    return float(2.0 * np.arctan2(np.linalg.norm(a - b), np.linalg.norm(a + b)))
+
+
+def linalg_is_close(a, b, tolerance):
+    """
+    Test if two numbers, vectors or matrices are equal within a tolerance
+
+    Parameters:
+
+    * a (number, array or matrix): The first input
+    * b (number, array or matrix): The second input
+    * tolerance (number): The largest allowed difference between elements
+
+    Return (bool): True if every element of a is within tolerance of the matching element of b
+    """
+    a = np.asarray(a, dtype=np.float64)
+    b = np.asarray(b, dtype=np.float64)
+    assert a.shape == b.shape or a.ndim == 0 or b.ndim == 0, f"Size mismatch: {a.shape} and {b.shape}"
+    return bool(np.allclose(a, b, rtol=0.0, atol=tolerance))
+
+
+def linalg_identity(n):
+    """
+    Create an identity matrix
+
+    Parameters:
+
+    * n (int): The number of rows and columns
+
+    Return (matrix): The n x n identity matrix
+    """
+    return np.eye(int(n), dtype=np.float64)
+
+
+def linalg_vector_slice(a, start, end):
+    """
+    Get part of a vector: the elements from index start up to, but not including, index end. Indexes start at 0.
+
+    Parameters:
+
+    * a (array): The vector
+    * start (int): The index of the first element
+    * end (int): The index after the last element
+
+    Return (array): The elements a[start] to a[end-1]
+    """
+    return np.array(np.asarray(a)[int(start) : int(end)], dtype=np.float64)
+
+
+def linalg_concatenate(a, b):
+    """
+    Join two vectors end to end
+
+    Parameters:
+
+    * a (array or number): The first vector
+    * b (array or number): The second vector
+
+    Return (array): The elements of a followed by the elements of b
+    """
+    a = np.atleast_1d(np.asarray(a, dtype=np.float64))
+    b = np.atleast_1d(np.asarray(b, dtype=np.float64))
+    assert a.ndim == 1 and b.ndim == 1, "Only vectors can be joined"
+    return np.concatenate([a, b])
+
+
+def linalg_matrix_get_row(a, i):
+    """
+    Get a row of a matrix. Indexes start at 0.
+
+    Parameters:
+
+    * a (matrix): The matrix
+    * i (int): The row index
+
+    Return (array): Row i of the matrix
+    """
+    return np.array(np.asarray(a)[int(i), :], dtype=np.float64)
+
+
+def linalg_matrix_get_column(a, i):
+    """
+    Get a column of a matrix. Indexes start at 0.
+
+    Parameters:
+
+    * a (matrix): The matrix
+    * i (int): The column index
+
+    Return (array): Column i of the matrix
+    """
+    return np.array(np.asarray(a)[:, int(i)], dtype=np.float64)
+
+
+def linalg_matrix_set_row(a, i, v):
+    """
+    Set a row of a matrix. Returns a copy of the matrix with the change.
+
+    Parameters:
+
+    * a (matrix): The matrix
+    * i (int): The row index
+    * v (array): The new row
+
+    Return (matrix): The changed matrix
+    """
+    a1 = np.array(a, dtype=np.float64)
+    a1[int(i), :] = v
+    return a1
+
+
+def linalg_matrix_set_column(a, i, v):
+    """
+    Set a column of a matrix. Returns a copy of the matrix with the change.
+
+    Parameters:
+
+    * a (matrix): The matrix
+    * i (int): The column index
+    * v (array): The new column
+
+    Return (matrix): The changed matrix
+    """
+    a1 = np.array(a, dtype=np.float64)
+    a1[:, int(i)] = v
+    return a1
+
+
+def linalg_clip(a, lower, upper):
+    """
+    Limit each element to the range lower to upper
+
+    Parameters:
+
+    * a (number, array or matrix): The input
+    * lower (number or array): The lower limit
+    * upper (number or array): The upper limit
+
+    Return (number, array or matrix): The input with each element limited to the range
+    """
+    assert np.all(np.asarray(lower) <= np.asarray(upper)), "The lower limit must not be greater than the upper limit"
+    res = np.clip(a, lower, upper)
+    return float(res) if np.ndim(res) == 0 else res
+
+
+def linalg_interpolate(a, b, t):
+    """
+    Linear interpolation between a and b: a at t = 0, b at t = 1, and halfway between at t = 0.5
+
+    Parameters:
+
+    * a (number, array or matrix): The start value
+    * b (number, array or matrix): The end value
+    * t (number): The fraction of the way from a to b
+
+    Return (number, array or matrix): (1 - t) * a + t * b
+    """
+    res = (1.0 - t) * np.asarray(a, dtype=np.float64) + t * np.asarray(b, dtype=np.float64)
+    return float(res) if np.ndim(res) == 0 else res
+
+
+def linalg_matrix_rank(matrix):
+    """
+    Compute the rank of a matrix: the number of linearly independent rows or columns
+
+    Parameters:
+
+    * matrix (matrix): The matrix
+
+    Return (int): The rank
+    """
+    return int(np.linalg.matrix_rank(matrix))
+
+
+def linalg_matrix_cond(matrix):
+    """
+    Compute the condition number of a matrix: the ratio of its largest and smallest singular values. Large values
+    mean the matrix is close to singular, for example a robot Jacobian near a singularity.
+
+    Parameters:
+
+    * matrix (matrix): The matrix
+
+    Return (number): The condition number
+    """
+    return float(np.linalg.cond(matrix))
+
+
+def linalg_matrix_inv_cond(matrix):
+    """
+    Compute the inverse condition number of a matrix: the ratio of its smallest and largest singular values (numpy's
+    `cond` with `p=-2`), the form usually used in robotics. It is 1 for a perfectly conditioned matrix and goes to 0
+    as the matrix becomes singular, for example a robot Jacobian near a singularity.
+
+    Parameters:
+
+    * matrix (matrix): The matrix
+
+    Return (number): The inverse condition number, from 0 to 1
+    """
+    return float(np.linalg.cond(matrix, -2))
+
+
+def linalg_matrix_svd(matrix):
+    """
+    Compute the singular value decomposition of a matrix, A = U @ diag(S) @ Vh, in the same format as numpy's
+    `np.linalg.svd(A)`: a list [U, S, Vh]. Use the Lists "get item" block or `[0]`, `[1]`, `[2]` to get each part.
+
+    For an m x n matrix, U is m x m, S has the min(m, n) singular values in descending order, and Vh is n x n. Vh is
+    V transposed: the right singular vectors are its rows. For a robot Jacobian, the rows of Vh after the last
+    nonzero singular value span the null space.
+
+    Parameters:
+
+    * matrix (matrix): The matrix
+
+    Return (list): [U, S, Vh]
+    """
+    U, S, Vh = np.linalg.svd(np.asarray(matrix, dtype=np.float64))
+    return [U, S, Vh]
+
+
+def linalg_mean(a):
+    """
+    Compute the mean of a vector, or the mean of the rows of a matrix (for example the centroid of points stored
+    one per row)
+
+    Parameters:
+
+    * a (array or matrix): The input
+
+    Return (number or array): The mean of the vector, or the mean row of the matrix
+    """
+    res = np.mean(np.asarray(a, dtype=np.float64), axis=0)
+    return float(res) if np.ndim(res) == 0 else res
+
+
+def linalg_std(a):
+    """
+    Compute the standard deviation of a vector, or of each column of a matrix (for example the spread of repeated
+    measurements stored one per row)
+
+    Parameters:
+
+    * a (array or matrix): The input
+
+    Return (number or array): The standard deviation of the vector, or of each column of the matrix
+    """
+    res = np.std(np.asarray(a, dtype=np.float64), axis=0)
+    return float(res) if np.ndim(res) == 0 else res
+
+
+def linalg_matrix_lstsq(A, b):
+    """
+    Solve Ax = b for x in the least squares sense: the x that minimizes the length of (Ax - b). Use this when there
+    are more equations than unknowns, for example fitting to measurements.
+
+    Parameters:
+
+    * A (matrix): The matrix
+    * b (array): The vector
+
+    Return (array): The least squares solution for x
+    """
+    return np.linalg.lstsq(A, b, rcond=None)[0]
 
 
 def global_variable_get(global_name):
@@ -1100,6 +1455,363 @@ def geometry_pose_inv(pose):
     return geom_util.rox_transform_to_pose(T_res)
 
 
+def geometry_pose_to_transform(pose):
+    """
+    Convert a pose to a rox.Transform, for use with the rox functions (rox.fwdkin, rox.slerp, ...)
+
+    Parameters:
+
+    pose (Pose): The pose
+
+    Return (rox.Transform): The transform, with rotation matrix R and position vector p
+    """
+    geom_util = GeometryUtil(node=PyriSandboxContext.node)
+    return geom_util.pose_to_rox_transform(_convert_to_pose(pose))
+
+
+def geometry_transform_to_pose(transform):
+    """
+    Convert a rox.Transform to a pose
+
+    Parameters:
+
+    transform (rox.Transform): The transform
+
+    Return (Pose): The pose
+    """
+    assert type(transform) is rox.Transform, "Expected a rox.Transform"
+    geom_util = GeometryUtil(node=PyriSandboxContext.node)
+    return geom_util.rox_transform_to_pose(transform)
+
+
+def _to_transform(pose):
+    return GeometryUtil(node=PyriSandboxContext.node).pose_to_rox_transform(_convert_to_pose(pose))
+
+
+def _from_transform(T):
+    return GeometryUtil(node=PyriSandboxContext.node).rox_transform_to_pose(T)
+
+
+def _rotation_matrix_arg(R):
+    R = np.asarray(R, dtype=np.float64)
+    assert R.shape == (3, 3), "Expected a 3 x 3 rotation matrix"
+    assert np.allclose(R.T @ R, np.eye(3), atol=1e-6) and np.linalg.det(R) > 0, "Not a valid rotation matrix"
+    return R
+
+
+def _vector3_arg(v, what):
+    v = np.asarray(v, dtype=np.float64).flatten()
+    assert v.shape == (3,), f"Expected a 3 element {what}"
+    return v
+
+
+def geometry_rotation_matrix(axis, angle):
+    """
+    Create a rotation matrix for a rotation about an axis
+
+    Parameters:
+
+    * axis (array): The 3 element rotation axis. It does not need to be a unit vector.
+    * angle (float): The rotation angle in radians
+
+    Return (matrix): The 3 x 3 rotation matrix
+    """
+    k = _vector3_arg(axis, "axis")
+    n = np.linalg.norm(k)
+    assert n > 0, "The rotation axis must not be zero"
+    return rox.rot(k / n, float(angle))
+
+
+def geometry_rotation_to_rpy(R):
+    """
+    Convert a rotation matrix to roll, pitch and yaw angles in radians, the same convention that poses use
+
+    Parameters:
+
+    * R (matrix): The 3 x 3 rotation matrix
+
+    Return (array): [roll, pitch, yaw] in radians
+    """
+    return np.array(rox.R2rpy(_rotation_matrix_arg(R)), dtype=np.float64)
+
+
+def geometry_rpy_to_rotation(rpy):
+    """
+    Convert roll, pitch and yaw angles in radians to a rotation matrix
+
+    Parameters:
+
+    * rpy (array): [roll, pitch, yaw] in radians
+
+    Return (matrix): The 3 x 3 rotation matrix
+    """
+    return rox.rpy2R(_vector3_arg(rpy, "roll, pitch, yaw vector"))
+
+
+def geometry_rotation_to_quaternion(R):
+    """
+    Convert a rotation matrix to a unit quaternion [w, x, y, z]
+
+    Parameters:
+
+    * R (matrix): The 3 x 3 rotation matrix
+
+    Return (array): The quaternion [w, x, y, z]
+    """
+    return np.asarray(rox.R2q(_rotation_matrix_arg(R)), dtype=np.float64)
+
+
+def geometry_quaternion_to_rotation(q):
+    """
+    Convert a quaternion [w, x, y, z] to a rotation matrix. The quaternion is normalized first.
+
+    Parameters:
+
+    * q (array): The quaternion [w, x, y, z]
+
+    Return (matrix): The 3 x 3 rotation matrix
+    """
+    q = np.asarray(q, dtype=np.float64).flatten()
+    assert q.shape == (4,), "Expected a 4 element quaternion [w, x, y, z]"
+    n = np.linalg.norm(q)
+    assert n > 0, "The quaternion must not be zero"
+    return rox.q2R(q / n)
+
+
+def geometry_rotation_to_rotation_vector(R):
+    """
+    Convert a rotation matrix to a rotation vector: the rotation axis scaled by the rotation angle in radians
+
+    Parameters:
+
+    * R (matrix): The 3 x 3 rotation matrix
+
+    Return (array): The 3 element rotation vector
+    """
+    k, theta = rox.R2rot(_rotation_matrix_arg(R))
+    return np.asarray(k, dtype=np.float64) * theta
+
+
+def geometry_rotation_vector_to_rotation(v):
+    """
+    Convert a rotation vector (the rotation axis scaled by the rotation angle in radians) to a rotation matrix
+
+    Parameters:
+
+    * v (array): The 3 element rotation vector
+
+    Return (matrix): The 3 x 3 rotation matrix
+    """
+    v = _vector3_arg(v, "rotation vector")
+    theta = np.linalg.norm(v)
+    if theta < 1e-15:
+        return np.eye(3)
+    return rox.rot(v / theta, theta)
+
+
+def geometry_pose_get_rotation(pose):
+    """
+    Get the orientation of a pose as a rotation matrix
+
+    Parameters:
+
+    * pose (Pose): The pose
+
+    Return (matrix): The 3 x 3 rotation matrix
+    """
+    return _to_transform(pose).R
+
+
+def geometry_pose_get_position(pose):
+    """
+    Get the position of a pose as a vector, in meters
+
+    Parameters:
+
+    * pose (Pose): The pose
+
+    Return (array): The position [x, y, z] in meters
+    """
+    return _to_transform(pose).p
+
+
+def geometry_pose_from_rotation_position(R, p):
+    """
+    Create a pose from a rotation matrix and a position
+
+    Parameters:
+
+    * R (matrix): The 3 x 3 rotation matrix
+    * p (array): The position [x, y, z] in meters
+
+    Return (Pose): The pose
+    """
+    return _from_transform(rox.Transform(_rotation_matrix_arg(R), _vector3_arg(p, "position")))
+
+
+def geometry_pose_to_matrix(pose):
+    """
+    Convert a pose to a 4 x 4 homogeneous transform matrix
+
+    Parameters:
+
+    * pose (Pose): The pose
+
+    Return (matrix): The 4 x 4 matrix [[R, p], [0, 0, 0, 1]], position in meters
+    """
+    T = _to_transform(pose)
+    H = np.eye(4)
+    H[0:3, 0:3] = T.R
+    H[0:3, 3] = T.p
+    return H
+
+
+def geometry_matrix_to_pose(H):
+    """
+    Convert a 4 x 4 homogeneous transform matrix to a pose
+
+    Parameters:
+
+    * H (matrix): The 4 x 4 matrix [[R, p], [0, 0, 0, 1]], position in meters
+
+    Return (Pose): The pose
+    """
+    H = np.asarray(H, dtype=np.float64)
+    assert H.shape == (4, 4), "Expected a 4 x 4 matrix"
+    assert np.allclose(H[3, :], [0, 0, 0, 1]), "The last row of a homogeneous transform must be [0, 0, 0, 1]"
+    return geometry_pose_from_rotation_position(H[0:3, 0:3], H[0:3, 3])
+
+
+def geometry_pose_transform_point(pose, point):
+    """
+    Transform a point by a pose: rotate it by the pose orientation, then add the pose position. Use this to
+    convert a point in a frame, such as a tool or a camera, to the frame the pose is relative to.
+
+    Parameters:
+
+    * pose (Pose): The pose
+    * point (array): The point [x, y, z] in meters
+
+    Return (array): The transformed point [x, y, z] in meters
+    """
+    T = _to_transform(pose)
+    return T.R @ _vector3_arg(point, "point") + T.p
+
+
+def geometry_pose_distance(pose_a, pose_b):
+    """
+    Compute the distance between the positions of two poses, in meters
+
+    Parameters:
+
+    * pose_a (Pose): The first pose
+    * pose_b (Pose): The second pose
+
+    Return (float): The distance in meters
+    """
+    return float(np.linalg.norm(_to_transform(pose_a).p - _to_transform(pose_b).p))
+
+
+def geometry_pose_rotation_angle(pose_a, pose_b):
+    """
+    Compute the angle of the rotation from the orientation of one pose to the orientation of another, in radians
+    from 0 to pi
+
+    Parameters:
+
+    * pose_a (Pose): The first pose
+    * pose_b (Pose): The second pose
+
+    Return (float): The angle in radians
+    """
+    R = _to_transform(pose_a).R.T @ _to_transform(pose_b).R
+    _, theta = rox.R2rot(R)
+    return float(abs(theta))
+
+
+def geometry_pose_interpolate(pose_a, pose_b, t):
+    """
+    Interpolate between two poses: pose_a at t = 0, pose_b at t = 1. The position is interpolated in a straight line,
+    and the orientation rotates at a constant rate about a fixed axis (spherical linear interpolation).
+
+    Parameters:
+
+    * pose_a (Pose): The start pose
+    * pose_b (Pose): The end pose
+    * t (float): The fraction of the way from pose_a to pose_b, from 0 to 1
+
+    Return (Pose): The interpolated pose
+    """
+    t = float(t)
+    assert 0.0 <= t <= 1.0, "The fraction must be from 0 to 1"
+    T_a = _to_transform(pose_a)
+    T_b = _to_transform(pose_b)
+    k, theta = rox.R2rot(T_a.R.T @ T_b.R)
+    R = T_a.R @ rox.rot(np.asarray(k, dtype=np.float64), t * theta)
+    p = (1.0 - t) * T_a.p + t * T_b.p
+    return _from_transform(rox.Transform(R, p))
+
+
+def _points_arg(points, what):
+    points = np.asarray(points, dtype=np.float64)
+    assert points.ndim == 2 and points.shape[1] == 3, f"{what} must be a matrix with one [x, y, z] point per row"
+    return points
+
+
+def geometry_fit_transform(points_a, points_b):
+    """
+    Find the pose that best maps one set of points onto another (least squares rigid transform, the Kabsch
+    algorithm). Use this for calibration: points_a are points measured in one frame, such as a fixture or camera
+    frame, and points_b are the same points measured in another frame, such as the robot base frame. Then
+    geometry_pose_transform_point(pose, a) is approximately b for each pair.
+
+    Parameters:
+
+    * points_a (matrix): N x 3 matrix, one [x, y, z] point per row, at least 3 points not in a line
+    * points_b (matrix): N x 3 matrix, the matching points in the same order
+
+    Return (Pose): The pose that maps points_a onto points_b
+    """
+    a = _points_arg(points_a, "points_a")
+    b = _points_arg(points_b, "points_b")
+    assert a.shape == b.shape, "points_a and points_b must have the same number of points"
+    assert a.shape[0] >= 3, "At least 3 points are required"
+    ca = a.mean(axis=0)
+    cb = b.mean(axis=0)
+    H = (a - ca).T @ (b - cb)
+    U, S, Vt = np.linalg.svd(H)
+    assert S[1] > 1e-9 * max(S[0], 1e-300), "The points must not all be in a line"
+    D = np.diag([1.0, 1.0, np.sign(np.linalg.det(Vt.T @ U.T))])
+    R = Vt.T @ D @ U.T
+    p = cb - R @ ca
+    return _from_transform(rox.Transform(R, p))
+
+
+def geometry_fit_plane(points):
+    """
+    Find the plane that best fits a set of points (least squares). The plane is returned as [nx, ny, nz, d]: the
+    unit normal n and offset d, so that dot(n, x) = d for points x on the plane. The normal points away from the
+    origin when d is not zero.
+
+    Parameters:
+
+    * points (matrix): N x 3 matrix, one [x, y, z] point per row, at least 3 points not in a line
+
+    Return (array): [nx, ny, nz, d]
+    """
+    pts = _points_arg(points, "points")
+    assert pts.shape[0] >= 3, "At least 3 points are required"
+    c = pts.mean(axis=0)
+    _, S, Vt = np.linalg.svd(pts - c)
+    assert S[1] > 1e-9 * max(S[0], 1e-300), "The points must not all be in a line"
+    n = Vt[2]
+    d = float(n @ c)
+    if d < 0:
+        n = -n
+        d = -d
+    return np.array([n[0], n[1], n[2], d])
+
+
 def _convert_angles(value, convert):
     a = convert(np.asarray(value, dtype=np.float64))
     return float(a) if a.ndim == 0 else a.tolist()
@@ -1267,6 +1979,7 @@ def proc_last_result_get():
 
 def _get_sandbox_functions():
     return {
+        "util_copy": util_copy,
         "time_wait": time_wait,
         "time_wait_for_completion": time_wait_for_completion,
         "time_wait_for_completion_all": time_wait_for_completion_all,
@@ -1274,39 +1987,62 @@ def _get_sandbox_functions():
         "linalg_matrix": linalg_matrix,
         "linalg_fill_vector": linalg_fill_vector,
         "linalg_fill_matrix": linalg_fill_matrix,
-        "linalg_mat_transpose": linalg_mat_transpose,
-        "linalg_mat_inv": linalg_mat_inv,
+        "linalg_matrix_transpose": linalg_matrix_transpose,
+        "linalg_matrix_inv": linalg_matrix_inv,
         "linalg_negative": linalg_negative,
-        "linalg_mat_det": linalg_mat_det,
-        "linalg_mat_conj": linalg_mat_conj,
-        "linalg_mat_eigenvalues": linalg_mat_eigenvalues,
-        "linalg_mat_eigenvectors": linalg_mat_eigenvectors,
+        "linalg_matrix_det": linalg_matrix_det,
+        "linalg_matrix_conj": linalg_matrix_conj,
+        "linalg_matrix_eigenvalues": linalg_matrix_eigenvalues,
+        "linalg_matrix_eigenvectors": linalg_matrix_eigenvectors,
         "linalg_min": linalg_min,
         "linalg_max": linalg_max,
         "linalg_argmin": linalg_argmin,
         "linalg_argmax": linalg_argmax,
-        "linalg_mat_pinv": linalg_mat_pinv,
-        "linalg_mat_trace": linalg_mat_trace,
-        "linalg_mat_diag": linalg_mat_diag,
+        "linalg_matrix_pinv": linalg_matrix_pinv,
+        "linalg_matrix_trace": linalg_matrix_trace,
+        "linalg_matrix_diag": linalg_matrix_diag,
         "linalg_hat": linalg_hat,
         "linalg_sum": linalg_sum,
         "linalg_multiply": linalg_multiply,
-        "linalg_mat_add": linalg_mat_add,
-        "linalg_mat_subtract": linalg_mat_subtract,
-        "linalg_mat_multiply": linalg_mat_multiply,
+        "linalg_matrix_add": linalg_matrix_add,
+        "linalg_matrix_subtract": linalg_matrix_subtract,
+        "linalg_matrix_multiply": linalg_matrix_multiply,
         "linalg_elem_add": linalg_elem_add,
         "linalg_elem_subtract": linalg_elem_subtract,
         "linalg_elem_multiply": linalg_elem_multiply,
         "linalg_elem_divide": linalg_elem_divide,
         "linalg_dot": linalg_dot,
         "linalg_cross": linalg_cross,
-        "linalg_mat_solve": linalg_mat_solve,
+        "linalg_matrix_solve": linalg_matrix_solve,
         "linalg_vector_get_elem": linalg_vector_get_elem,
         "linalg_vector_set_elem": linalg_vector_set_elem,
         "linalg_vector_len": linalg_vector_len,
         "linalg_matrix_get_elem": linalg_matrix_get_elem,
         "linalg_matrix_set_elem": linalg_matrix_set_elem,
         "linalg_matrix_size": linalg_matrix_size,
+        "linalg_norm": linalg_norm,
+        "linalg_normalize": linalg_normalize,
+        "linalg_abs": linalg_abs,
+        "linalg_sqrt": linalg_sqrt,
+        "linalg_distance": linalg_distance,
+        "linalg_angle_between": linalg_angle_between,
+        "linalg_is_close": linalg_is_close,
+        "linalg_identity": linalg_identity,
+        "linalg_vector_slice": linalg_vector_slice,
+        "linalg_concatenate": linalg_concatenate,
+        "linalg_matrix_get_row": linalg_matrix_get_row,
+        "linalg_matrix_get_column": linalg_matrix_get_column,
+        "linalg_matrix_set_row": linalg_matrix_set_row,
+        "linalg_matrix_set_column": linalg_matrix_set_column,
+        "linalg_clip": linalg_clip,
+        "linalg_interpolate": linalg_interpolate,
+        "linalg_matrix_rank": linalg_matrix_rank,
+        "linalg_matrix_cond": linalg_matrix_cond,
+        "linalg_matrix_inv_cond": linalg_matrix_inv_cond,
+        "linalg_matrix_svd": linalg_matrix_svd,
+        "linalg_mean": linalg_mean,
+        "linalg_std": linalg_std,
+        "linalg_matrix_lstsq": linalg_matrix_lstsq,
         "global_variable_get": global_variable_get,
         "global_variable_set": global_variable_set,
         "global_variable_add": global_variable_add,
@@ -1332,6 +2068,26 @@ def _get_sandbox_functions():
         "geometry_pose_component_set": geometry_pose_component_set,
         "geometry_pose_multiply": geometry_pose_multiply,
         "geometry_pose_inv": geometry_pose_inv,
+        "geometry_pose_to_transform": geometry_pose_to_transform,
+        "geometry_transform_to_pose": geometry_transform_to_pose,
+        "geometry_rotation_matrix": geometry_rotation_matrix,
+        "geometry_rotation_to_rpy": geometry_rotation_to_rpy,
+        "geometry_rpy_to_rotation": geometry_rpy_to_rotation,
+        "geometry_rotation_to_quaternion": geometry_rotation_to_quaternion,
+        "geometry_quaternion_to_rotation": geometry_quaternion_to_rotation,
+        "geometry_rotation_to_rotation_vector": geometry_rotation_to_rotation_vector,
+        "geometry_rotation_vector_to_rotation": geometry_rotation_vector_to_rotation,
+        "geometry_pose_get_rotation": geometry_pose_get_rotation,
+        "geometry_pose_get_position": geometry_pose_get_position,
+        "geometry_pose_from_rotation_position": geometry_pose_from_rotation_position,
+        "geometry_pose_to_matrix": geometry_pose_to_matrix,
+        "geometry_matrix_to_pose": geometry_matrix_to_pose,
+        "geometry_pose_transform_point": geometry_pose_transform_point,
+        "geometry_pose_distance": geometry_pose_distance,
+        "geometry_pose_rotation_angle": geometry_pose_rotation_angle,
+        "geometry_pose_interpolate": geometry_pose_interpolate,
+        "geometry_fit_transform": geometry_fit_transform,
+        "geometry_fit_plane": geometry_fit_plane,
         "geometry_degrees_to_radians": geometry_degrees_to_radians,
         "geometry_radians_to_degrees": geometry_radians_to_degrees,
         "proc_result_get": proc_result_get,
