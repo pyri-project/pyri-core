@@ -1378,6 +1378,274 @@ def geometry_transform_to_pose(transform):
     return geom_util.rox_transform_to_pose(transform)
 
 
+def _to_transform(pose):
+    return GeometryUtil(node=PyriSandboxContext.node).pose_to_rox_transform(_convert_to_pose(pose))
+
+
+def _from_transform(T):
+    return GeometryUtil(node=PyriSandboxContext.node).rox_transform_to_pose(T)
+
+
+def _rotation_matrix_arg(R):
+    R = np.asarray(R, dtype=np.float64)
+    assert R.shape == (3, 3), "Expected a 3 x 3 rotation matrix"
+    assert np.allclose(R.T @ R, np.eye(3), atol=1e-6) and np.linalg.det(R) > 0, "Not a valid rotation matrix"
+    return R
+
+
+def _vector3_arg(v, what):
+    v = np.asarray(v, dtype=np.float64).flatten()
+    assert v.shape == (3,), f"Expected a 3 element {what}"
+    return v
+
+
+def geometry_rotation_matrix(axis, angle):
+    """
+    Create a rotation matrix for a rotation about an axis
+
+    Parameters:
+
+    * axis (array): The 3 element rotation axis. It does not need to be a unit vector.
+    * angle (float): The rotation angle in radians
+
+    Return (matrix): The 3 x 3 rotation matrix
+    """
+    k = _vector3_arg(axis, "axis")
+    n = np.linalg.norm(k)
+    assert n > 0, "The rotation axis must not be zero"
+    return rox.rot(k / n, float(angle))
+
+
+def geometry_rotation_to_rpy(R):
+    """
+    Convert a rotation matrix to roll, pitch and yaw angles in radians, the same convention that poses use
+
+    Parameters:
+
+    * R (matrix): The 3 x 3 rotation matrix
+
+    Return (array): [roll, pitch, yaw] in radians
+    """
+    return np.array(rox.R2rpy(_rotation_matrix_arg(R)), dtype=np.float64)
+
+
+def geometry_rpy_to_rotation(rpy):
+    """
+    Convert roll, pitch and yaw angles in radians to a rotation matrix
+
+    Parameters:
+
+    * rpy (array): [roll, pitch, yaw] in radians
+
+    Return (matrix): The 3 x 3 rotation matrix
+    """
+    return rox.rpy2R(_vector3_arg(rpy, "roll, pitch, yaw vector"))
+
+
+def geometry_rotation_to_quaternion(R):
+    """
+    Convert a rotation matrix to a unit quaternion [w, x, y, z]
+
+    Parameters:
+
+    * R (matrix): The 3 x 3 rotation matrix
+
+    Return (array): The quaternion [w, x, y, z]
+    """
+    return np.asarray(rox.R2q(_rotation_matrix_arg(R)), dtype=np.float64)
+
+
+def geometry_quaternion_to_rotation(q):
+    """
+    Convert a quaternion [w, x, y, z] to a rotation matrix. The quaternion is normalized first.
+
+    Parameters:
+
+    * q (array): The quaternion [w, x, y, z]
+
+    Return (matrix): The 3 x 3 rotation matrix
+    """
+    q = np.asarray(q, dtype=np.float64).flatten()
+    assert q.shape == (4,), "Expected a 4 element quaternion [w, x, y, z]"
+    n = np.linalg.norm(q)
+    assert n > 0, "The quaternion must not be zero"
+    return rox.q2R(q / n)
+
+
+def geometry_rotation_to_rotation_vector(R):
+    """
+    Convert a rotation matrix to a rotation vector: the rotation axis scaled by the rotation angle in radians
+
+    Parameters:
+
+    * R (matrix): The 3 x 3 rotation matrix
+
+    Return (array): The 3 element rotation vector
+    """
+    k, theta = rox.R2rot(_rotation_matrix_arg(R))
+    return np.asarray(k, dtype=np.float64) * theta
+
+
+def geometry_rotation_vector_to_rotation(v):
+    """
+    Convert a rotation vector (the rotation axis scaled by the rotation angle in radians) to a rotation matrix
+
+    Parameters:
+
+    * v (array): The 3 element rotation vector
+
+    Return (matrix): The 3 x 3 rotation matrix
+    """
+    v = _vector3_arg(v, "rotation vector")
+    theta = np.linalg.norm(v)
+    if theta < 1e-15:
+        return np.eye(3)
+    return rox.rot(v / theta, theta)
+
+
+def geometry_pose_get_rotation(pose):
+    """
+    Get the orientation of a pose as a rotation matrix
+
+    Parameters:
+
+    * pose (Pose): The pose
+
+    Return (matrix): The 3 x 3 rotation matrix
+    """
+    return _to_transform(pose).R
+
+
+def geometry_pose_get_position(pose):
+    """
+    Get the position of a pose as a vector, in meters
+
+    Parameters:
+
+    * pose (Pose): The pose
+
+    Return (array): The position [x, y, z] in meters
+    """
+    return _to_transform(pose).p
+
+
+def geometry_pose_from_rotation_position(R, p):
+    """
+    Create a pose from a rotation matrix and a position
+
+    Parameters:
+
+    * R (matrix): The 3 x 3 rotation matrix
+    * p (array): The position [x, y, z] in meters
+
+    Return (Pose): The pose
+    """
+    return _from_transform(rox.Transform(_rotation_matrix_arg(R), _vector3_arg(p, "position")))
+
+
+def geometry_pose_to_matrix(pose):
+    """
+    Convert a pose to a 4 x 4 homogeneous transform matrix
+
+    Parameters:
+
+    * pose (Pose): The pose
+
+    Return (matrix): The 4 x 4 matrix [[R, p], [0, 0, 0, 1]], position in meters
+    """
+    T = _to_transform(pose)
+    H = np.eye(4)
+    H[0:3, 0:3] = T.R
+    H[0:3, 3] = T.p
+    return H
+
+
+def geometry_matrix_to_pose(H):
+    """
+    Convert a 4 x 4 homogeneous transform matrix to a pose
+
+    Parameters:
+
+    * H (matrix): The 4 x 4 matrix [[R, p], [0, 0, 0, 1]], position in meters
+
+    Return (Pose): The pose
+    """
+    H = np.asarray(H, dtype=np.float64)
+    assert H.shape == (4, 4), "Expected a 4 x 4 matrix"
+    assert np.allclose(H[3, :], [0, 0, 0, 1]), "The last row of a homogeneous transform must be [0, 0, 0, 1]"
+    return geometry_pose_from_rotation_position(H[0:3, 0:3], H[0:3, 3])
+
+
+def geometry_pose_transform_point(pose, point):
+    """
+    Transform a point by a pose: rotate it by the pose orientation, then add the pose position. Use this to
+    convert a point in a frame, such as a tool or a camera, to the frame the pose is relative to.
+
+    Parameters:
+
+    * pose (Pose): The pose
+    * point (array): The point [x, y, z] in meters
+
+    Return (array): The transformed point [x, y, z] in meters
+    """
+    T = _to_transform(pose)
+    return T.R @ _vector3_arg(point, "point") + T.p
+
+
+def geometry_pose_distance(pose_a, pose_b):
+    """
+    Compute the distance between the positions of two poses, in meters
+
+    Parameters:
+
+    * pose_a (Pose): The first pose
+    * pose_b (Pose): The second pose
+
+    Return (float): The distance in meters
+    """
+    return float(np.linalg.norm(_to_transform(pose_a).p - _to_transform(pose_b).p))
+
+
+def geometry_pose_rotation_angle(pose_a, pose_b):
+    """
+    Compute the angle of the rotation from the orientation of one pose to the orientation of another, in radians
+    from 0 to pi
+
+    Parameters:
+
+    * pose_a (Pose): The first pose
+    * pose_b (Pose): The second pose
+
+    Return (float): The angle in radians
+    """
+    R = _to_transform(pose_a).R.T @ _to_transform(pose_b).R
+    _, theta = rox.R2rot(R)
+    return float(abs(theta))
+
+
+def geometry_pose_interpolate(pose_a, pose_b, t):
+    """
+    Interpolate between two poses: pose_a at t = 0, pose_b at t = 1. The position is interpolated in a straight line,
+    and the orientation rotates at a constant rate about a fixed axis (spherical linear interpolation).
+
+    Parameters:
+
+    * pose_a (Pose): The start pose
+    * pose_b (Pose): The end pose
+    * t (float): The fraction of the way from pose_a to pose_b, from 0 to 1
+
+    Return (Pose): The interpolated pose
+    """
+    t = float(t)
+    assert 0.0 <= t <= 1.0, "The fraction must be from 0 to 1"
+    T_a = _to_transform(pose_a)
+    T_b = _to_transform(pose_b)
+    k, theta = rox.R2rot(T_a.R.T @ T_b.R)
+    R = T_a.R @ rox.rot(np.asarray(k, dtype=np.float64), t * theta)
+    p = (1.0 - t) * T_a.p + t * T_b.p
+    return _from_transform(rox.Transform(R, p))
+
+
 def _convert_angles(value, convert):
     a = convert(np.asarray(value, dtype=np.float64))
     return float(a) if a.ndim == 0 else a.tolist()
@@ -1629,6 +1897,22 @@ def _get_sandbox_functions():
         "geometry_pose_inv": geometry_pose_inv,
         "geometry_pose_to_transform": geometry_pose_to_transform,
         "geometry_transform_to_pose": geometry_transform_to_pose,
+        "geometry_rotation_matrix": geometry_rotation_matrix,
+        "geometry_rotation_to_rpy": geometry_rotation_to_rpy,
+        "geometry_rpy_to_rotation": geometry_rpy_to_rotation,
+        "geometry_rotation_to_quaternion": geometry_rotation_to_quaternion,
+        "geometry_quaternion_to_rotation": geometry_quaternion_to_rotation,
+        "geometry_rotation_to_rotation_vector": geometry_rotation_to_rotation_vector,
+        "geometry_rotation_vector_to_rotation": geometry_rotation_vector_to_rotation,
+        "geometry_pose_get_rotation": geometry_pose_get_rotation,
+        "geometry_pose_get_position": geometry_pose_get_position,
+        "geometry_pose_from_rotation_position": geometry_pose_from_rotation_position,
+        "geometry_pose_to_matrix": geometry_pose_to_matrix,
+        "geometry_matrix_to_pose": geometry_matrix_to_pose,
+        "geometry_pose_transform_point": geometry_pose_transform_point,
+        "geometry_pose_distance": geometry_pose_distance,
+        "geometry_pose_rotation_angle": geometry_pose_rotation_angle,
+        "geometry_pose_interpolate": geometry_pose_interpolate,
         "geometry_degrees_to_radians": geometry_degrees_to_radians,
         "geometry_radians_to_degrees": geometry_radians_to_degrees,
         "proc_result_get": proc_result_get,

@@ -2314,3 +2314,42 @@ def test_blockly_compiler_linalg_robotics():
         '  print(linalg_interpolate((linalg_vector("0,0")), (linalg_vector("2,4")), 0.5))\n'
     )
     run_blockly_compile_test(blockly_json, expected_pysrc)
+
+
+def test_blockly_compiler_geometry_rotations():
+    pose = {"block": {"type": "variables_get", "fields": {"VAR": {"id": "pose_var"}}}}
+    blockly_json = _print_chain(
+        [
+            {
+                "type": "geometry_rotation_matrix",
+                "inputs": {"AXIS": _vec("0,0,1"), "ANGLE": _num(1.5)},
+            },
+            {
+                "type": "geometry_rotation_convert",
+                "fields": {"OP": "QUATERNION"},
+                "inputs": {"R": {"block": {"type": "linalg_identity", "inputs": {"N": _num(3)}}}},
+            },
+            {"type": "geometry_rotation_from", "fields": {"OP": "RPY"}, "inputs": {"A": _vec("0,0,1")}},
+            {"type": "geometry_pose_get_rotation_position", "fields": {"OP": "POSITION"}, "inputs": {"POSE": pose}},
+            {"type": "geometry_pose_matrix", "fields": {"OP": "TO_MATRIX"}, "inputs": {"A": pose}},
+            {"type": "geometry_pose_transform_point", "inputs": {"POINT": _vec("1,0,0"), "POSE": pose}},
+            {"type": "geometry_pose_difference", "fields": {"OP": "ANGLE"}, "inputs": {"A": pose, "B": pose}},
+            {"type": "geometry_pose_interpolate", "inputs": {"A": pose, "B": pose, "T": _num(0.25)}},
+        ]
+    )
+    import json
+
+    j = json.loads(blockly_json)
+    j["variables"] = [{"name": "pose", "id": "pose_var"}]
+    expected_pysrc = (
+        "def linalg_robotics_test():\n\n"
+        '  print(geometry_rotation_matrix((linalg_vector("0,0,1")), 1.5))\n'
+        "  print(geometry_rotation_to_quaternion((linalg_identity(3))))\n"
+        '  print(geometry_rpy_to_rotation((linalg_vector("0,0,1"))))\n'
+        "  print(geometry_pose_get_position(pose))\n"
+        "  print(geometry_pose_to_matrix(pose))\n"
+        '  print(geometry_pose_transform_point(pose, (linalg_vector("1,0,0"))))\n'
+        "  print(geometry_pose_rotation_angle(pose, pose))\n"
+        "  print(geometry_pose_interpolate(pose, pose, 0.25))\n"
+    )
+    run_blockly_compile_test(json.dumps(j), expected_pysrc)

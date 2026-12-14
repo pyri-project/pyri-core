@@ -994,6 +994,236 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
         blocks,
         category="Geometry",
         blockly_json={
+            "type": "geometry_rotation_matrix",
+            "message0": "rotation matrix about axis %1 by angle %2 radians %3",
+            "args0": [
+                {"type": "input_value", "name": "AXIS"},
+                {"type": "input_value", "name": "ANGLE", "check": "Number"},
+                {"type": "input_dummy"},
+            ],
+            "output": None,
+            "colour": 230,
+            "tooltip": "Rotation matrix for a rotation about an axis, angle in radians",
+            "helpUrl": "",
+        },
+        sandbox_function=(sandbox_functions.geometry_rotation_matrix, "AXIS", "ANGLE"),
+        toolbox_inputs={"ANGLE": number_shadow(0)},
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Geometry",
+        blockly_json={
+            "type": "geometry_rotation_convert",
+            "message0": "convert rotation matrix %1 to %2",
+            "args0": [
+                {"type": "input_value", "name": "R"},
+                {
+                    "type": "field_dropdown",
+                    "name": "OP",
+                    "options": [["RPY", "RPY"], ["quaternion", "QUATERNION"], ["rotation vector", "ROTATION_VECTOR"]],
+                },
+            ],
+            "output": None,
+            "colour": 230,
+            "tooltip": "Convert a rotation matrix to RPY radians, a quaternion [w, x, y, z] or a rotation vector",
+            "helpUrl": "",
+        },
+        sandbox_function_name_selector=PyriBlocklyBlockFunctionSelector(
+            selector_field="OP",
+            sandbox_function_names={
+                "RPY": "geometry_rotation_to_rpy",
+                "QUATERNION": "geometry_rotation_to_quaternion",
+                "ROTATION_VECTOR": "geometry_rotation_to_rotation_vector",
+            },
+        ),
+        sandbox_function_arguments=[
+            PyriBlocklyBlockArgument(blockly_arg_name="R", sandbox_function_arg_name="R"),
+        ],
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Geometry",
+        blockly_json={
+            "type": "geometry_rotation_from",
+            "message0": "rotation matrix from %1 %2",
+            "args0": [
+                {
+                    "type": "field_dropdown",
+                    "name": "OP",
+                    "options": [["RPY", "RPY"], ["quaternion", "QUATERNION"], ["rotation vector", "ROTATION_VECTOR"]],
+                },
+                {"type": "input_value", "name": "A"},
+            ],
+            "output": None,
+            "colour": 230,
+            "tooltip": "Rotation matrix from RPY radians, a quaternion [w, x, y, z] or a rotation vector",
+            "helpUrl": "",
+        },
+        sandbox_function_name_selector=PyriBlocklyBlockFunctionSelector(
+            selector_field="OP",
+            sandbox_function_names={
+                "RPY": "geometry_rpy_to_rotation",
+                "QUATERNION": "geometry_quaternion_to_rotation",
+                "ROTATION_VECTOR": "geometry_rotation_vector_to_rotation",
+            },
+        ),
+        sandbox_function_arguments=[
+            PyriBlocklyBlockArgument(blockly_arg_name="A", sandbox_function_arg_name="a"),
+        ],
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Geometry",
+        blockly_json={
+            "type": "geometry_pose_get_rotation_position",
+            "message0": "get pose %1 %2",
+            "args0": [
+                {
+                    "type": "field_dropdown",
+                    "name": "OP",
+                    "options": [["rotation matrix", "ROTATION"], ["position", "POSITION"]],
+                },
+                {"type": "input_value", "name": "POSE"},
+            ],
+            "output": None,
+            "colour": 230,
+            "tooltip": "Get the rotation matrix or the position vector (meters) of a pose",
+            "helpUrl": "",
+        },
+        sandbox_function_name_selector=PyriBlocklyBlockFunctionSelector(
+            selector_field="OP",
+            sandbox_function_names={"ROTATION": "geometry_pose_get_rotation", "POSITION": "geometry_pose_get_position"},
+        ),
+        sandbox_function_arguments=[
+            PyriBlocklyBlockArgument(blockly_arg_name="POSE", sandbox_function_arg_name="pose"),
+        ],
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Geometry",
+        blockly_json={
+            "type": "geometry_pose_from_rotation_position",
+            "message0": "pose from rotation matrix %1 position %2 %3",
+            "args0": [
+                {"type": "input_value", "name": "R"},
+                {"type": "input_value", "name": "P"},
+                {"type": "input_dummy"},
+            ],
+            "output": None,
+            "colour": 230,
+            "tooltip": "Create a pose from a rotation matrix and a position vector in meters",
+            "helpUrl": "",
+        },
+        sandbox_function=(sandbox_functions.geometry_pose_from_rotation_position, "R", "P"),
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Geometry",
+        blockly_json={
+            "type": "geometry_pose_matrix",
+            "message0": "%1 %2",
+            "args0": [
+                {
+                    "type": "field_dropdown",
+                    "name": "OP",
+                    "options": [["pose to 4x4 matrix", "TO_MATRIX"], ["4x4 matrix to pose", "TO_POSE"]],
+                },
+                {"type": "input_value", "name": "A"},
+            ],
+            "output": None,
+            "colour": 230,
+            "tooltip": "Convert between a pose and a 4 x 4 homogeneous transform matrix",
+            "helpUrl": "",
+        },
+        sandbox_function_name_selector=PyriBlocklyBlockFunctionSelector(
+            selector_field="OP",
+            sandbox_function_names={"TO_MATRIX": "geometry_pose_to_matrix", "TO_POSE": "geometry_matrix_to_pose"},
+        ),
+        sandbox_function_arguments=[
+            PyriBlocklyBlockArgument(blockly_arg_name="A", sandbox_function_arg_name="a"),
+        ],
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Geometry",
+        blockly_json={
+            "type": "geometry_pose_transform_point",
+            "message0": "transform point %1 by pose %2 %3",
+            "args0": [
+                {"type": "input_value", "name": "POINT"},
+                {"type": "input_value", "name": "POSE"},
+                {"type": "input_dummy"},
+            ],
+            "output": None,
+            "colour": 230,
+            "tooltip": "Rotate a point by the pose orientation, then add the pose position. Meters.",
+            "helpUrl": "",
+        },
+        sandbox_function=(sandbox_functions.geometry_pose_transform_point, "POSE", "POINT"),
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Geometry",
+        blockly_json={
+            "type": "geometry_pose_difference",
+            "message0": "%1 between poses %2 and %3 %4",
+            "args0": [
+                {
+                    "type": "field_dropdown",
+                    "name": "OP",
+                    "options": [["distance", "DISTANCE"], ["rotation angle", "ANGLE"]],
+                },
+                {"type": "input_value", "name": "A"},
+                {"type": "input_value", "name": "B"},
+                {"type": "input_dummy"},
+            ],
+            "output": None,
+            "colour": 230,
+            "tooltip": "Distance between pose positions in meters, or the rotation angle between orientations in radians",
+            "helpUrl": "",
+        },
+        sandbox_function_name_selector=PyriBlocklyBlockFunctionSelector(
+            selector_field="OP",
+            sandbox_function_names={"DISTANCE": "geometry_pose_distance", "ANGLE": "geometry_pose_rotation_angle"},
+        ),
+        sandbox_function_arguments=[
+            PyriBlocklyBlockArgument(blockly_arg_name="A", sandbox_function_arg_name="pose_a"),
+            PyriBlocklyBlockArgument(blockly_arg_name="B", sandbox_function_arg_name="pose_b"),
+        ],
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Geometry",
+        blockly_json={
+            "type": "geometry_pose_interpolate",
+            "message0": "interpolate pose from %1 to %2 at fraction %3 %4",
+            "args0": [
+                {"type": "input_value", "name": "A"},
+                {"type": "input_value", "name": "B"},
+                {"type": "input_value", "name": "T", "check": "Number"},
+                {"type": "input_dummy"},
+            ],
+            "output": None,
+            "colour": 230,
+            "tooltip": "Interpolate between two poses: the start pose at fraction 0, the end pose at fraction 1",
+            "helpUrl": "",
+        },
+        sandbox_function=(sandbox_functions.geometry_pose_interpolate, "A", "B", "T"),
+        toolbox_inputs={"T": number_shadow(0.5)},
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Geometry",
+        blockly_json={
             "type": "geometry_degrees_to_radians",
             "message0": "degrees to radians %1",
             "args0": [{"type": "input_value", "name": "VALUE"}],
