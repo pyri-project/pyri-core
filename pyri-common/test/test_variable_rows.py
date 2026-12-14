@@ -1,17 +1,8 @@
-"""The rows of the Procedures and Globals lists with bundles and quiet variables (variable_rows, no browser
-needed)"""
+"""The rows of the Procedures and Globals lists with bundles and quiet variables (pyri.util.variable_rows)"""
 
-import importlib.util
 from collections import namedtuple
-from pathlib import Path
 
-# pyri.webui_browser needs Pyodide (js), so the module is loaded on its own
-_spec = importlib.util.spec_from_file_location(
-    "variable_rows", Path(__file__).parent.parent / "src" / "pyri" / "webui_browser" / "variable_rows.py"
-)
-_mod = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_mod)
-BundleEntry, VariableEntry, build_entries = _mod.BundleEntry, _mod.VariableEntry, _mod.build_entries
+from pyri.util.variable_rows import BundleEntry, VariableEntry, build_entries, selected_variable_names
 
 Info = namedtuple("Info", ["name", "tags"])
 
@@ -96,5 +87,5 @@ def test_selected_variable_names():
         SimpleNamespace(row_kind="bundle", variable_name="seq1"),
         SimpleNamespace(row_kind="variable", variable_name="a"),
     ]
-    assert _mod.selected_variable_names(rows, infos) == ["c", "a", "b"]
-    assert _mod.selected_variable_names([], infos) == []
+    assert selected_variable_names(rows, infos) == ["c", "a", "b"]
+    assert selected_variable_names([], infos) == []

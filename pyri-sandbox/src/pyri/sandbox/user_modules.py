@@ -151,6 +151,8 @@ class UserModuleRegistry:
         self.sandbox_function_infos: Dict[str, um.SandboxFunctionInfo] = {}
         self.sandbox_function_modules: Dict[str, str] = {}
         self.procedures: Dict[str, Dict[str, um.ProcedureInfo]] = {}
+        # MCP subtools (@mcp_tool), by full name "module.name"
+        self.mcp_tools: Dict[str, um.McpToolInfo] = {}
         self.blockly_categories = {}
         self._finder = None
         self._locked = False
@@ -207,9 +209,12 @@ class UserModuleRegistry:
             if k == um.USER_MODULES_PACKAGE or k.startswith(prefix):
                 del sys.modules[k]
 
-    def load_all(self, reserved_names=()):
-        """Import every module and collect its decorated functions. Errors become diagnostics, not exceptions."""
+    def load_all(self, reserved_names=(), mcp_tool_prefixes=()):
+        """Import every module and collect its decorated functions. Errors become diagnostics, not exceptions.
+        reserved_names: names modules and sandbox functions can't have. mcp_tool_prefixes: the plugins' MCP subtool
+        prefixes, which a module with MCP subtools can't be named."""
         reserved = set(reserved_names)
+        mcp_prefixes = set(mcp_tool_prefixes)
         package = None
         for name in sorted(self.wheel_modules):
             if not is_valid_module_name(name):
@@ -281,6 +286,26 @@ class UserModuleRegistry:
                 self.sandbox_functions[f.name] = f.func
                 self.sandbox_function_infos[f.name] = f
                 self.sandbox_function_modules[f.name] = name
+            tools = um.get_mcp_tools(module)
+            if tools and name in mcp_prefixes:
+                self.diagnostics.append(
+                    self._module_diagnostic(
+                        name,
+                        f'User module "{name}": a plugin\'s MCP subtools start with "{name}.", so this module\'s '
+                        "MCP subtools are not loaded",
+                    )
+                )
+                continue
+            for t in tools:
+                full = f"{name}.{t.name}"
+                if full in self.mcp_tools:
+                    self.diagnostics.append(
+                        self._module_diagnostic(
+                            name, f'User module "{name}": two MCP subtools are named "{t.name}"', function_line(t.func)
+                        )
+                    )
+                    continue
+                self.mcp_tools[full] = t
 
     def _module_diagnostic(self, name, message, line=0) -> Diagnostic:
         """A diagnostic about user module name: on its source (at line) if it is a stored module"""

@@ -336,7 +336,7 @@ def test_sleep_runs_full_time():
     runner = PyriSandboxActionRunner()
     t0 = time.monotonic()
     runner.sleep(0.2)
-    assert time.monotonic() - t0 >= 0.19
+    assert time.monotonic() - t0 >= 0.15  # Windows clocks tick every ~16 ms
     runner.sleep(0)
     runner.sleep(-1)
 
@@ -361,7 +361,7 @@ def test_time_wait_wakes_on_abort():
 def test_time_wait_without_action_runner():
     t0 = time.monotonic()
     time_wait(0.2)
-    assert time.monotonic() - t0 >= 0.19
+    assert time.monotonic() - t0 >= 0.15  # Windows clocks tick every ~16 ms
 
 
 def test_failure_stops_other_actions():
@@ -923,3 +923,34 @@ def test_cancel_scope_callback_has_the_context():
     done.set()
     t.join(5)
     assert seen == {"cancel": "dm"}
+
+
+def test_physical_action():
+    from pyri.plugins.sandbox_functions import sandbox_functions_info
+    from pyri.sandbox_context import PhysicalActionNotAllowedError, is_physical_action, physical_action
+
+    calls = []
+
+    @physical_action
+    def robot_move(speed: float = 10):
+        """Move"""
+        calls.append(speed)
+        return "moved"
+
+    assert is_physical_action(robot_move) and physical_action(robot_move) is robot_move
+    assert not is_physical_action(time_wait)
+    info = {f["name"]: f for f in sandbox_functions_info({"robot_move": robot_move, "time_wait": time_wait})}
+    assert info["robot_move"]["physical"] is True and info["time_wait"]["physical"] is False
+    assert info["robot_move"]["full_signature"] == "robot_move(speed: float = 10)"
+
+    # Outside a run: nothing to check
+    assert robot_move(1) == "moved"
+
+    runner = PyriSandboxActionRunner(allow_physical_actions=False)
+    with PyriSandboxContextScope(None, None, print, runner):
+        with pytest.raises(PhysicalActionNotAllowedError, match="robot_move moves hardware"):
+            robot_move(2)
+        runner.allow_physical_actions = True
+        assert robot_move(3) == "moved"
+    assert calls == [1, 3]
+    assert PyriSandboxActionRunner().allow_physical_actions

@@ -50,6 +50,14 @@ struct ProcedureExecutionStatus
     field uint32 procedure_run_number
 end
 
+# The status of an MCP subtool run (execute_mcp_tool). result_json: the subtool's result as JSON, once complete
+struct McpToolStatus
+    field ActionStatusCode action_status
+    field string{list} printed
+    field string result_json
+    field uint32 procedure_run_number
+end
+
 struct ProcedureOutput
     field uint32 output_number
     field ProcedureOutputTypeCode output_type
@@ -120,6 +128,13 @@ object PyriSandbox
 
     function ProcedureExecutionStatus{generator} execute_procedure(string procedure_name, string{list} parameters)
 
+    # Run a subtool of the PyRI MCP server that runs in the sandbox (a plugin's or a user module's, see
+    # getf_mcp_tools) as a run of its own, named "mcp:<tool_name>", like a procedure. arguments_json: a JSON object,
+    # checked against the subtool's schema. The first Next returns the running status with the run number; the second
+    # runs the subtool and returns its result. Read subtools can't make physical actions. The debugger doesn't pause
+    # these runs.
+    function McpToolStatus{generator} execute_mcp_tool(string tool_name, string arguments_json)
+
     function void stop_all()
 
     function ProcedureOutputList{generator} getf_output()
@@ -134,7 +149,17 @@ object PyriSandbox
     function string getf_blockly_blocks()
     # The Blockly toolbox, with a Procedures category of the procedure call blocks
     function string getf_blockly_toolbox()
-    # {"all_functions": [{name, full_signature, docstring}]}: the plugin and user module sandbox functions
+    # The fields and inputs of the blocks the Blockly editor offers (standard, plugin and procedure call blocks), from
+    # Blockly: JSON [{type, output, output_check, statement, text, tooltip, category, doc, sandbox_function, fields:
+    # [{name, kind, options, default}], inputs: [{name, kind, check}]}]
+    function string getf_blockly_block_catalog()
+    # Check a Blockly procedure (its JSON serialization) and compile it to the Python the sandbox would run, without
+    # storing or running it: JSON {python (null if it can't be loaded), problems, warnings, saved (the procedure as
+    # Blockly saves it)}. problems: unknown block types, fields, inputs and dropdown values, blocks in the wrong kind
+    # of input, Python the sandbox refuses. Blocks are named by their id
+    function string compile_blockly_procedure(string blockly_json)
+    # {"all_functions": [{name, full_signature, docstring, physical, module}]}: the plugin and user module sandbox
+    # functions. physical: marked @physical_action (it moves hardware)
     function string getf_sandbox_functions()
     # [{name, kind (pyri, blockly or module), module, parameters: [{name, type}], doc}]: the procedures that
     # execute_procedure runs and that procedures call. A module procedure is named module.procedure
@@ -144,6 +169,9 @@ object PyriSandbox
     # "procedure" or null), source_name, line and column (from 1; 0 if unknown), related (the other sources in the
     # traceback: [{source_type, source_name, line}])}
     function string getf_user_module_diagnostics()
+    # The MCP subtools that run in the sandbox: JSON [{name, kind (read, run or write), description, input_schema,
+    # source ("plugin" or "user_module"), module (the user module, or null)}]
+    function string getf_mcp_tools()
 
     # Debugging (Python 3.12+). Fails when debugging is disabled for this sandbox (pyri-sandbox --disable-debug).
     # stop_all and getf_execution_state stay here, so stopping and highlighting work without it.

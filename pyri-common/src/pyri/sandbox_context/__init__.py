@@ -1,3 +1,4 @@
+import functools
 import logging
 import threading
 import RobotRaconteur as RR
@@ -127,9 +128,59 @@ class PyriSandboxContextScope:
         PyriSandboxContext.error_call_path = None
 
 
+_PHYSICAL_ACTION_ATTR = "_pyri_physical_action"
+
+
+class PhysicalActionNotAllowedError(RR.InvalidOperationException):
+    """A function marked @physical_action was called in a run that doesn't allow physical actions (an MCP read
+    subtool)"""
+
+
+def physical_action(func):
+    """Mark a sandbox function that moves hardware (a robot motion, a gripper). Optional, but plugins should mark
+    theirs.
+
+    Runs that don't allow physical actions, such as the MCP server's read subtools, refuse a marked function before it
+    does anything: it raises PhysicalActionNotAllowedError. Editors and the MCP server show the mark.
+
+        @physical_action
+        def robot_movej(...):
+            ...
+    """
+
+    if is_physical_action(func):
+        return func
+
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        check_physical_action_allowed(getattr(func, "__name__", "This function"))
+        return func(*args, **kwargs)
+
+    setattr(wrapper, _PHYSICAL_ACTION_ATTR, True)
+    return wrapper
+
+
+def is_physical_action(func) -> bool:
+    """Whether func is marked @physical_action"""
+    return bool(getattr(func, _PHYSICAL_ACTION_ATTR, False))
+
+
+def check_physical_action_allowed(what="This function"):
+    """Raise PhysicalActionNotAllowedError if the current run doesn't allow physical actions. Outside a run (no
+    action runner), nothing is checked."""
+    runner = PyriSandboxContext.action_runner
+    if runner is not None and not runner.allow_physical_actions:
+        raise PhysicalActionNotAllowedError(
+            f"{what} moves hardware, which this run doesn't allow (it is a read subtool): use a run subtool or a "
+            "procedure"
+        )
+
+
 class PyriSandboxActionRunner:
-    def __init__(self):
+    def __init__(self, allow_physical_actions=True):
         self.lock = threading.RLock()
+        # Whether functions marked @physical_action may run: false for the MCP server's read subtools
+        self.allow_physical_actions = bool(allow_physical_actions)
         # Notified, with the lock held, when an action ends or is stopped, and by abort() and wake()
         self._cond = threading.Condition(self.lock)
         self._runners = dict()

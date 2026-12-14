@@ -41,7 +41,8 @@ class PyriProgramMaster:
 
         self._current_program = "main"
         self._current_step_id = self._zero_uuid()
-        self._current_step_name = ""
+        # The step names of the program last read, by step UUID: they name the current step in the state
+        self._step_names = {}
 
         self._running = False
         self._stopped = True
@@ -126,7 +127,7 @@ class PyriProgramMaster:
                 s.program_state_flags = flags
 
             s.current_step = self._current_step_id
-            s.current_step_name = self._current_step_name
+            s.current_step_name = self._step_names.get(self._uuid_util.UuidToPyUuid(self._current_step_id), "")
             paused = bool(self._procedure_paused and self._procedure_gen is not None)
             s.extended = {
                 "procedure_paused": RR.VarValue(np.array([paused], dtype=np.uint8), "uint8[]"),
@@ -146,6 +147,7 @@ class PyriProgramMaster:
         var_storage = self._device_manager.get_device_client("variable_storage", timeout)
         program = var_storage.getf_variable_value("program", self._current_program)
         assert program.datatype == "tech.pyri.program_master.PyriProgram", "Requested variable is not a program!"
+        self._step_names = {self._uuid_util.UuidToPyUuid(s.step_id): s.step_name for s in program.data.steps}
         return program.data
 
     def _load_current_step(self, timeout=1):

@@ -28,9 +28,11 @@ def get_all_plugin_sandbox_functions() -> Dict[str, Callable]:
 
 
 def sandbox_functions_info(functions: Dict[str, Callable]) -> List[dict]:
-    """name, full_signature and docstring of each sandbox function, for editors"""
+    """name, full_signature, docstring and physical (marked @physical_action) of each sandbox function, for editors"""
     import inspect
     import re
+
+    from pyri.sandbox_context import is_physical_action
 
     ret = []
     for f, v in functions.items():
@@ -39,5 +41,12 @@ def sandbox_functions_info(functions: Dict[str, Callable]) -> List[dict]:
             sig = str(inspect.signature(v))
         except (TypeError, ValueError):
             sig = "(...)"
-        ret.append({"name": name, "full_signature": name + sig, "docstring": inspect.getdoc(v) or ""})
+        ret.append(
+            {
+                "name": name,
+                "full_signature": name + sig,
+                "docstring": inspect.getdoc(v) or "",
+                "physical": is_physical_action(v),
+            }
+        )
     return ret

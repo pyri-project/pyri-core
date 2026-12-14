@@ -6,6 +6,8 @@ It is normal, unrestricted Python. Decorated functions become visible to procedu
 * ``@sandbox_function`` functions are called by procedures like plugin sandbox functions, and may have a Blockly block.
 * ``@procedure`` functions are procedures: they run with execute_procedure as ``module.name`` and procedures call them
   as ``module.name(...)``.
+* ``@mcp_tool`` functions are subtools of the PyRI MCP server, named ``module.name``: Claude lists them with
+  list_plugin_tools and runs them with plugin_read or plugin_action, in the sandbox.
 
 User modules import each other with ``from pyri_user_modules import other`` or ``import_user_module("other")``.
 """
@@ -17,7 +19,8 @@ import re
 import sys
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from pyri.sandbox_context import call_procedure
+from pyri.sandbox_context import call_procedure, physical_action
+from pyri.util import mcp_schema
 
 USER_MODULES_PACKAGE = "pyri_user_modules"
 
@@ -25,6 +28,12 @@ _SANDBOX_FUNCTION_ATTR = "_pyri_user_module_sandbox_function"
 _PROCEDURE_ATTR = "_pyri_user_module_procedure"
 _CATEGORIES_ATTR = "_pyri_user_module_blockly_categories"
 _QUALIFIED_NAME_ATTR = "_pyri_user_module_qualified_name"
+_MCP_TOOL_ATTR = "_pyri_user_module_mcp_tool"
+
+# The kinds of a user module's MCP subtools. "stop" subtools must run while something else runs, which a sandbox run
+# can't.
+MCP_TOOL_KINDS = ("read", "run", "write")
+_MCP_TOOL_NAME_RE = re.compile(r"[a-z][a-z0-9_]*")
 
 PROCEDURE_PARAMETER_TYPES = (str, int, float, bool)
 
@@ -43,6 +52,13 @@ class SandboxFunctionInfo:
         self.blockly = blockly
         self.category = category
         self.fields = tuple(fields)
+
+
+class McpToolInfo:
+    def __init__(self, func, name, kind):
+        self.func = func
+        self.name = name
+        self.kind = kind
 
 
 class ProcedureInfo:
@@ -66,6 +82,7 @@ def sandbox_function(
     blockly: Optional[Dict[str, Any]] = None,
     category: Optional[str] = None,
     fields: Tuple[str, ...] = (),
+    physical: bool = False,
 ):
     """Mark a function that procedures can call, like a plugin sandbox function.
 
@@ -73,11 +90,15 @@ def sandbox_function(
     * blockly: optional Blockly block JSON. The block calls this function; see add_blockly_block
     * category: the Blockly category of the block
     * fields: the block inputs or fields that give the function's arguments, in order
+    * physical: the function moves hardware (see pyri.sandbox_context.physical_action): runs that don't allow physical
+      actions, such as MCP read subtools, refuse it
     """
 
     def decorate(f):
         if blockly is not None and category is None:
             raise ValueError(f"Sandbox function {f.__name__}: a Blockly block needs a category")
+        if physical:
+            f = physical_action(f)
         setattr(f, _SANDBOX_FUNCTION_ATTR, SandboxFunctionInfo(f, name or f.__name__, blockly, category, fields))
         return f
 
@@ -127,6 +148,41 @@ def procedure(func: Callable):
     return wrapper
 
 
+def mcp_tool(func: Optional[Callable] = None, *, kind: str = "read", name: Optional[str] = None):
+    """Mark a subtool of the PyRI MCP server. It is named "module.name" and runs in the sandbox, as a run of its own,
+    like a procedure: Claude lists it with list_plugin_tools and runs it with plugin_read (kind "read") or
+    plugin_action (kind "run" or "write"). Its docstring is the description Claude reads.
+
+    * kind: "read" (changes nothing: physical actions are refused while it runs), "run" (moves hardware or runs
+      something) or "write" (changes stored data)
+    * name: the subtool's name in the module; defaults to the function's name (lowercase letters, digits and _)
+
+    Parameters and the result are JSON types: str, int, float, bool, None, lists and dicts of them, Optional, Literal
+    and Any (see pyri.util.mcp_schema). Arguments are checked against the hints before the function runs, and passed
+    by name. The result is returned to Claude as JSON.
+
+        @mcp_tool(kind="read")
+        def part_count(bin: Literal["a", "b"] = "a") -> int:
+            "How many parts are in a bin"
+            ...
+    """
+
+    if kind not in MCP_TOOL_KINDS:
+        raise ValueError(f"MCP subtool: kind must be one of {MCP_TOOL_KINDS}, not {kind!r}")
+
+    def decorate(f):
+        tool_name = name or f.__name__
+        if _MCP_TOOL_NAME_RE.fullmatch(tool_name) is None:
+            raise ValueError(f"MCP subtool {tool_name}: names are lowercase letters, digits and _")
+        mcp_schema.check_function(f)
+        setattr(f, _MCP_TOOL_ATTR, McpToolInfo(f, tool_name, kind))
+        return f
+
+    if func is not None:
+        return decorate(func)
+    return decorate
+
+
 def _default_matches(value, ptype):
     if ptype is float:
         return isinstance(value, (int, float)) and not isinstance(value, bool)
@@ -152,6 +208,21 @@ def get_sandbox_functions(module) -> List[SandboxFunctionInfo]:
     for v in vars(module).values():
         info = getattr(v, _SANDBOX_FUNCTION_ATTR, None)
         if isinstance(info, SandboxFunctionInfo) and getattr(v, "__module__", None) == module.__name__:
+            if info.func is not v:
+                # A decorator above @sandbox_function (such as @physical_action) wrapped it: call the wrapper
+                info = SandboxFunctionInfo(v, info.name, info.blockly, info.category, info.fields)
+            ret.append(info)
+    return ret
+
+
+def get_mcp_tools(module) -> List[McpToolInfo]:
+    """The @mcp_tool functions defined in a module (not ones it imported)"""
+    ret = []
+    for v in vars(module).values():
+        info = getattr(v, _MCP_TOOL_ATTR, None)
+        if isinstance(info, McpToolInfo) and getattr(v, "__module__", None) == module.__name__:
+            if info.func is not v:
+                info = McpToolInfo(v, info.name, info.kind)
             ret.append(info)
     return ret
 
