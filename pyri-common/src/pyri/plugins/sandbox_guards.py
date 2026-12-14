@@ -8,7 +8,7 @@ The PyRI sandbox only lets user code touch types it knows are safe. A guard plug
 * ``get_value_guards()`` adds :class:`PyriSandboxValueGuard` objects. Each one decides which attributes, items and
   operators sandbox code may use on a family of foreign values (numpy arrays, rox transforms)
 * ``get_internal_import_prefixes()`` lists modules that C code may import lazily while sandbox code runs (see
-  ``numpy_internal_import`` in pyri-sandbox)
+  ``make_internal_import`` in pyri.sandbox.guards)
 
 Guard plugins are trusted code, at the same level as sandbox function plugins: whatever they allow, sandbox code can
 reach. Use allowlists, and never expose attributes that reach raw memory, files, modules or interpreter internals.
