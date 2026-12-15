@@ -50,8 +50,8 @@ struct ProcedureExecutionStatus
     field uint32 procedure_run_number
 end
 
-# The status of an MCP subtool run (execute_mcp_tool). result_json: the subtool's result as JSON, once complete
-struct McpToolStatus
+# The status of a tool run (execute_tool). result_json: the tool's result as JSON, once complete
+struct ToolStatus
     field ActionStatusCode action_status
     field string{list} printed
     field string result_json
@@ -128,12 +128,11 @@ object PyriSandbox
 
     function ProcedureExecutionStatus{generator} execute_procedure(string procedure_name, string{list} parameters)
 
-    # Run a subtool of the PyRI MCP server that runs in the sandbox (a plugin's or a user module's, see
-    # getf_mcp_tools) as a run of its own, named "mcp:<tool_name>", like a procedure. arguments_json: a JSON object,
-    # checked against the subtool's schema. The first Next returns the running status with the run number; the second
-    # runs the subtool and returns its result. Read subtools can't make physical actions. The debugger doesn't pause
-    # these runs.
-    function McpToolStatus{generator} execute_mcp_tool(string tool_name, string arguments_json)
+    # Run a tool that runs in the sandbox (a plugin's or a user module's, see getf_tools) as a run of its own, named
+    # "tool:<tool_name>", like a procedure. arguments_json: a JSON object, checked against the tool's schema. The
+    # first Next returns the running status with the run number; the second runs the tool and returns its result.
+    # Read tools can't make physical actions. The debugger doesn't pause these runs.
+    function ToolStatus{generator} execute_tool(string tool_name, string arguments_json)
 
     function void stop_all()
 
@@ -169,9 +168,9 @@ object PyriSandbox
     # "procedure" or null), source_name, line and column (from 1; 0 if unknown), related (the other sources in the
     # traceback: [{source_type, source_name, line}])}
     function string getf_user_module_diagnostics()
-    # The MCP subtools that run in the sandbox: JSON [{name, kind (read, run or write), description, input_schema,
+    # The tools that run in the sandbox: JSON [{name, kind (read, run or write), description, input_schema,
     # source ("plugin" or "user_module"), module (the user module, or null)}]
-    function string getf_mcp_tools()
+    function string getf_tools()
 
     # Debugging (Python 3.12+). Fails when debugging is disabled for this sandbox (pyri-sandbox --disable-debug).
     # stop_all and getf_execution_state stay here, so stopping and highlighting work without it.

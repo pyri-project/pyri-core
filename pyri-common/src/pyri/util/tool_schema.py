@@ -1,6 +1,6 @@
-"""JSON schemas and argument checks for MCP subtools, from a function's type hints.
+"""JSON schemas and argument checks for tools, from a function's type hints.
 
-Used by the sandbox and by pyri-mcp, so plugin and user module subtools give the same schemas and errors. No
+Used by the sandbox and by PyRI's clients, so plugin and user module tools give the same schemas and errors. No
 dependencies.
 
 The supported types are JSON's: str, int, float, bool, None, list and dict (list[T], dict[str, T]), Optional[T] and
@@ -28,7 +28,7 @@ _EMPTY = inspect.Parameter.empty
 
 
 class ArgumentError(ValueError):
-    """Arguments that don't match a subtool's schema"""
+    """Arguments that don't match a tool's schema"""
 
 
 def _hints(func: Callable) -> Dict[str, Any]:
@@ -40,7 +40,7 @@ def _hints(func: Callable) -> Dict[str, Any]:
 
 def function_parameters(func: Callable, skip_first: bool = False) -> List[Tuple[str, Any, Any]]:
     """(name, type, default) of each parameter; default is inspect.Parameter.empty for a required one. skip_first:
-    leave out the first parameter (a client subtool's context). Raises TypeError for *args, **kwargs and unsupported
+    leave out the first parameter (a client tool's context). Raises TypeError for *args, **kwargs and unsupported
     types."""
     name = getattr(func, "__name__", repr(func))
     hints = _hints(func)

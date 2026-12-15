@@ -132,16 +132,16 @@ _PHYSICAL_ACTION_ATTR = "_pyri_physical_action"
 
 
 class PhysicalActionNotAllowedError(RR.InvalidOperationException):
-    """A function marked @physical_action was called in a run that doesn't allow physical actions (an MCP read
-    subtool)"""
+    """A function marked @physical_action was called in a run that doesn't allow physical actions (a read
+    tool)"""
 
 
 def physical_action(func):
     """Mark a sandbox function that moves hardware (a robot motion, a gripper). Optional, but plugins should mark
     theirs.
 
-    Runs that don't allow physical actions, such as the MCP server's read subtools, refuse a marked function before it
-    does anything: it raises PhysicalActionNotAllowedError. Editors and the MCP server show the mark.
+    Runs that don't allow physical actions, such as read tools, refuse a marked function before it
+    does anything: it raises PhysicalActionNotAllowedError. Editors and clients show the mark.
 
         @physical_action
         def robot_movej(...):
@@ -171,15 +171,14 @@ def check_physical_action_allowed(what="This function"):
     runner = PyriSandboxContext.action_runner
     if runner is not None and not runner.allow_physical_actions:
         raise PhysicalActionNotAllowedError(
-            f"{what} moves hardware, which this run doesn't allow (it is a read subtool): use a run subtool or a "
-            "procedure"
+            f"{what} moves hardware, which this run doesn't allow (it is a read tool): use a run tool or a procedure"
         )
 
 
 class PyriSandboxActionRunner:
     def __init__(self, allow_physical_actions=True):
         self.lock = threading.RLock()
-        # Whether functions marked @physical_action may run: false for the MCP server's read subtools
+        # Whether functions marked @physical_action may run: false for read tools
         self.allow_physical_actions = bool(allow_physical_actions)
         # Notified, with the lock held, when an action ends or is stopped, and by abort() and wake()
         self._cond = threading.Condition(self.lock)

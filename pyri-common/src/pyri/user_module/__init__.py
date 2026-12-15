@@ -6,8 +6,9 @@ It is normal, unrestricted Python. Decorated functions become visible to procedu
 * ``@sandbox_function`` functions are called by procedures like plugin sandbox functions, and may have a Blockly block.
 * ``@procedure`` functions are procedures: they run with execute_procedure as ``module.name`` and procedures call them
   as ``module.name(...)``.
-* ``@mcp_tool`` functions are subtools of the PyRI MCP server, named ``module.name``: Claude lists them with
-  list_plugin_tools and runs them with plugin_read or plugin_action, in the sandbox.
+* ``@tool`` functions are tools, named ``module.name``, that PyRI's clients list and run in the sandbox, as the
+  plugins' tools (pyri.plugins.tools). The PyRI MCP server lists them with list_plugin_tools and runs them with
+  plugin_read or plugin_action.
 
 User modules import each other with ``from pyri_user_modules import other`` or ``import_user_module("other")``.
 """
@@ -20,7 +21,7 @@ import sys
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from pyri.sandbox_context import call_procedure, physical_action
-from pyri.util import mcp_schema
+from pyri.util import tool_schema
 
 USER_MODULES_PACKAGE = "pyri_user_modules"
 
@@ -28,12 +29,12 @@ _SANDBOX_FUNCTION_ATTR = "_pyri_user_module_sandbox_function"
 _PROCEDURE_ATTR = "_pyri_user_module_procedure"
 _CATEGORIES_ATTR = "_pyri_user_module_blockly_categories"
 _QUALIFIED_NAME_ATTR = "_pyri_user_module_qualified_name"
-_MCP_TOOL_ATTR = "_pyri_user_module_mcp_tool"
+_TOOL_ATTR = "_pyri_user_module_tool"
 
-# The kinds of a user module's MCP subtools. "stop" subtools must run while something else runs, which a sandbox run
+# The kinds of a user module's tools. "stop" tools must run while something else runs, which a sandbox run
 # can't.
-MCP_TOOL_KINDS = ("read", "run", "write")
-_MCP_TOOL_NAME_RE = re.compile(r"[a-z][a-z0-9_]*")
+TOOL_KINDS = ("read", "run", "write")
+_TOOL_NAME_RE = re.compile(r"[a-z][a-z0-9_]*")
 
 PROCEDURE_PARAMETER_TYPES = (str, int, float, bool)
 
@@ -54,7 +55,7 @@ class SandboxFunctionInfo:
         self.fields = tuple(fields)
 
 
-class McpToolInfo:
+class ToolInfo:
     def __init__(self, func, name, kind):
         self.func = func
         self.name = name
@@ -91,7 +92,7 @@ def sandbox_function(
     * category: the Blockly category of the block
     * fields: the block inputs or fields that give the function's arguments, in order
     * physical: the function moves hardware (see pyri.sandbox_context.physical_action): runs that don't allow physical
-      actions, such as MCP read subtools, refuse it
+      actions, such as read tools, refuse it
     """
 
     def decorate(f):
@@ -148,34 +149,34 @@ def procedure(func: Callable):
     return wrapper
 
 
-def mcp_tool(func: Optional[Callable] = None, *, kind: str = "read", name: Optional[str] = None):
-    """Mark a subtool of the PyRI MCP server. It is named "module.name" and runs in the sandbox, as a run of its own,
-    like a procedure: Claude lists it with list_plugin_tools and runs it with plugin_read (kind "read") or
-    plugin_action (kind "run" or "write"). Its docstring is the description Claude reads.
+def tool(func: Optional[Callable] = None, *, kind: str = "read", name: Optional[str] = None):
+    """Mark a tool. It is named "module.name" and runs in the sandbox, as a run of its own, like a procedure. PyRI's
+    clients list and run it: the PyRI MCP server lists it with list_plugin_tools and runs it with plugin_read (kind
+    "read") or plugin_action (kind "run" or "write"). Its docstring is the description users and models read.
 
     * kind: "read" (changes nothing: physical actions are refused while it runs), "run" (moves hardware or runs
       something) or "write" (changes stored data)
-    * name: the subtool's name in the module; defaults to the function's name (lowercase letters, digits and _)
+    * name: the tool's name in the module; defaults to the function's name (lowercase letters, digits and _)
 
     Parameters and the result are JSON types: str, int, float, bool, None, lists and dicts of them, Optional, Literal
-    and Any (see pyri.util.mcp_schema). Arguments are checked against the hints before the function runs, and passed
-    by name. The result is returned to Claude as JSON.
+    and Any (see pyri.util.tool_schema). Arguments are checked against the hints before the function runs, and passed
+    by name. The result is returned to the client as JSON.
 
-        @mcp_tool(kind="read")
+        @tool(kind="read")
         def part_count(bin: Literal["a", "b"] = "a") -> int:
             "How many parts are in a bin"
             ...
     """
 
-    if kind not in MCP_TOOL_KINDS:
-        raise ValueError(f"MCP subtool: kind must be one of {MCP_TOOL_KINDS}, not {kind!r}")
+    if kind not in TOOL_KINDS:
+        raise ValueError(f"Tool: kind must be one of {TOOL_KINDS}, not {kind!r}")
 
     def decorate(f):
         tool_name = name or f.__name__
-        if _MCP_TOOL_NAME_RE.fullmatch(tool_name) is None:
-            raise ValueError(f"MCP subtool {tool_name}: names are lowercase letters, digits and _")
-        mcp_schema.check_function(f)
-        setattr(f, _MCP_TOOL_ATTR, McpToolInfo(f, tool_name, kind))
+        if _TOOL_NAME_RE.fullmatch(tool_name) is None:
+            raise ValueError(f"Tool {tool_name}: names are lowercase letters, digits and _")
+        tool_schema.check_function(f)
+        setattr(f, _TOOL_ATTR, ToolInfo(f, tool_name, kind))
         return f
 
     if func is not None:
@@ -215,14 +216,14 @@ def get_sandbox_functions(module) -> List[SandboxFunctionInfo]:
     return ret
 
 
-def get_mcp_tools(module) -> List[McpToolInfo]:
-    """The @mcp_tool functions defined in a module (not ones it imported)"""
+def get_tools(module) -> List[ToolInfo]:
+    """The @tool functions defined in a module (not ones it imported)"""
     ret = []
     for v in vars(module).values():
-        info = getattr(v, _MCP_TOOL_ATTR, None)
-        if isinstance(info, McpToolInfo) and getattr(v, "__module__", None) == module.__name__:
+        info = getattr(v, _TOOL_ATTR, None)
+        if isinstance(info, ToolInfo) and getattr(v, "__module__", None) == module.__name__:
             if info.func is not v:
-                info = McpToolInfo(v, info.name, info.kind)
+                info = ToolInfo(v, info.name, info.kind)
             ret.append(info)
     return ret
 
