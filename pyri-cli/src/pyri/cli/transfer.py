@@ -17,17 +17,14 @@ import sys
 from pathlib import Path
 from typing import List, Optional
 
-from pyri.client.connection import DEFAULT_DEVICE_MANAGER_URL
+from pyri.client.procedures import BLOCKLY_TAG, PROCEDURE_DEVICE, PYRI_TAG, USER_MODULE_DEVICE, USER_MODULE_TAG
 from pyri.util.procedures import check_procedure_name
 
 MANIFEST = "pyri_export.json"
 FORMAT = "pyri-export"
 FORMAT_VERSION = 1
 
-PROCEDURE_DEVICE = "procedure"
-USER_MODULE_DEVICE = "user_module"
-PROCEDURE_TAGS = {"pyri": "procedure:pyri", "blockly": "procedure:blockly"}
-USER_MODULE_TAG = "user_module:python"
+PROCEDURE_TAGS = {"pyri": PYRI_TAG, "blockly": BLOCKLY_TAG}
 # The tags that say what an item is: export and import set them from the kind and language, not from the manifest
 _TYPE_TAGS = set(PROCEDURE_TAGS.values()) | {USER_MODULE_TAG}
 
@@ -294,7 +291,7 @@ def _string_value(src):
     return RR.VarValue(src, "string")
 
 
-def connect_variable_storage(device_manager_url, timeout=10, device_manager_identifier=None):
+def connect_variable_storage(device_manager_url=None, timeout=10, device_manager_identifier=None):
     """The variable storage client, found through the device manager"""
     from pyri.client.connection import DeviceManagerConnection
     from pyri.client.errors import PyriError
@@ -307,32 +304,42 @@ def connect_variable_storage(device_manager_url, timeout=10, device_manager_iden
 
 
 def add_arguments(subparsers):
+    """Add the procedure group with export and import; returns its subparsers, for the live commands"""
+    from .live import connection_parent
+
     proc = subparsers.add_parser(
-        "procedure", aliases=["proc"], help="Export and import procedures and user modules as a folder of files"
+        "procedure",
+        aliases=["proc"],
+        help="Procedures: list, run, stop, copy, rename, delete, and export and import as a folder of files",
     )
     sub = proc.add_subparsers(dest="procedure_command", required=True)
 
     def common(p):
         p.add_argument("folder", help="The export folder")
-        p.add_argument(
-            "--device-manager-url",
-            default=DEFAULT_DEVICE_MANAGER_URL,
-            help=f"Robot Raconteur URL of the device manager (default {DEFAULT_DEVICE_MANAGER_URL})",
-        )
         p.add_argument("--name", action="append", default=None, help="Only this procedure or module (repeatable)")
         only = p.add_mutually_exclusive_group()
         only.add_argument("--procedures", action="store_true", help="Only procedures")
         only.add_argument("--user-modules", action="store_true", help="Only user modules")
-        p.add_argument("--timeout", type=float, default=10, help="Connection timeout in seconds (default 10)")
 
-    e = sub.add_parser("export", help="Export procedures and user modules to a folder of files")
+    e = sub.add_parser(
+        "export", help="Export procedures and user modules to a folder of files", parents=[connection_parent()]
+    )
     common(e)
     e.add_argument("--force", action="store_true", help="Write into a folder that isn't empty")
 
-    i = sub.add_parser("import", help="Import procedures and user modules from a folder of files")
+    i = sub.add_parser(
+        "import", help="Import procedures and user modules from a folder of files", parents=[connection_parent()]
+    )
     common(i)
     i.add_argument("--overwrite", action="store_true", help="Replace procedures and modules that exist")
     i.add_argument("--dry-run", action="store_true", help="Check the files and show what would be imported")
+    return sub
+
+
+def connection_args(args) -> dict:
+    from .live import connection_args as c
+
+    return c(args)
 
 
 def main(args, var_storage=None):
@@ -344,9 +351,7 @@ def main(args, var_storage=None):
             import RobotRaconteur as RR
 
             with RR.ClientNodeSetup(argv=[]):
-                return _run(
-                    args, connect_variable_storage(args.device_manager_url, args.timeout), procedures, user_modules
-                )
+                return _run(args, connect_variable_storage(**connection_args(args)), procedures, user_modules)
         return _run(args, var_storage, procedures, user_modules)
     except TransferError as e:
         print(f"Error: {e}", file=sys.stderr)
