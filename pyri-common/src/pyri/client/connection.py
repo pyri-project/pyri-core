@@ -24,6 +24,7 @@ __all__ = [
     "DEFAULT_DEVICE_MANAGER_URL",
     "DEFAULT_TIMEOUT",
     "DeviceManagerConnection",
+    "resolve_device_manager",
     "call_rr",
     "datetime_utc_to_iso",
     "identifier_to_dict",
@@ -36,6 +37,18 @@ DEFAULT_TIMEOUT = 10.0
 # The environment variables a script can set once instead of passing url or identifier
 URL_ENV = "PYRI_DEVICE_MANAGER_URL"
 IDENTIFIER_ENV = "PYRI_DEVICE_MANAGER_IDENTIFIER"
+
+
+def resolve_device_manager(device_manager_url: Optional[str] = None, device_manager_identifier: Optional[str] = None):
+    """The device manager to use, as (url, identifier) with one of them set: the ones given, else the environment
+    variables PYRI_DEVICE_MANAGER_URL and PYRI_DEVICE_MANAGER_IDENTIFIER, else the default URL"""
+    if not device_manager_url and not device_manager_identifier:
+        device_manager_url = os.environ.get(URL_ENV) or None
+        device_manager_identifier = os.environ.get(IDENTIFIER_ENV) or None
+        if not device_manager_url and not device_manager_identifier:
+            device_manager_url = DEFAULT_DEVICE_MANAGER_URL
+    return device_manager_url or None, device_manager_identifier or None
+
 
 # Robot Raconteur error names (the end of them) and the PyriError subclass each one becomes
 _ERROR_CLASSES = (
@@ -116,11 +129,9 @@ class DeviceManagerConnection:
         device_manager_identifier: Optional[str] = None,
         timeout: float = DEFAULT_TIMEOUT,
     ):
-        if not device_manager_url and not device_manager_identifier:
-            device_manager_url = os.environ.get(URL_ENV) or None
-            device_manager_identifier = os.environ.get(IDENTIFIER_ENV) or None
-            if not device_manager_url and not device_manager_identifier:
-                device_manager_url = DEFAULT_DEVICE_MANAGER_URL
+        device_manager_url, device_manager_identifier = resolve_device_manager(
+            device_manager_url, device_manager_identifier
+        )
         self.device_manager_url = device_manager_url
         self.device_manager_identifier = device_manager_identifier
         self.timeout = timeout
