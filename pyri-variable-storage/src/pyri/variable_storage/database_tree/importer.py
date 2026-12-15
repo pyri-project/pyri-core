@@ -9,8 +9,10 @@
 3. Apply, under the same lock, unless it is a dry run, or an entry has an error, or an entry changed without
    overwrite: everything in one transaction, then the change notifications (as add_variables sends them).
 
-An added variable keeps everything the tree records (uid, created_on/by, updated_on/by), so restoring a tree into an
-empty database gives back the same tree. A changed variable is a new change: it keeps its uid and created_*, and gets
+An added variable keeps everything the tree records (uid, created_on/by, updated_on/by), so restoring a tree exported
+with include_timestamps into an empty database gives back the same tree. A tree without them (the default) gets them
+from git's history when it comes from git (pyri.util.database_git.fill_times); otherwise an added variable was
+updated now, by the importing client. A changed variable is a new change: it keeps its uid and created_*, and gets
 updated_on (later than before) and updated_by (the importing client).
 """
 
@@ -171,9 +173,10 @@ class TreeImporter:
                 raise ValueError("tags must be a list of strings")
             for t in tags:
                 vt.parse_tag(t)
-            for k in ("created_on", "updated_on"):
-                if not isinstance(meta.get(k), int):
-                    raise ValueError(f"{k} must be an integer (nanoseconds)")
+            if not isinstance(meta.get("created_on"), int):
+                raise ValueError("created_on must be an integer (nanoseconds)")
+            if "updated_on" in meta and not isinstance(meta["updated_on"], int):
+                raise ValueError("updated_on must be an integer (nanoseconds)")
             for k in ("created_by", "updated_by", "source"):
                 try:
                     node_from_doc(meta.get(k))
@@ -197,8 +200,10 @@ class TreeImporter:
                 if not isinstance(configs, dict):
                     raise ValueError("a per-configuration variable needs its configurations")
                 for c, cm in configs.items():
-                    if not isinstance(cm, dict) or not isinstance(cm.get("updated_on"), int):
-                        raise ValueError(f"configuration {c}: expected {{updated_on, updated_by, source, payload}}")
+                    if not isinstance(cm, dict) or not isinstance(cm.get("payload"), dict):
+                        raise ValueError(f"configuration {c}: expected {{payload, ...}}")
+                    if "updated_on" in cm and not isinstance(cm["updated_on"], int):
+                        raise ValueError(f"configuration {c}: updated_on must be an integer (nanoseconds)")
                     for k in ("updated_by", "source"):
                         try:
                             node_from_doc(cm.get(k))
@@ -555,9 +560,9 @@ class TreeImporter:
                         updated_ns = _ns(db._now_after(prev.updated_on))
                         session.delete(prev)
                         session.flush()
-                    var = self._new_variable(
-                        e, writer if prev is not None else None, updated_ns if prev is not None else None
-                    )
+                    if prev is None:
+                        updated_ns = db._now_ns()
+                    var = self._new_variable(e, prev, writer, updated_ns)
                     session.add(var)
                     session.flush()
                     ts = db._ns_datetime(var.updated_on)
@@ -596,7 +601,9 @@ class TreeImporter:
             changes.insert(0, ("configuration", None, None, db._current_configuration))
         db._record_changes(changes)
 
-    def _new_variable(self, e: ImportEntry, writer, updated_ns) -> models.Variable:
+    def _new_variable(self, e: ImportEntry, prev, writer, updated_ns) -> models.Variable:
+        """prev: the variable it replaces (a changed entry: updated now, by writer), or None (an added entry: the
+        tree's times, or now and writer when the tree has none)"""
         db = self.db
         meta = e.meta
         var = models.Variable()
@@ -609,13 +616,20 @@ class TreeImporter:
         var.default_protection = PROTECTION_NAMES.index(meta["default_protection"])
         var.required_capabilities = meta.get("required_capabilities") or ""
         var.created_on = meta["created_on"]
-        var.created_by_name, var.created_by_uuid = node_from_doc(meta.get("created_by"))
-        if writer is None:
-            var.updated_on = meta["updated_on"]
-            var.updated_by_name, var.updated_by_uuid = node_from_doc(meta.get("updated_by"))
+        if "created_by" in meta:
+            var.created_by_name, var.created_by_uuid = node_from_doc(meta["created_by"])
+        elif prev is not None:
+            var.created_by_name, var.created_by_uuid = prev.created_by_name, prev.created_by_uuid
         else:
-            var.updated_on = updated_ns
-            var.updated_by_name, var.updated_by_uuid = writer
+            var.created_by_name, var.created_by_uuid = writer
+
+        def updated(m):
+            """(updated_on, (name, uuid)) of the variable or a configuration value, from its meta m"""
+            if prev is None and "updated_on" in m:
+                return m["updated_on"], node_from_doc(m.get("updated_by"))
+            return max(updated_ns, var.created_on), writer
+
+        var.updated_on, (var.updated_by_name, var.updated_by_uuid) = updated(meta)
         if meta.get("per_configuration"):
             var.per_configuration = True
             var.value = None
@@ -624,12 +638,7 @@ class TreeImporter:
             for c, cv in sorted(e.configs.items()):
                 cm = cv["meta"]
                 row = models.VariableValue(configuration=c, value=cv["value"], reset_value=cv["reset"])
-                if writer is None:
-                    row.updated_on = cm["updated_on"]
-                    row.updated_by_name, row.updated_by_uuid = node_from_doc(cm.get("updated_by"))
-                else:
-                    row.updated_on = updated_ns
-                    row.updated_by_name, row.updated_by_uuid = writer
+                row.updated_on, (row.updated_by_name, row.updated_by_uuid) = updated(cm)
                 row.source_name, row.source_uuid = node_from_doc(cm.get("source"))
                 var.configuration_values.append(row)
         else:

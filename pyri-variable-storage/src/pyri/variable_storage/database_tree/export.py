@@ -39,13 +39,16 @@ def exporter_version() -> str:
 class ExportOptions:
     """include_temporary: export temporary variables too. verify: check that each value reads back exactly (else a
     fallback format). lfs: .gitattributes stores binary payloads with git LFS. b64_threshold: Robot Raconteur JSON
-    writes numeric arrays longer than this as base64 (-1: never)"""
+    writes numeric arrays longer than this as base64 (-1: never). include_timestamps: write updated_on, updated_by
+    and created_by too (an exact backup). Without them, a value change touches only its payload file, and git's
+    history is the record of who changed what, when (an import from git derives them from it)"""
 
     def __init__(self, options: Optional[dict] = None):
         o = dict(options or {})
         self.include_temporary = bool(o.get("include_temporary", False))
         self.verify = bool(o.get("verify", True))
         self.lfs = bool(o.get("lfs", False))
+        self.include_timestamps = bool(o.get("include_timestamps", False))
         t = o.get("b64_threshold", dt.DEFAULT_B64_THRESHOLD)
         try:
             self.b64_threshold = int(t)
@@ -54,11 +57,22 @@ class ExportOptions:
 
     def tree_options(self) -> dict:
         """The options that change the files: recorded in pyri_database.json"""
-        return {"include_temporary": self.include_temporary, "b64_threshold": self.b64_threshold, "lfs": self.lfs}
+        return {
+            "include_temporary": self.include_temporary,
+            "include_timestamps": self.include_timestamps,
+            "b64_threshold": self.b64_threshold,
+            "lfs": self.lfs,
+        }
 
 
 def node_doc(name, uuid_bytes) -> dict:
     return {"name": name, "uuid": str(uuid.UUID(bytes=uuid_bytes)) if uuid_bytes else None}
+
+
+def _set_source(meta, name, uuid_bytes):
+    """The device that wrote the value, when there is one (most values have none)"""
+    if name or uuid_bytes:
+        meta["source"] = node_doc(name, uuid_bytes)
 
 
 def node_from_doc(d) -> Tuple[Optional[str], Optional[bytes]]:
@@ -189,25 +203,28 @@ class _Export:
             "per_configuration": bool(v.per_configuration),
             "required_capabilities": v.required_capabilities or "",
             "created_on": v.created_on,
-            "updated_on": v.updated_on,
-            "created_by": node_doc(v.created_by_name, v.created_by_uuid),
-            "updated_by": node_doc(v.updated_by_name, v.updated_by_uuid),
         }
+        stamps = self.options.include_timestamps
+        if stamps:
+            meta["updated_on"] = v.updated_on
+            meta["created_by"] = node_doc(v.created_by_name, v.created_by_uuid)
+            meta["updated_by"] = node_doc(v.updated_by_name, v.updated_by_uuid)
         if v.per_configuration:
             configs = {}
             for row in sorted(v.configuration_values, key=lambda r: r.configuration):
                 q = f".config.{dt.escape_name(row.configuration, '.')}"
-                configs[row.configuration] = {
-                    "updated_on": row.updated_on,
-                    "updated_by": node_doc(row.updated_by_name, row.updated_by_uuid),
-                    "source": node_doc(row.source_name, row.source_uuid),
-                    "payload": self._value_payload(
-                        v, tags, row.value, row.reset_value, base, q, f"{what} ({row.configuration})", files, raw
-                    ),
-                }
+                cm = {}
+                if stamps:
+                    cm["updated_on"] = row.updated_on
+                    cm["updated_by"] = node_doc(row.updated_by_name, row.updated_by_uuid)
+                _set_source(cm, row.source_name, row.source_uuid)
+                cm["payload"] = self._value_payload(
+                    v, tags, row.value, row.reset_value, base, q, f"{what} ({row.configuration})", files, raw
+                )
+                configs[row.configuration] = cm
             meta["configurations"] = configs
         else:
-            meta["source"] = node_doc(v.source_name, v.source_uuid)
+            _set_source(meta, v.source_name, v.source_uuid)
             meta["payload"] = self._value_payload(v, tags, v.value, v.reset_value, base, "", what, files, raw)
         users = sorted((p.username, int(p.permission)) for p in v.user_permissions)
         groups = sorted((p.groupname, int(p.permission)) for p in v.group_permissions)

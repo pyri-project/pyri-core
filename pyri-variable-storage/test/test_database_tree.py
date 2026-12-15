@@ -158,7 +158,16 @@ def test_layout(env):
     assert "reset" not in m["payload"]
     root = meta(tree, "pyri_database.json")
     assert root["format"] == "pyri-database-tree" and root["current_configuration"] == "default"
-    assert root["options"] == {"include_temporary": False, "b64_threshold": 128, "lfs": False}
+    assert root["options"] == {
+        "include_temporary": False,
+        "include_timestamps": False,
+        "b64_threshold": 128,
+        "lfs": False,
+    }
+    # No timestamps by default (git's history has them), and no empty source
+    for k in ("updated_on", "updated_by", "created_by", "source"):
+        assert k not in m and k not in s["configurations"]["sim"]
+    assert isinstance(m["created_on"], int)
     assert root["plugins"] == [
         {
             "plugin": "pyri-variable-storage",
@@ -429,6 +438,48 @@ def test_restore_into_empty_database(env, env2):
     assert db2.getf_variable_value("globals", "msg").data == "hello\r\nworld"
     assert db2.getf_variable_value_for_configuration("globals", "speed", "sim").data[0] == 0.25
     assert db2.getf_variable_reset_value("globals", "with_reset").data[0] == 1
+
+
+def test_restore_with_timestamps_is_exact(env, env2):
+    """include_timestamps: the tree has updated_on/by and created_by, and a restore keeps them"""
+    node, db = env
+    populate(node, db)
+    tree, _ = export(db, include_timestamps=True)
+    x = meta(tree, "variables/globals/x.meta.json")
+    assert {"updated_on", "updated_by", "created_by"} <= set(x)
+    assert {"updated_on", "updated_by"} <= set(meta(tree, "variables/globals/speed.meta.json")["configurations"]["sim"])
+    node2, db2 = env2
+    res = do_import(db2, tree)
+    assert res.ok and res.applied
+    tree2, _ = export(db2, include_timestamps=True)
+    for p in tree:
+        if p.startswith("variables/"):
+            assert tree[p] == tree2[p], p
+
+
+def test_restore_without_timestamps(env, env2):
+    """A tree without timestamps (and not from git): the added variables were updated now, by the importer. A
+    changed variable keeps its created_by"""
+    node, db = env
+    populate(node, db)
+    tree, _ = export(db)
+    before = meta(export(db, include_timestamps=True)[0], "variables/globals/x.meta.json")
+    node2, db2 = env2
+    res = do_import(db2, tree)
+    assert res.ok and res.applied
+    x = meta(export(db2, include_timestamps=True)[0], "variables/globals/x.meta.json")
+    assert x["created_on"] == before["created_on"]
+    assert x["updated_on"] > before["updated_on"]
+    assert x["created_by"] == x["updated_by"] != before["updated_by"]
+    cfg = meta(export(db2, include_timestamps=True)[0], "variables/globals/speed.meta.json")["configurations"]["sim"]
+    assert cfg["updated_by"] == x["updated_by"]
+
+    db.setf_variable_value("globals", "x", RR.VarValue(np.array([9.0]), "double"))
+    res = do_import(db, tree, select=["globals/x"], overwrite=True)
+    assert res.ok and res.applied
+    after = meta(export(db, include_timestamps=True)[0], "variables/globals/x.meta.json")
+    assert after["created_by"] == before["created_by"] and after["created_on"] == before["created_on"]
+    assert after["updated_on"] > before["updated_on"]
 
 
 def test_import_again_is_unchanged(env):

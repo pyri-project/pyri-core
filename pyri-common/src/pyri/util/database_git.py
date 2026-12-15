@@ -5,6 +5,9 @@ The service gives a token for https remotes. It goes to git as an HTTP Authoriza
 environment configuration (GIT_CONFIG_COUNT/KEY/VALUE, git 2.31 or later), so it is never on a command line, in a
 URL or in .git/config, and the host's credential helpers are turned off. Without a token (pyri-cli), git uses the
 user's own credentials: SSH keys, credential helpers, and so on.
+
+A tree is exported without updated_on, updated_by and created_by by default, so a value change touches only its
+payload file. An import from git gets them back from the history (file_history, fill_times).
 """
 
 import base64
@@ -291,9 +294,88 @@ class GitRepo:
         self.run("fetch", "-q", "--no-tags", "origin", ref)
         return "FETCH_HEAD"
 
+    def file_history(self, ref: str, paths=(dt.VARIABLES_DIR,)) -> Dict[str, Dict]:
+        """For each file under paths in the history of ref: {"changed": (time, author) of the latest commit that
+        changed it, "added": (time, author) of the latest commit that added it, or None}. Times are Unix seconds"""
+        r = self.run(
+            "-c",
+            "core.quotePath=false",
+            "log",
+            "--no-renames",
+            "--name-status",
+            "--format=\x1e%at\x1f%an",
+            self.resolve(ref),
+            "--",
+            *paths,
+        )
+        history: Dict[str, Dict] = {}
+        commit = None
+        # Newest first: the first time a file shows up is its latest change
+        for line in r.stdout.split("\n"):
+            if line.startswith("\x1e"):
+                t, _, author = line[1:].partition("\x1f")
+                commit = (int(t or 0), author)
+                continue
+            status, tab, path = line.partition("\t")
+            if commit is None or not tab or not path:
+                continue
+            h = history.get(path)
+            if h is None:
+                h = history[path] = {"changed": commit, "added": None}
+            if h["added"] is None and status.startswith("A"):
+                h["added"] = commit
+        return history
+
     def archive(self, ref: str) -> bytes:
         """The tree of a commit as a zip"""
         return self.run("archive", "--format=zip", self.resolve(ref), binary=True).stdout
+
+
+def fill_times(tree: Dict[str, bytes], history: Dict[str, Dict]) -> int:
+    """Give the variables of a tree that has no timestamps (exported without include_timestamps) the ones git's
+    history records (history: GitRepo.file_history of the tree's commit), so an import keeps them:
+
+    - updated_on, updated_by: the latest commit that changed the entry's files (a configuration value: its own files)
+    - created_by: the commit that added the meta file
+
+    The times are commit times (seconds): when the snapshot with the change was made, a little after the change. The
+    authors are the commits' authors, as {name, uuid: null}. Entries that have the fields keep them. Changes tree in
+    place and returns the number of entries it filled"""
+    filled = 0
+    for path in dt.entry_paths(tree):
+        if not path.startswith(dt.VARIABLES_DIR + "/"):
+            continue
+        try:
+            meta = dt.loads(tree[path], path)
+        except dt.DatabaseTreeError:
+            continue  # the import reports it
+        if not isinstance(meta, dict):
+            continue
+        created = meta.get("created_on") if isinstance(meta.get("created_on"), int) else 0
+
+        def stamp(m, files):
+            if "updated_on" in m:
+                return False
+            found = [history[f]["changed"] for f in files if f in history]
+            if not found:
+                return False
+            t, author = max(found)
+            m["updated_on"] = max(t * 1_000_000_000, created)
+            m["updated_by"] = {"name": author, "uuid": None}
+            return True
+
+        changed = stamp(meta, dt.entry_files(path, meta))
+        for cm in (meta.get("configurations") or {}).values():
+            if isinstance(cm, dict):
+                changed = stamp(cm, dt.entry_files(path, {"payload": cm.get("payload")})[1:]) or changed
+        added = (history.get(path) or {}).get("added")
+        if "created_by" not in meta and added is not None:
+            meta["created_by"] = {"name": added[1], "uuid": None}
+            changed = True
+        if changed:
+            tree[path] = dt.dumps(meta)
+            filled += 1
+    return filled
 
 
 def entry_of(path: str) -> str:

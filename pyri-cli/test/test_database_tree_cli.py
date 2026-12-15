@@ -1,6 +1,7 @@
 """pyri-cli db: export and import database trees, with the service (an in-process variable storage), without it
 (--database), and with a git server (--repo, a local bare repository)"""
 
+import json
 import argparse
 import os
 import shutil
@@ -190,3 +191,10 @@ def test_repo(env, tmp_path, monkeypatch):
     assert db.getf_variable_value("globals", "x").data[0] == 1.5
     code, lines = run(["db", "import", "--repo", remote.as_uri(), "--ref", "no-such-tag"], db, node)
     assert code != 0
+    # Without timestamps in the tree, an added variable gets them from git's history
+    db.delete_variable("globals", "x")
+    code, lines = run(["db", "import", "--repo", remote.as_uri()], db, node)
+    assert code == 0, lines
+    tree, _ = db._database_tree.export_tree({"include_timestamps": True})
+    x = json.loads(tree["variables/globals/x.meta.json"])
+    assert x["updated_by"] == {"name": "T", "uuid": None} and x["created_by"] == {"name": "T", "uuid": None}

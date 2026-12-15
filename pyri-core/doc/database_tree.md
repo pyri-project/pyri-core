@@ -79,19 +79,6 @@ A variable's meta file (an example, `variables/globals/x.meta.json`):
 "per_configuration": false,
 "required_capabilities": "",
 "created_on": 1797272362338932991,
-"updated_on": 1797272362359889030,
-"created_by": {
-"name": null,
-"uuid": "c05a2567-1e75-4e41-8311-d43856599ef8"
-},
-"updated_by": {
-"name": null,
-"uuid": "c05a2567-1e75-4e41-8311-d43856599ef8"
-},
-"source": {
-"name": null,
-"uuid": null
-},
 "payload": {
 "plugin": "pyri-variable-storage",
 "format": "rr-json",
@@ -102,12 +89,27 @@ A variable's meta file (an example, `variables/globals/x.meta.json`):
 }
 ```
 
-- Times are nanoseconds since 1970 (UTC).
+- `created_on` is in nanoseconds since 1970 (UTC).
 - `payload` says which plugin and format read the value back, and lists its files (`main`, and any other parts the
   format writes). When the reset value differs, `payload.reset` lists its files.
-- A per-configuration variable has `configurations` instead of `source` and `payload`: for each configuration, its
-  `updated_on`, `updated_by`, `source` and `payload`.
+- A per-configuration variable has `configurations` instead of `payload`: each configuration's `payload`.
+- `source` is there when the value names the sensor or device it came from (`{name, uuid}`).
 - `user_permissions` and `group_permissions` are there when the variable has any.
+
+#### Timestamps
+
+By default, the tree has no record of when a variable was last changed or by whom (`updated_on`, `updated_by`,
+`created_by`): git's history is that record. So changing a value changes only its payload file, and restoring an old
+commit and exporting again gives that commit's files back.
+
+- **Import from git** (the WebUI's History, `pyri-cli db import --repo`): the missing fields come from the history
+  of the imported commit. `updated_on` and `updated_by` are the time and author of the latest commit that changed
+  the variable's files (a configuration value: its own files), and `created_by` is the author of the commit that
+  added it. The times are the snapshots' commit times, so they are a little after the changes.
+- **Import from a folder or a zip file:** an added variable was updated at the time of the import, by the importing
+  client.
+- **`--include-timestamps`** (export) writes the fields into the meta files, in nanoseconds and as `{name, uuid}`
+  of the client node, for an exact backup. A value change then changes its meta file too.
 
 `pyri_database.json` holds the database's `database_info` (id, units, format version), its capabilities, the current
 configuration, the export options and, in `plugins`, each plugin the tree's values need, with its package and
@@ -117,7 +119,7 @@ version. Import says which package to install when a plugin is missing.
 
 ```
 pyri-cli db formats
-pyri-cli db export FOLDER [--include-temporary] [--b64-threshold N] [--lfs] [--no-verify] [--commit [-m MSG] [--push]]
+pyri-cli db export FOLDER [--include-temporary] [--include-timestamps] [--b64-threshold N] [--lfs] [--no-verify] [--commit [-m MSG] [--push]]
 pyri-cli db import FOLDER|ZIP [-s SELECT]... [--overwrite] [--prune] [--dry-run] [--set-current-configuration] [-v]
 ```
 
@@ -134,8 +136,8 @@ be a git work tree: the tree files are committed (`-m` gives the message), and `
 **Import** compares the tree with the database, prints what would change, and applies it in one transaction: if any
 entry has an error, nothing is imported.
 
-- `added`: in the tree, not in the database. Variables keep their uid and times, so restoring a tree into an empty
-  database gives the same database.
+- `added`: in the tree, not in the database. Variables keep their uid and `created_on` (and the other times, see
+  [Timestamps](#timestamps)), so restoring a tree into an empty database gives the same database.
 - `changed`: in both, but different. The message says what differs (value, reset, tags, doc, metadata,
   `config:<name>`). Changed entries are only replaced with `--overwrite`; without it, the import stops and lists them.
 - `unchanged`: hidden unless `-v`.

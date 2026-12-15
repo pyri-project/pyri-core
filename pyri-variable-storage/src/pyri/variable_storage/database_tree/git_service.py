@@ -252,6 +252,7 @@ class DatabaseGit:
             try:
                 repo, _, _, _, _ = self._prepare(c)
                 data = repo.archive(commit)
+                history = repo.file_history(commit)
             except dg.GitError as e:
                 raise RR.InvalidOperationException(str(e))
         svc = self._db._database_tree
@@ -259,6 +260,8 @@ class DatabaseGit:
             tree = dt.read_zip(data, max_size=svc.max_tree_size)
         except dt.DatabaseTreeError as e:
             raise RR.InvalidArgumentException(str(e))
+        # Variables without timestamps (the default) get them from the history
+        dg.fill_times(tree, history)
         res = svc.import_tree(tree, select, overwrite, prune, dry_run, options)
         return svc.result_struct(res, received=len(data))
 

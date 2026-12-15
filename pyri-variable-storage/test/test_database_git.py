@@ -13,6 +13,7 @@ import pytest
 import RobotRaconteur as RR
 
 from pyri.util import database_git as dg
+from pyri.util import database_tree as dt
 from pyri.util.variable_storage import new_variable_definition
 
 from test_database_tree import make_db
@@ -195,3 +196,69 @@ def test_remote_url_rules():
     for bad in ("https://u:p@github.com/o/r", "https://token@github.com/o/r", "ext::sh -c x", "-oProxy", "ftp://x/y"):
         with pytest.raises(ValueError):
             dg.check_remote_url(bad)
+
+
+def test_import_times_from_git_history(env, monkeypatch):
+    """A tree without timestamps (the default): an import from a commit gets updated_on/by from the latest commit
+    that changed the variable's files, and created_by from the commit that added it"""
+    import time
+
+    node, db, remote, tmp_path = env
+    settings(node, db, remote.as_uri())
+    # A reset value of its own, so a value change changes only x.json (the first one otherwise adds x.reset.json)
+    db.add_variable3(
+        new_variable_definition(node, None, "globals", "x", "double", np.array([1.0]), reset_value=np.array([0.0])),
+        True,
+    )
+    add(node, db, "y", 2.0)
+    t1, t2 = int(time.time()) + 1000, int(time.time()) + 2000
+    for k in ("GIT_AUTHOR_DATE", "GIT_COMMITTER_DATE"):
+        monkeypatch.setenv(k, f"@{t1} +0000")
+    db.git_snapshot("first", True, {})
+    # Only x's value: only its payload file changes, not its meta file
+    db.setf_variable_value("globals", "x", RR.VarValue(np.array([5.0]), "double"))
+    for k in ("GIT_AUTHOR_DATE", "GIT_COMMITTER_DATE"):
+        monkeypatch.setenv(k, f"@{t2} +0000")
+    r = db.git_snapshot("second", True, {})
+    assert r.changed == 1
+    db.delete_variable("globals", "x")
+    db.delete_variable("globals", "y")
+    res = db.git_import_commit(r.commit, [], False, False, False, {})
+    assert res.ok and res.applied
+    tree, _ = db._database_tree.export_tree({"include_timestamps": True})
+    x = json.loads(tree["variables/globals/x.meta.json"])
+    y = json.loads(tree["variables/globals/y.meta.json"])
+    cell = {"name": "Robot Cell", "uuid": None}
+    assert x["updated_on"] == t2 * 10**9 and x["updated_by"] == cell and x["created_by"] == cell
+    assert y["updated_on"] == t1 * 10**9 and y["updated_by"] == cell
+
+
+def test_fill_times():
+    s_meta = {
+        "name": "s",
+        "device": "globals",
+        "created_on": 5,
+        "configurations": {
+            "a": {"payload": {"files": {"main": "s.config.a.json"}}},
+            "b": {"payload": {"files": {"main": "s.config.b.json"}}},
+        },
+    }
+    k_meta = {"name": "k", "created_on": 5, "updated_on": 7, "payload": {"files": {"main": "k.json"}}}
+    g = "variables/globals/"
+    tree = {g + "s.meta.json": dt.dumps(s_meta), g + "k.meta.json": dt.dumps(k_meta)}
+    history = {
+        g + "s.meta.json": {"changed": (10, "Ann"), "added": (10, "Ann")},
+        g + "s.config.a.json": {"changed": (30, "Bo"), "added": (10, "Ann")},
+        g + "s.config.b.json": {"changed": (20, "Cy"), "added": (10, "Ann")},
+        g + "k.json": {"changed": (40, "Di"), "added": (40, "Di")},
+    }
+    k_before = tree[g + "k.meta.json"]
+    assert dg.fill_times(tree, history) == 1
+    m = json.loads(tree[g + "s.meta.json"])
+    assert m["updated_on"] == 30 * 10**9 and m["updated_by"] == {"name": "Bo", "uuid": None}
+    assert m["configurations"]["a"]["updated_on"] == 30 * 10**9
+    assert m["configurations"]["b"]["updated_on"] == 20 * 10**9
+    assert m["configurations"]["b"]["updated_by"] == {"name": "Cy", "uuid": None}
+    assert m["created_by"] == {"name": "Ann", "uuid": None}
+    # An entry with its timestamps keeps them
+    assert tree[g + "k.meta.json"] == k_before

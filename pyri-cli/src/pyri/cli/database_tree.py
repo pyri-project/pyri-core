@@ -58,6 +58,12 @@ def add_arguments(subparsers):
     e.add_argument("folder", nargs="?", help="The folder (made if needed). Not with --repo")
     e.add_argument("--include-temporary", action="store_true", help="Export temporary variables too")
     e.add_argument(
+        "--include-timestamps",
+        action="store_true",
+        help="Write when and by whom each variable was last changed (an exact backup; by default git's history records "
+        "it, and an import from git gets it back from there)",
+    )
+    e.add_argument(
         "--b64-threshold",
         type=int,
         default=dt.DEFAULT_B64_THRESHOLD,
@@ -131,6 +137,7 @@ def _message(e):
 def _export_options(args) -> dict:
     return {
         "include_temporary": bool(args.include_temporary),
+        "include_timestamps": bool(args.include_timestamps),
         "b64_threshold": int(args.b64_threshold),
         "lfs": bool(args.lfs),
         "verify": not args.no_verify,
@@ -256,9 +263,13 @@ def _read_source(args, out):
             else:
                 ref = f"refs/remotes/origin/{args.branch}" if repo.remote_exists else "HEAD"
             data = repo.archive(ref)
+            history = repo.file_history(ref)
         except (dg.GitError, ValueError) as e:
             raise TransferError(str(e)) from None
-        return dt.read_zip(data)
+        tree = dt.read_zip(data)
+        # Variables without timestamps (the default) get them from the history
+        dg.fill_times(tree, history)
+        return tree
     p = Path(args.source)
     if p.is_dir():
         return dt.read_folder(p)
