@@ -108,6 +108,7 @@ def add_arguments(subparsers):
     c.add_argument("source", nargs="?", help="The folder or zip file. Not with --repo")
     c.add_argument("-v", "--verbose", action="store_true", help="List every entry, not only the errors")
     repo(c, True)
+    return sub
 
 
 def main(args, var_storage=None, node=None, out=print):

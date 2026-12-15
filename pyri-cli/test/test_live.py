@@ -1,7 +1,9 @@
 """The live commands (status, stop, device, config, procedure, output, program, global, tool) against a PyriClient
 made of the fakes of pyri.client.testing: argument parsing, the human and --json output, and the exit codes"""
 
+import io
 import json
+import sys
 import threading
 from typing import List
 
@@ -11,7 +13,7 @@ import pyri.client
 from pyri.cli import __main__ as cli
 from pyri.cli import live
 from pyri.client import ProcedureRun, PyriClient, ServiceUnavailable
-from pyri.client.testing import FakeProgramMaster, FakeSandbox, FakeSystem, example_store
+from pyri.client.testing import FakeGitService, FakeProgramMaster, FakeSandbox, FakeSystem, example_store
 from pyri.plugins.tools import BackgroundAction, PyriTool, ToolImage
 
 MAIN_YAML = """\
@@ -86,13 +88,13 @@ class Connection:
 def parts():
     store = example_store()
     sandbox = FakeSandbox(store)
-    return store, sandbox, FakeProgramMaster(store), System(store), Connection()
+    return store, sandbox, FakeProgramMaster(store), System(store), Connection(), FakeGitService()
 
 
 @pytest.fixture
 def cli_run(parts, monkeypatch):
     """Runs pyri-cli with argv: returns (exit code, stdout, stderr)"""
-    store, sandbox, program_master, system, connection = parts
+    store, sandbox, program_master, system, connection, git = parts
     made = []
 
     def make_client(args):
@@ -104,6 +106,7 @@ def cli_run(parts, monkeypatch):
             tool_context=Context(),
             plugin_tools=PLUGIN_TOOLS,
             connection=connection,
+            git=git,
         )
         made.append(args)
         return c
@@ -350,6 +353,68 @@ def test_tool(cli_run, capsys, tmp_path):
     assert json.loads(out)["result"] == {"arrived": [1, 2]}
     code, _, err = call(cli_run, capsys, "tool", "run", "robotics.nothing")
     assert code == 1
+
+
+def test_db_git(cli_run, parts, capsys, monkeypatch):
+    git = parts[5]
+    code, out, _ = call(cli_run, capsys, "db", "git", "status", "--json")
+    assert code == 0 and json.loads(out)["enabled"]
+
+    code, out, err = call(cli_run, capsys, "db", "git", "settings", "--remote-url", "https://example.com/c.git",
+                          "--no-lfs", "--timestamps")  # fmt: skip
+    assert code == 0, err
+    assert "Saved" in err and "https://example.com/c.git" in out
+    s = git.settings()
+    assert s["remote_url"] == "https://example.com/c.git" and s["include_timestamps"] and not s["lfs"]
+    assert s["branch"] == "main"
+    code, out, _ = call(cli_run, capsys, "db", "git", "settings")
+    assert "token:" in out and "not set" in out
+
+    # The token only from a pipe, never a prompt
+    monkeypatch.setattr(sys, "stdin", type("Tty", (io.StringIO,), {"isatty": lambda self: True})(""))
+    code, _, err = call(cli_run, capsys, "db", "git", "set-token")
+    assert code == 2 and "standard input" in err
+    monkeypatch.setattr(sys, "stdin", io.StringIO("tok123\n"))
+    code, out, _ = call(cli_run, capsys, "db", "git", "set-token")
+    assert code == 0 and git.token == "tok123" and "tok123" not in out
+    assert call(cli_run, capsys, "db", "git", "clear-token")[0] == 0
+    assert git.token is None
+
+    code, _, err = call(cli_run, capsys, "db", "git", "snapshot")
+    assert code == 2 and "--message" in err
+    code, out, err = call(cli_run, capsys, "db", "git", "snapshot", "-m", "first", "--lfs", "--timeout", "30")
+    assert code == 0, err
+    assert out.startswith("Committed ") and "pushed" in out
+    assert git.calls[-1] == ("snapshot", "first", True, {"lfs": True, "include_timestamps": None}, 30.0)
+    first = git.commits[0]["id"]
+    code, out, _ = call(cli_run, capsys, "db", "git", "snapshot", "-m", "same", "--no-push")
+    assert "Nothing to commit" in out
+    git.tree["globals/count"] = "9"
+    r = json.loads(call(cli_run, capsys, "db", "git", "snapshot", "-m", "second", "--no-push", "--json")[1])
+    assert r["changed"] == 1 and not r["pushed"]
+
+    code, out, _ = call(cli_run, capsys, "db", "git", "history")
+    assert code == 0 and "second" in out and "first" in out and first[:10] in out
+    assert [
+        c["message"] for c in json.loads(call(cli_run, capsys, "db", "git", "history", "-n", "1", "--json")[1])
+    ] == ["second"]
+
+    # Import: refused without --overwrite (exit 1), then done
+    code, out, err = call(cli_run, capsys, "db", "git", "import", first[:8], "--dry-run")
+    assert code == 1 and "--overwrite" in err and "changed" in out
+    code, out, err = call(cli_run, capsys, "db", "git", "import", first[:8], "--overwrite", "-s", "globals/")
+    assert code == 0, err
+    assert git.tree["globals/count"] == "3"
+    assert git.calls[-1] == ("import", first[:8], ["globals/"], True, False, False, None)
+    code, out, err = call(cli_run, capsys, "db", "git", "import", first, "--json")
+    assert code == 0 and json.loads(out)["ok"] and "Nothing to import" in err
+    code, _, err = call(cli_run, capsys, "db", "git", "import", "nope")
+    assert code == 1 and "No such commit" in err
+
+    git.enabled = False
+    code, _, err = call(cli_run, capsys, "db", "git", "status")
+    assert code == 1 and "no git folder" in err
+    assert call(cli_run, capsys, "db", "git", "history")[0] == 1
 
 
 def test_help_parses():

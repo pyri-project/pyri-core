@@ -9,7 +9,7 @@
         print(result["result_code"], result["printed"])
 
 connect() returns a PyriClient. Its attributes group the operations: devices, procedures, program, globals,
-configurations and tools; status(), wait_ready(), stop_all() and output() are on the client itself. The calls
+configurations, tools and database_git (snapshots in git); status(), wait_ready(), stop_all() and output() are on the client itself. The calls
 are blocking and return plain dicts and lists (the same ones ``pyri-cli --json`` prints). Every error is a PyriError
 (see pyri.client.errors). Operations that can move hardware (running procedures, the main program, run tools) need
 allow_motion=True.
@@ -19,6 +19,7 @@ The documented surface is what this module exports; its submodules' other names 
 
 from .client import CORE_SERVICES, Configurations, Devices, Globals, PyriClient, Tools, connect
 from .connection import DEFAULT_DEVICE_MANAGER_URL
+from .database_git import DatabaseGit
 from .errors import (
     Conflict,
     InvalidArgument,
@@ -43,6 +44,7 @@ __all__ = [
     "Globals",
     "Configurations",
     "Tools",
+    "DatabaseGit",
     "CORE_SERVICES",
     "DEFAULT_DEVICE_MANAGER_URL",
     "PyriError",

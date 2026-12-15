@@ -400,3 +400,51 @@ def test_fake_run_is_a_sandbox_run():
     # pyri.client.testing's FakeRun has the SandboxRun methods the client uses
     r = FakeRun()
     assert r.wait(0) and r.result()["status"] == "success" and r.abort(0)
+
+
+def test_database_git(parts):
+    from pyri.client.testing import FakeGitService
+
+    store = parts[0]
+    git = FakeGitService()
+    client = PyriClient(store, git=git, plugin_tools={})
+    dg = client.database_git
+    assert dg.status()["enabled"] and not dg.status()["configured"]
+
+    s = dg.configure(remote_url="https://example.com/cell.git", author_name="Cell 1")
+    assert s["remote_url"] == "https://example.com/cell.git" and s["branch"] == "main" and s["author_name"] == "Cell 1"
+    with pytest.raises(InvalidArgument):
+        dg.configure(colour="blue")
+    with pytest.raises(PyriError, match="user name or token"):
+        dg.configure(remote_url="https://u:secret@example.com/cell.git")
+    dg.set_token("  tok \n")
+    assert git.token == "tok" and dg.settings()["has_token"]
+    with pytest.raises(InvalidArgument):
+        dg.set_token(" ")
+    dg.clear_token()
+    assert not dg.settings()["has_token"]
+
+    with pytest.raises(InvalidArgument):
+        dg.snapshot(" ")
+    first = dg.snapshot("first", lfs=True, timeout=30)
+    assert first["pushed"] and first["added"] == 1
+    assert git.calls[-1] == ("snapshot", "first", True, {"lfs": True, "include_timestamps": None}, 30)
+    assert dg.snapshot("again")["nothing_to_commit"]
+    git.tree["globals/count"] = "4"
+    git.tree["globals/new"] = "x"
+    second = dg.snapshot("second", push=False)
+    assert not second["pushed"] and second["changed"] == 1 and second["added"] == 1
+    assert [c["message"] for c in dg.history()] == ["second", "first"]
+    assert len(dg.history(1)) == 1
+
+    plan = dg.import_commit(first["commit"][:8], dry_run=True, prune=True)
+    assert {e["name"]: e["action"] for e in plan["entries"]} == {"count": "changed", "new": "deleted"}
+    assert not plan["ok"] and not plan["applied"]
+    r = dg.import_commit(first["commit"], overwrite=True, prune=True)
+    assert r["ok"] and r["applied"] and git.tree == {"globals/count": "3"}
+    with pytest.raises(InvalidArgument):
+        dg.import_commit("")
+
+    git.enabled = False
+    with pytest.raises(PyriError, match="no git folder"):
+        dg.history()

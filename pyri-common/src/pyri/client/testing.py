@@ -1,10 +1,9 @@
 """In-memory fakes of the PyRI services, for unit tests of code that uses pyri.client (pyri-cli's, pyri-mcp's, and a
-script's). They implement the interfaces of pyri.client's modules (VariableStore, Sandbox, ProgramMaster, System) with
-only what the tests need. They are test helpers: they may change in any release.
+script's). They implement the interfaces of pyri.client's modules (VariableStore, Sandbox, ProgramMaster, System,
+GitService) with only what the tests need. They are test helpers: they may change in any release.
 
-    store = FakeStore()
-    client = PyriClient.from_services(store, sandbox=FakeSandbox(store), program_master=FakeProgramMaster(store),
-                                      system=FakeSystem(store))
+    store = example_store()
+    client = PyriClient(store, FakeSandbox(store), FakeProgramMaster(store), FakeSystem(store), git=FakeGitService())
 """
 
 import itertools
@@ -13,7 +12,16 @@ import threading
 from .errors import PyriError, ServiceUnavailable, VariableNotFound
 from .variables import VariableInfo
 
-__all__ = ["FakeStore", "FakeRun", "FakeSandbox", "FakeProgramMaster", "FakeSystem", "FakeOutput", "example_store"]
+__all__ = [
+    "FakeStore",
+    "FakeRun",
+    "FakeSandbox",
+    "FakeProgramMaster",
+    "FakeSystem",
+    "FakeOutput",
+    "FakeGitService",
+    "example_store",
+]
 
 
 class FakeStore:
@@ -513,6 +521,88 @@ class FakeSystem:
 
     def device_info(self, nickname):
         return {"nickname": nickname, "device_info": {"device": {"name": nickname}}}
+
+
+class FakeGitService:
+    """The variable storage's git functions: snapshots are numbered commits of a fake tree (`tree`, path -> text, which
+    tests change), and imports compare a commit's tree with `tree`"""
+
+    def __init__(self):
+        self.enabled = True
+        self._settings = {"remote_url": "", "branch": "main", "author_name": "PyRI", "author_email": "",
+                          "token_username": "", "lfs": False, "include_timestamps": False}  # fmt: skip
+        self.token = None
+        self.tree = {"globals/count": "3"}
+        self.commits = []  # newest last: {id, message, tree, options}
+        self.calls = []
+
+    def status(self):
+        return {"enabled": self.enabled, "git_found": True, "configured": bool(self._settings["remote_url"]),
+                "lfs_found": False, "message": "" if self.enabled else "The service has no git folder"}  # fmt: skip
+
+    def settings(self):
+        return dict(self._settings, has_token=self.token is not None)
+
+    def set_settings(self, settings):
+        if "@" in settings["remote_url"]:
+            raise PyriError("The remote URL must not have a user name or token")
+        self._settings = {k: settings[k] for k in self._settings}
+
+    def set_token(self, token):
+        self.token = token
+
+    def clear_token(self):
+        self.token = None
+
+    def snapshot(self, message, push, options, timeout):
+        self.calls.append(("snapshot", message, push, dict(options), timeout))
+        last = self.commits[-1]["tree"] if self.commits else {}
+        changed = {k for k in self.tree if k in last and last[k] != self.tree[k]}
+        added, deleted = set(self.tree) - set(last), set(last) - set(self.tree)
+        if not (changed or added or deleted):
+            return {"commit": self.commits[-1]["id"], "nothing_to_commit": True, "pushed": False, "added": 0,
+                    "changed": 0, "deleted": 0, "warnings": []}  # fmt: skip
+        cid = f"{len(self.commits) + 1:x}".ljust(40, "c")  # distinct starts, as short ids need
+        self.commits.append({"id": cid, "message": message, "tree": dict(self.tree), "options": dict(options)})
+        return {"commit": cid, "nothing_to_commit": False, "pushed": push and bool(self._settings["remote_url"]),
+                "added": len(added), "changed": len(changed), "deleted": len(deleted), "warnings": []}  # fmt: skip
+
+    def history(self, count):
+        return [
+            {"id": c["id"], "message": c["message"], "author": self._settings["author_name"], "author_email": "",
+             "time": f"2026-12-15T10:00:{i:02d}Z", "entries": len(c["tree"])}
+            for i, c in reversed(list(enumerate(self.commits)))
+        ][:count]  # fmt: skip
+
+    def import_commit(self, commit, select, overwrite, prune, dry_run, timeout):
+        self.calls.append(("import", commit, list(select), overwrite, prune, dry_run, timeout))
+        found = [c for c in self.commits if c["id"].startswith(commit)]
+        if len(found) != 1:
+            raise PyriError(f"No such commit: {commit}")
+        tree = found[0]["tree"]
+        entries = []
+        for path in sorted(set(tree) | (set(self.tree) if prune else set())):
+            if select and not any(path.startswith(s) for s in select):
+                continue
+            if path not in tree:
+                action = "deleted"
+            elif path not in self.tree:
+                action = "added"
+            else:
+                action = "unchanged" if tree[path] == self.tree[path] else "changed"
+            device, name = path.split("/", 1)
+            entries.append({"path": path, "table": "variables", "device": device, "name": name, "action": action,
+                            "message": "", "files": [path]})  # fmt: skip
+        ok = overwrite or not any(e["action"] == "changed" for e in entries)
+        todo = any(e["action"] in ("added", "changed", "deleted") for e in entries)
+        applied = ok and not dry_run and todo
+        if applied:
+            for e in entries:
+                if e["action"] == "deleted":
+                    del self.tree[e["path"]]
+                elif e["action"] in ("added", "changed"):
+                    self.tree[e["path"]] = tree[e["path"]]
+        return {"ok": ok, "dry_run": dry_run, "applied": applied, "entries": entries, "warnings": []}
 
 
 def example_store() -> FakeStore:

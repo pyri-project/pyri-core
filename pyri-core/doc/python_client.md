@@ -180,6 +180,31 @@ print(state["joint_position_deg"])
 
 An image in a result is a `pyri.plugins.tools.ToolImage` (`data`, `mime_type`).
 
+### client.database_git
+
+Database snapshots in git, kept by the variable storage service on the PyRI computer with its own remote, branch,
+author and token (the WebUI's Git dialog, and `pyri-cli db git`).
+
+| Call | Returns |
+| --- | --- |
+| `status()` | `{enabled, git_found, configured, lfs_found, message}` |
+| `settings()` | `{remote_url, branch, author_name, author_email, token_username, lfs, include_timestamps, has_token}` |
+| `configure(**changes)` | changes those settings, keeps the others; returns the settings |
+| `set_token(token)`, `clear_token()` | the access token for an https remote; it can't be read back |
+| `snapshot(message, push=True, lfs=None, include_timestamps=None, timeout=None)` | `{commit, nothing_to_commit, pushed, added, changed, deleted, warnings}` |
+| `history(count=50)` | `[{id, message, author, author_email, time, entries}]`, newest first |
+| `import_commit(commit, select=(), overwrite=False, prune=False, dry_run=False, timeout=None)` | `{ok, dry_run, applied, entries, warnings}` |
+
+A snapshot or an import can take minutes: `timeout` is in seconds, with no limit by default. `import_commit` stores
+nothing unless `ok`: no entry has an error, and none differs from the database without `overwrite`. Each entry is
+`{path, table, device, name, action, message, files}`, with `action` one of `added`, `changed`, `unchanged`,
+`deleted`, `skipped` or `error`.
+
+```python
+result = client.database_git.snapshot("Nightly backup")
+print(result["commit"], "pushed" if result["pushed"] else "not pushed")
+```
+
 ## Errors
 
 Every error is a `PyriError`, with a message that says what went wrong:

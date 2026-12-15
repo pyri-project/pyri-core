@@ -51,6 +51,7 @@ def main(argv=None):
     )
     from . import (
         database_tree,
+        git_commands,
         global_commands,
         live,
         procedure_commands,
@@ -66,7 +67,7 @@ def main(argv=None):
     program_commands.add_arguments(subparsers)
     global_commands.add_arguments(variables_transfer.add_arguments(subparsers))
     tool_commands.add_arguments(subparsers)
-    database_tree.add_arguments(subparsers)
+    git_commands.add_arguments(database_tree.add_arguments(subparsers))
     args, argv2 = parser.parse_known_args(argv)
 
     if args.command_name != "dev" and argv2:

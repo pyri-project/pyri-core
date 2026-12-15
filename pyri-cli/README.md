@@ -27,6 +27,8 @@ pyri-cli program state|run|step|pause|stop|clear-errors|goto|export|import
 pyri-cli global list|get|set|delete|formats|export|import
 pyri-cli tool list|show|run                     the plugins' and user modules' tools
 pyri-cli db formats|export|import|check         the variable database as files for git
+pyri-cli db git status|settings|snapshot|history|import|set-token|clear-token
+                                                snapshots in git, kept by the PyRI service
 pyri-cli run-local ...                          procedures from folders, as plain Python (pyri-run)
 pyri-cli webui-install ...                      the WebUI's browser files
 pyri-cli dev ...                                workspace development
@@ -258,6 +260,20 @@ pyri-cli global export target.csv --name target
 pyri-cli global import all_globals.json --dry-run
 pyri-cli global import measurements.csv --as measurements --type double[*] --doc "From the scanner"
 pyri-cli global import other_robot_values.json --dry-run
+```
+
+### pyri-cli db and db git
+
+`pyri-cli db` writes the whole variable database (procedures, user modules, globals, images, configurations, tags) as a
+folder of files for git, and imports it back. `db export --commit` and `db export/import --repo` run git on this
+computer. `pyri-cli db git` does what the WebUI's Git dialog does instead: the variable storage service takes the
+snapshot, commits and pushes it with its own settings and token, lists the history, and imports from a commit. See
+[database_tree.md](https://github.com/pyri-project/pyri-core/blob/master/pyri-core/doc/database_tree.md).
+
+```
+pyri-cli db git snapshot -m "Tuned the pick offsets"
+pyri-cli db git history
+pyri-cli db git import 3f2a9c1 -s globals/pick_offset --overwrite
 ```
 
 ### pyri-cli dev

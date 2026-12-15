@@ -6,6 +6,7 @@ import time
 from typing import Any, Dict, Iterator, List, Optional
 
 from .connection import DEFAULT_TIMEOUT, DeviceManagerConnection
+from .database_git import DatabaseGit
 from .errors import (
     InvalidArgument,
     NotFound,
@@ -40,6 +41,7 @@ def connect(
     wait for a connection. max_jog_speed: the fastest jog the plugins' tools may make, in percent (1 to 100).
 
     Nothing connects until the first call, so connect() works while PyRI starts: call wait_ready() to wait for it."""
+    from .database_git import RRGitService
     from .program import RRProgramMaster
     from .sandbox import RRSandbox
     from .system import RRSystem
@@ -55,6 +57,7 @@ def connect(
         system=RRSystem(connection),
         tool_context=ConnectionContext(connection, max_jog_speed),
         connection=connection,
+        git=RRGitService(connection),
     )
 
 
@@ -299,7 +302,8 @@ class PyriClient:
     devices: the active devices (Devices). procedures: stored and user module procedures, and runs
     (pyri.client.procedures.Procedures). program: the main program (pyri.client.program.MainProgram). globals: the
     global variables (Globals). configurations: the configurations (Configurations). tools: the plugins' and user
-    modules' tools (Tools).
+    modules' tools (Tools). database_git: database snapshots in git, kept by the variable storage service
+    (pyri.client.database_git.DatabaseGit).
 
     The arguments are the services' clients (see pyri.client.testing for fakes): connect() makes them."""
 
@@ -312,6 +316,7 @@ class PyriClient:
         tool_context=None,
         plugin_tools: Optional[dict] = None,
         connection: Optional[DeviceManagerConnection] = None,
+        git=None,
     ):
         self._connection = connection
         self._sandbox = sandbox
@@ -335,6 +340,7 @@ class PyriClient:
             sandbox_tools=sandbox.tools if sandbox is not None else None,
         )
         self.tools = Tools(toolset, sandbox)
+        self.database_git = DatabaseGit(git) if git is not None else None
 
     # --- The system
 
