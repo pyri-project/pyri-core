@@ -37,6 +37,10 @@ class System(Protocol):
         """Set a variable of a simple type (string, bool, numbers and their arrays) from JSON-compatible data"""
         ...
 
+    def add_simple_variable(self, device: str, name: str, datatype: str, value, doc: str) -> None:
+        """Add a variable of a simple type (see set_simple_value), with normal persistence. Fails if it exists."""
+        ...
+
     def variable_configurations(self, device: str, name: str) -> List[str]: ...
 
     def tag_values(self, filter: dict, category: str) -> dict:
@@ -172,6 +176,24 @@ class RRSystem:
             call_rr(lambda: c.setf_variable_value_for_configuration(device, name, configuration, rr_value))
         else:
             call_rr(lambda: c.setf_variable_value(device, name, rr_value))
+
+    def add_simple_variable(self, device, name, datatype, value, doc):
+        import RobotRaconteur as RR
+        from RobotRaconteur.Client import RRN
+        from pyri.util.simple_values import is_simple_datatype, parse_simple_value
+        from pyri.util.variable_storage import new_variable_definition
+
+        if not is_simple_datatype(datatype):
+            raise InvalidArgument(
+                f"{datatype} is not a simple type: only strings, bools, numbers and their arrays can be created here"
+            )
+        try:
+            rr_value = RR.VarValue(parse_simple_value(datatype, value), datatype)
+        except ValueError as e:
+            raise InvalidArgument(f"Not a valid {datatype}: {e}") from e
+        c = self._vs()
+        d = new_variable_definition(RRN, c, device, name, datatype, rr_value, [], doc=doc)
+        call_rr(lambda: c.add_variable3(d, False))
 
     def variable_configurations(self, device, name):
         c = self._vs()
@@ -465,6 +487,21 @@ class SystemTools:
         system.set_simple_value(GLOBALS_DEVICE, name, value, configuration)
         after = self._info(name)
         return {"name": name, "datatype": after.datatype, "updated_on": after.updated_on, "set": True}
+
+    def create_global(self, name: str, datatype: str, value, doc: str = "") -> dict:
+        """Add a global variable of a simple type. Raises Conflict if it exists."""
+        system = self._need()
+        if self.store.query_variables_info({"device": GLOBALS_DEVICE, "name": name}):
+            raise Conflict(f"There is already a global variable {name}")
+        system.add_simple_variable(GLOBALS_DEVICE, name, datatype, value, doc or "User created variable")
+        after = self._info(name)
+        return {"name": name, "datatype": after.datatype, "updated_on": after.updated_on, "created": True}
+
+    def delete_global(self, name: str) -> dict:
+        """Delete a global variable. Raises VariableNotFound."""
+        self._info(name)
+        self.store.delete_variable(GLOBALS_DEVICE, name)
+        return {"name": name, "deleted": True}
 
     # --- Bundles and tags
 

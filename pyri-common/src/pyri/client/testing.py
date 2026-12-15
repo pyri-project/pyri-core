@@ -405,6 +405,15 @@ class FakeSystem:
         else:
             self.store.put(device, name, value, info.tags, info.datatype, info.doc)
 
+    def add_simple_variable(self, device, name, datatype, value, doc):
+        if datatype not in ("double", "double[]", "string", "int32", "bool"):
+            from .errors import InvalidArgument
+
+            raise InvalidArgument(f"{datatype} is not a simple type")
+        if (device, name) in self.store.vars:
+            raise PyriError(f"Variable {name} already exists")
+        self.store.put(device, name, value, [], datatype, doc)
+
     def variable_configurations(self, device, name):
         return sorted(c for n, c in self.config_values if n == name)
 

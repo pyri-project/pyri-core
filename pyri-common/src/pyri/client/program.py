@@ -28,7 +28,8 @@ from typing import List, Optional, Protocol, Tuple
 import yaml
 
 from .connection import DeviceManagerConnection, call_rr
-from .errors import Conflict, InvalidArgument, NotFound, PyriError, VariableNotFound
+from .errors import Conflict, InvalidArgument, NotFound, ProcedureFailed, PyriError, Timeout, VariableNotFound
+from .procedures import motion_refused
 from .variables import RRVariableStore, VariableInfo
 
 __all__ = [
@@ -624,6 +625,59 @@ class MainProgram:
         clear_step_pointer) and return the new state"""
         self.program_master.call(op, *args)
         return self.state()
+
+    def run(self, allow_motion: bool = False) -> dict:
+        """Run the main program from its step pointer. It can move hardware, so allow_motion must be True: without
+        it, MotionNotAllowed is raised and nothing starts. Returns the new state (see state())."""
+        if not allow_motion:
+            raise motion_refused("Running the main program")
+        return self.control("run")
+
+    def step(self, allow_motion: bool = False) -> dict:
+        """Run one step of the main program. Needs allow_motion=True, as run() does. Returns the new state."""
+        if not allow_motion:
+            raise motion_refused("Stepping the main program")
+        return self.control("step_one")
+
+    def pause(self) -> dict:
+        """Pause the main program after its current step. Returns the new state."""
+        return self.control("pause")
+
+    def stop(self) -> dict:
+        """Stop the main program (and its step's procedure). Returns the new state."""
+        return self.control("stop")
+
+    def clear_errors(self) -> dict:
+        """Clear the program master's error state. Returns the new state."""
+        return self.control("clear_errors")
+
+    def wait(self, timeout: Optional[float] = None, poll: float = 0.2, stop_on_timeout: bool = True) -> dict:
+        """Wait until the main program isn't running or stepping, and return its state. If it ended with an error
+        (the "error" flag), ProcedureFailed is raised, with the state as its result. If it still runs after timeout
+        seconds (None: no limit), it is stopped (unless stop_on_timeout is False) and Timeout is raised. Ctrl-C
+        (KeyboardInterrupt) stops the program, then is raised again."""
+        deadline = None if timeout is None else time.monotonic() + timeout
+        try:
+            while True:
+                s = self.state()
+                if not (s["running"] or s["stepping"]):
+                    break
+                if deadline is not None and time.monotonic() >= deadline:
+                    stopped = False
+                    if stop_on_timeout:
+                        stopped = not self.stop()["running"]
+                    raise Timeout(
+                        f"The main program didn't stop in {timeout:g} s" + (" and was stopped" if stopped else ""),
+                        s,
+                        stopped,
+                    )
+                time.sleep(poll)
+        except KeyboardInterrupt:
+            self.stop()
+            raise
+        if "error" in s["flags"]:
+            raise ProcedureFailed("The main program stopped with an error", s)
+        return s
 
     def goto(self, step: str) -> dict:
         """Move the step pointer to a step, by name. Raises NotFound if the program has no such step."""
