@@ -38,6 +38,9 @@ _STYLE = """
 .pyri-git-row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-bottom: 0.5rem; }
 .pyri-git-row label { margin: 0 1rem 0 0; }
 .pyri-git-option { display: inline-flex; align-items: center; white-space: nowrap; }
+.pyri-git-option label { display: inline; margin: 0; font-weight: 500; }
+.pyri-git-settings { display: grid; grid-template-columns: 1fr 1fr; column-gap: 1rem; }
+.pyri-git-settings .pyri-git-wide { grid-column: 1 / -1; }
 .pyri-git-dialog input[type=checkbox] { width: auto; height: auto; margin: 0 0.4rem 0 0; flex: none;
     vertical-align: middle; }
 .pyri-git-table { width: 100%; font-size: 0.9em; border-collapse: collapse; }
@@ -231,7 +234,7 @@ class GitDialog:
         configured = bool(self.status.configured)
         s = self.settings
         if configured and s is not None:
-            where = f"Remote: {s.remote_url} ({s.branch or 'main'})"
+            where = f"Remote: {s.remote_url} ({s.branch or 'main'})" + (", images with git LFS" if s.lfs else "")
         elif configured:
             where = "The snapshot is committed and pushed to the remote"
         else:
@@ -468,18 +471,15 @@ class GitDialog:
         self.settings = s
         self.set_status("")
         inputs = {}
+        grid = _el("div", "pyri-git-settings")
+        self.body.appendChild(grid)
+        wide = ("remote_url", "token", "lfs", "include_timestamps")
         for name, label, value, kind, help_text in (
             ("remote_url", "Remote URL", s.remote_url, "text", "https://github.com/org/repo.git, or empty for none"),
             ("branch", "Branch", s.branch or "main", "text", ""),
+            ("token_username", "Token user name", s.token_username, "text", "GitHub and GitLab ignore it"),
             ("author_name", "Author name", s.author_name, "text", "The commits' author"),
             ("author_email", "Author email", s.author_email, "text", ""),
-            (
-                "token_username",
-                "Token user name",
-                s.token_username,
-                "text",
-                "Usually any name: GitHub and GitLab ignore it",
-            ),
             (
                 "token",
                 "Access token",
@@ -489,7 +489,7 @@ class GitDialog:
                 + ". It is kept on the PyRI computer and can't be read back",
             ),
         ):
-            f = _el("div", "pyri-dialog-field")
+            f = _el("div", "pyri-dialog-field" + (" pyri-git-wide" if name in wide else ""))
             f.appendChild(_el("label", "", label, **{"for": f"pyri-git-{name}"}))
             inp = _el("input", f"form-control pyri-git-setting-{name}", type=kind, id=f"pyri-git-{name}")
             inp.value = value or ""
@@ -498,8 +498,41 @@ class GitDialog:
             f.appendChild(inp)
             if help_text:
                 f.appendChild(_el("small", "form-text text-muted", help_text))
-            self.body.appendChild(f)
+            grid.appendChild(f)
             inputs[name] = inp
+        # How snapshots write the tree
+        lfs_found = bool(getattr(self.status, "lfs_found", False))
+        checks = {}
+        for name, label, value, enabled, help_text in (
+            (
+                "lfs",
+                "Store images with git LFS",
+                s.lfs,
+                lfs_found or s.lfs,
+                "Images and other binary files go to the server's LFS storage, so the repository stays small. The "
+                "server must support LFS"
+                + ("" if lfs_found else ". git LFS (git-lfs) isn't installed on the PyRI computer"),
+            ),
+            (
+                "include_timestamps",
+                "Include timestamps",
+                s.include_timestamps,
+                True,
+                "Write when and by whom each variable was last changed into its files. Off: git's history records "
+                "it, a value change touches only the value's file, and Import gets the times back from the history",
+            ),
+        ):
+            f = _el("div", "pyri-dialog-field pyri-git-wide")
+            option = _el("span", "pyri-git-option")
+            box = _el("input", f"pyri-git-setting-{name}", type="checkbox", id=f"pyri-git-{name}")
+            box.checked = bool(value)
+            box.disabled = not enabled
+            option.appendChild(box)
+            option.appendChild(_el("label", "", label, **{"for": f"pyri-git-{name}"}))
+            f.appendChild(option)
+            f.appendChild(_el("small", "form-text text-muted", help_text))
+            grid.appendChild(f)
+            checks[name] = box
         row = _el("div", "pyri-git-row")
         save = self.button("Save", "pyri-git-save-settings", "primary")
         clear = self.button("Remove token", "pyri-git-clear-token")
@@ -511,6 +544,8 @@ class GitDialog:
                 for k in ("remote_url", "branch", "author_name", "author_email", "token_username"):
                     setattr(n, k, str(inputs[k].value).strip())
                 n.has_token = False
+                n.lfs = bool(checks["lfs"].checked)
+                n.include_timestamps = bool(checks["include_timestamps"].checked)
                 n.extended = {}
                 await self.git.async_setf_settings(n, None)
                 token = str(inputs["token"].value).strip()

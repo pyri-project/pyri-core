@@ -112,6 +112,7 @@ class DatabaseTreeService:
     def import_tree(self, tree, select, overwrite, prune, dry_run, options) -> ImportResult:
         options = _plain_options(options)
         try:
+            dt.check_lfs_pointers(tree)
             return import_tree(
                 self._db,
                 self.codec(),

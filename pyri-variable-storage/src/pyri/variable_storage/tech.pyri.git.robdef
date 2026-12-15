@@ -11,17 +11,21 @@ using com.robotraconteur.datetime.DateTimeUTC
 # storage service gives the DatabaseGit object as its objref "git"
 
 # Whether the git functions can be used: enabled (the service has a git folder), git_found (git is installed),
-# configured (a remote URL is set). message explains, or is ""
+# configured (a remote URL is set), lfs_found (git LFS is installed, for the lfs setting). message explains, or is ""
 struct DatabaseGitStatus
     field bool enabled
     field bool git_found
     field bool configured
+    field bool lfs_found
     field string message
     field varvalue{string} extended
 end
 
 # The git settings. The token is never returned: has_token says whether one is set. token_username is the user name
-# sent with the token over https ("" for the default, "pyri"; GitHub and GitLab accept any)
+# sent with the token over https ("" for the default, "pyri"; GitHub and GitLab accept any). How snapshots write the
+# tree (their defaults; a snapshot's options can change them): lfs stores images and other binary files with git LFS
+# (needs git-lfs here, and LFS on the server); include_timestamps writes when and by whom each variable was last
+# changed into its meta file (off: git's history records it, and an import from git gets it back)
 struct DatabaseGitSettings
     field string remote_url
     field string branch
@@ -29,6 +33,8 @@ struct DatabaseGitSettings
     field string author_email
     field string token_username
     field bool has_token
+    field bool lfs
+    field bool include_timestamps
     field varvalue{string} extended
 end
 

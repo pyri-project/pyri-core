@@ -245,6 +245,20 @@ def sync_folder(folder, tree: Dict[str, bytes]) -> SyncResult:
     return SyncResult(added, changed, deleted)
 
 
+LFS_POINTER_PREFIX = b"version https://git-lfs.github.com/spec/v1\n"
+
+
+def check_lfs_pointers(tree: Dict[str, bytes]) -> None:
+    """Raises DatabaseTreeError if files of the tree are git LFS pointers instead of their content: a tree stored
+    with git LFS, read without git-lfs (or before git lfs pull)"""
+    pointers = sorted(p for p, data in tree.items() if len(data) < 1024 and bytes(data).startswith(LFS_POINTER_PREFIX))
+    if pointers:
+        raise DatabaseTreeError(
+            f"{len(pointers)} file(s) are git LFS pointers, not their content (such as {pointers[0]}): the tree was "
+            "stored with git LFS. Install git-lfs (and run git lfs pull in a working copy)"
+        )
+
+
 def gitattributes(binary_extensions: Iterable[str], lfs: bool = False) -> bytes:
     """The .gitattributes of a tree: no line ending conversion (payloads are stored byte for byte), and the binary
     payloads marked binary, or stored with git LFS"""

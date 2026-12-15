@@ -4,7 +4,8 @@ commit.
 
 The state is in the git folder (--git-dir; by default <database file>.pyri-git next to an SQLite file):
 
-    config.json   remote URL, branch, author, token user name and token (mode 0600; never exported or returned)
+    config.json   remote URL, branch, author, token user name and token (mode 0600; never exported or returned), and
+                  the snapshots' lfs and include_timestamps
     repo/         the working copy
 
 Git runs outside the storage lock: only the snapshot copy of the database takes it (see .service). A separate lock
@@ -80,6 +81,7 @@ class DatabaseGit:
         s.git_found = dg.git_available()
         c = self._load() if s.enabled else {}
         s.configured = bool(c.get("remote_url"))
+        s.lfs_found = s.git_found and dg.lfs_available()
         if not s.enabled:
             s.message = "Snapshots in git are off for this variable storage"
         elif not s.git_found:
@@ -101,6 +103,8 @@ class DatabaseGit:
         s.author_email = c.get("author_email", "")
         s.token_username = c.get("token_username", "")
         s.has_token = bool(c.get("token"))
+        s.lfs = bool(c.get("lfs", False))
+        s.include_timestamps = bool(c.get("include_timestamps", False))
         s.extended = {}
         return s
 
@@ -118,6 +122,12 @@ class DatabaseGit:
             if any(c in v for c in "\n\r\0<>"):
                 raise RR.InvalidArgumentException(f"Invalid {k}")
             new[k] = v
+        new["lfs"] = bool(settings.lfs)
+        new["include_timestamps"] = bool(settings.include_timestamps)
+        if new["lfs"] and not dg.lfs_available():
+            raise RR.InvalidArgumentException(
+                "git LFS (git-lfs) is not installed on the PyRI computer: install it first"
+            )
         with self._lock:
             c = self._load()
             c.update(new)
@@ -157,6 +167,9 @@ class DatabaseGit:
         repo.path.mkdir(parents=True, exist_ok=True)
         if not repo.is_repo():
             repo.run("init", "-q")
+        if dg.lfs_available():
+            # So files stored with LFS (this tree's, or an earlier one's) are checked out and archived as content
+            repo.install_lfs()
         if url:
             repo.ensure(url)
             remote_exists = repo.fetch(branch)
@@ -172,6 +185,12 @@ class DatabaseGit:
         options = {k: plain_option(v) for k, v in dict(options or {}).items()}
         with self._lock:
             c = self._load()
+            # The settings are the defaults
+            options = {"lfs": bool(c.get("lfs")), "include_timestamps": bool(c.get("include_timestamps")), **options}
+            if options["lfs"] and not dg.lfs_available():
+                raise RR.InvalidOperationException(
+                    "Snapshots use git LFS, which isn't installed on the PyRI computer: install git-lfs, or turn LFS off"
+                )
             if push and not c.get("remote_url"):
                 raise RR.InvalidOperationException("No remote is set: set the remote URL first, or commit without push")
             warnings = []

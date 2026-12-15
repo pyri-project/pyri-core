@@ -212,6 +212,8 @@ def _write(args, tree, out) -> int:
         if repo.run("rev-parse", "--is-inside-work-tree", check=False).returncode != 0:
             raise TransferError(f"{folder} isn't in a git work tree: run git init there first")
         try:
+            if args.lfs:
+                repo.install_lfs()
             commit = repo.commit(args.message)
             out("Nothing to commit" if commit is None else f"Committed {commit[:12]}")
             if args.push:
@@ -242,8 +244,12 @@ def _repo(args):
         raise TransferError(str(e)) from None
     path = dg.clone_dir(Path(platformdirs.user_cache_dir("pyri")) / "database-git", url, branch)
     repo = dg.GitRepo(path)
+    lfs = bool(getattr(args, "lfs", False))
     try:
         repo.ensure(url)
+        if lfs or dg.lfs_available():
+            # Files stored with LFS are committed, pushed, checked out and archived as content
+            repo.install_lfs()
         exists = repo.fetch(branch)
         repo.update(branch, exists)
     except dg.GitError as e:

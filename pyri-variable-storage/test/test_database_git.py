@@ -44,7 +44,7 @@ def env(tmp_path):
     node.Shutdown()
 
 
-def settings(node, db, url="", branch="", token_username=""):
+def settings(node, db, url="", branch="", token_username="", lfs=False, include_timestamps=False):
     s = node.NewStructure("tech.pyri.git.DatabaseGitSettings")
     s.remote_url = url
     s.branch = branch
@@ -52,6 +52,8 @@ def settings(node, db, url="", branch="", token_username=""):
     s.author_email = "cell@example.com"
     s.token_username = token_username
     s.has_token = False
+    s.lfs = lfs
+    s.include_timestamps = include_timestamps
     s.extended = {}
     gitobj(db).setf_settings(s)
 
@@ -271,3 +273,42 @@ def test_fill_times():
     assert m["created_by"] == {"name": "Ann", "uuid": None}
     # An entry with its timestamps keeps them
     assert tree[g + "k.meta.json"] == k_before
+
+
+def test_snapshot_settings(env):
+    """lfs and include_timestamps are settings: the snapshots' defaults"""
+    node, db, remote, tmp_path = env
+    add(node, db, "x", 1.0)
+    settings(node, db, remote.as_uri(), include_timestamps=True)
+    s = gitobj(db).getf_settings()
+    assert s.include_timestamps and not s.lfs
+    gitobj(db).snapshot("stamped", True, {})
+    meta = json.loads(git("--git-dir", str(remote), "show", "main:variables/globals/x.meta.json", cwd=tmp_path))
+    assert "updated_on" in meta
+    # A snapshot's options win over the settings
+    gitobj(db).snapshot("plain", True, {"include_timestamps": False})
+    meta = json.loads(git("--git-dir", str(remote), "show", "main:variables/globals/x.meta.json", cwd=tmp_path))
+    assert "updated_on" not in meta
+    assert gitobj(db).getf_status().lfs_found == dg.lfs_available()
+
+
+@pytest.mark.skipif(dg.lfs_available(), reason="git-lfs is installed")
+def test_lfs_needs_git_lfs(env):
+    node, db, remote, tmp_path = env
+    with pytest.raises(RR.InvalidArgumentException, match="git-lfs"):
+        settings(node, db, remote.as_uri(), lfs=True)
+    settings(node, db, remote.as_uri())
+    with pytest.raises(RR.InvalidOperationException, match="git-lfs"):
+        gitobj(db).snapshot("lfs", True, {"lfs": True})
+
+
+def test_lfs_pointers_are_refused(env):
+    """A tree stored with LFS but read without git-lfs has pointer files: the import says so"""
+    node, db, remote, tmp_path = env
+    add(node, db, "x", 1.0)
+    tree, _ = db._database_tree.export_tree({})
+    tree["variables/globals/x.json"] = (
+        b"version https://git-lfs.github.com/spec/v1\noid sha256:" + b"0" * 64 + b"\nsize 12\n"
+    )
+    with pytest.raises(RR.InvalidArgumentException, match="git LFS pointers"):
+        db._database_tree.import_tree(tree, [], True, False, True, {})

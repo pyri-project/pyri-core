@@ -36,6 +36,17 @@ def git_available() -> bool:
     return shutil.which("git") is not None
 
 
+def lfs_available() -> bool:
+    """git LFS (git-lfs) is installed: needed for trees exported with lfs (images stored with git LFS)"""
+    if not git_available():
+        return False
+    try:
+        r = subprocess.run(["git", "lfs", "version"], capture_output=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return r.returncode == 0
+
+
 def check_remote_url(url: str) -> str:
     """url, checked: an https, http, ssh or file URL, or scp-like user@host:path, with no password or token in it.
     Raises ValueError"""
@@ -143,6 +154,13 @@ class GitRepo:
     def is_repo(self) -> bool:
         return (self.path / ".git").exists()
 
+    def install_lfs(self) -> None:
+        """Set up git LFS in this working copy (its filters and hooks), so files that .gitattributes stores with LFS
+        are committed, pushed, checked out and archived as their content. Needs git-lfs"""
+        if not lfs_available():
+            raise GitError("git LFS (git-lfs) is not installed: install it to store images with git LFS")
+        self.run("lfs", "install", "--local")
+
     def ensure(self, url: str) -> None:
         """Make path a git repository with origin url"""
         self.path.mkdir(parents=True, exist_ok=True)
@@ -219,6 +237,13 @@ class GitRepo:
         ]
         if paths:
             self.run("add", "-A", "--", *paths)
+            if (
+                self.has_commits()
+                and self.run("diff", "--cached", "--name-only", "--", dt.GITATTRIBUTES).stdout.strip()
+            ):
+                # .gitattributes changed (LFS turned on or off): store the files that didn't change as it now says.
+                # git add skips them, since their content is the same
+                self.run("add", "--renormalize", "--", *paths)
         if self.has_commits():
             if self.run("diff", "--cached", "--quiet", check=False).returncode == 0:
                 return None

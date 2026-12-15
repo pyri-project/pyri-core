@@ -110,8 +110,9 @@ commit and exporting again gives that commit's files back.
   that isn't committed yet (a modified or untracked file) gets the import time instead.
 - **Import from another folder, or a zip file:** an added variable was updated at the time of the import, by the
   importing client.
-- **`--include-timestamps`** (export) writes the fields into the meta files, in nanoseconds and as `{name, uuid}`
-  of the client node, for an exact backup. A value change then changes its meta file too.
+- **`--include-timestamps`** (export), or **Include timestamps** in the WebUI's Git settings, writes the fields into
+  the meta files, in nanoseconds and as `{name, uuid}` of the client node, for an exact backup. A value change then
+  changes its meta file too.
 
 `pyri_database.json` holds the database's `database_info` (id, units, format version), its capabilities, the current
 configuration, the export options and, in `plugins`, each plugin the tree's values need, with its package and
@@ -132,7 +133,9 @@ file with `--database FILE` and no service. Stop the service before importing in
 are gone (a deleted variable), and leaves other files alone (`.git`, a README, ...). With `--commit`, the folder must
 be a git work tree: the tree files are committed (`-m` gives the message), and `--push` pushes the commit.
 
-- `--lfs` stores images and other binary files with git LFS (`.gitattributes` rules; the repository needs LFS).
+- `--lfs` stores images and other binary files with git LFS (`.gitattributes` rules). The server must support LFS,
+  and committing (`--commit`, `--repo`) needs git-lfs installed: PyRI sets it up in the working copy. Importing a
+  tree stored with LFS needs git-lfs too; without it, the import stops and says so.
 - `--no-verify` skips reading each value back (faster, for a large database).
 
 **Import** compares the tree with the database, prints what would change, and applies it in one transaction: if any
@@ -173,7 +176,12 @@ The **Git** button on the Globals page opens a dialog with three tabs:
   differ. Check the ones to import, choose whether to replace the entries that differ and whether to delete variables
   that the snapshot doesn't have, then **Import**.
 - **Settings**: the remote URL, branch, commit author, and access token. The token is kept on the PyRI computer
-  only: the WebUI can replace or remove it, but never read it back.
+  only: the WebUI can replace or remove it, but never read it back. Two options say how snapshots write the tree:
+  - **Store images with git LFS** (needs git-lfs on the PyRI computer, and LFS on the server). Turning it on or off
+    the next snapshot stores the existing images the new way too.
+  - **Include timestamps** (off by default; see [Timestamps](#timestamps)).
+
+  They are settings rather than snapshot choices, because switching one changes many files at once.
 
 The dialog opens on Settings until a remote is set. Without a remote, snapshots are commits on the PyRI computer
 only.
