@@ -243,7 +243,8 @@ class GitDialog:
         label = _el("label", "", "Message", **{"for": "pyri-git-message"})
         self.body.appendChild(label)
         msg = _el("textarea", "form-control pyri-git-message", id="pyri-git-message", rows="3")
-        msg.value = "PyRI database snapshot"
+        # Empty: the commit gets the placeholder's message
+        msg.setAttribute("placeholder", "PyRI database snapshot")
         self.body.appendChild(msg)
         row = _el("div", "pyri-git-row")
         push = _el("input", "pyri-git-push", type="checkbox", id="pyri-git-push")
