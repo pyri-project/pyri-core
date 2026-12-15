@@ -68,7 +68,7 @@ Options come before the target:
 Without `-p`, the folders come from the `PYRI_PATH` environment variable (separated by `:` on Linux and macOS, `;` on
 Windows), else the current directory is used. A file target adds its folder first.
 
-`pyri-cli run ...` is the same as `pyri-run ...`, and so is `python -m pyri.sandbox.local_run ...`.
+`pyri-cli run-local ...` is the same as `pyri-run ...`, and so is `python -m pyri.sandbox.local_run ...`.
 
 Exit codes: 0 when the procedure completed, 1 when it failed (the traceback is printed), 3 with `--fail-on-result`
 when the result isn't `SUCCESS`, 130 when interrupted.

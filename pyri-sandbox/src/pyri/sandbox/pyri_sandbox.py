@@ -28,7 +28,7 @@ from .execution_state import (
 )
 from .diagnostics import Diagnostic
 from pyri.util.procedures import ACTION_STATUS_COMPLETE, ACTION_STATUS_RUNNING
-from .procedure_run import ProcedureRun, tool_prefixes
+from .procedure_namespace import ProcedureNamespace, tool_prefixes
 from .sources import VariableStorageSource
 from .user_modules import (
     UserModuleRegistry,
@@ -940,10 +940,10 @@ class ExecuteProcedureGenerator:
         # The procedure function (not the module-level code that defines it)
         return ("procedure", self._procedure_name, self._procedure_name)
 
-    def _invoke(self, run):
+    def _invoke(self, namespace):
         """Run the procedure (in the run's context) and return its result"""
         try:
-            fn, args = run.resolve(self._procedure_name, self._params)
+            fn, args = namespace.resolve(self._procedure_name, self._params)
         except KeyError as e:
             raise RR.InvalidArgumentException(str(e.args[0])) from None
         fn(*args)
@@ -994,7 +994,7 @@ class ExecuteProcedureGenerator:
                         with UserModuleRegistry.from_variable_storage(
                             self._var_storage, code_hook=tracker.instrument
                         ) as registry:
-                            run = ProcedureRun(
+                            namespace = ProcedureNamespace(
                                 VariableStorageSource(self._var_storage),
                                 registry,
                                 blockly_blocks=lambda: self._parent._get_lists(registry).blocks,
@@ -1004,14 +1004,14 @@ class ExecuteProcedureGenerator:
                             )
                             with self._parent._lists_lock:
                                 self._parent._active_registry = registry
-                            for d in run.diagnostics:
+                            for d in namespace.diagnostics:
                                 self._parent._send_print(
                                     str(d),
                                     self._procedure_name,
                                     self._parent._output_codes["error"],
                                     run_number=self._run_number,
                                 )
-                            res = self._invoke(run)
+                            res = self._invoke(namespace)
                         # A background action failed and the procedure never waited for it: the run fails
                         self._action_runner.raise_unreported_errors()
                         # Actions the procedure didn't wait for end with it
@@ -1144,8 +1144,8 @@ class ExecuteToolGenerator(ExecuteProcedureGenerator):
     def _stepping_entry(self):
         return None
 
-    def _invoke(self, run):
-        kind, func = run.resolve_tool(self._tool_name)
+    def _invoke(self, namespace):
+        kind, func = namespace.resolve_tool(self._tool_name)
         kwargs = _bind_tool_arguments(self._tool_name, func, self._arguments)
         # Read tools change nothing: functions marked @physical_action raise
         self._action_runner.allow_physical_actions = kind != "read"

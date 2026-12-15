@@ -13,12 +13,12 @@ def main(argv=None):
         install.main(argv[1:])
         return
 
-    # run is pyri-run (in pyri-sandbox): all its arguments go to it
-    if argv[:1] == ["run"]:
+    # run-local is pyri-run (in pyri-sandbox): all its arguments go to it
+    if argv[:1] == ["run-local"]:
         try:
             from pyri.sandbox import local_run
         except ImportError:
-            print("pyri-cli run needs the pyri-sandbox package", file=sys.stderr)
+            print("pyri-cli run-local needs the pyri-sandbox package", file=sys.stderr)
             sys.exit(1)
         sys.exit(local_run.main(argv[1:]))
 
@@ -28,9 +28,10 @@ def main(argv=None):
         "webui-install", add_help=False, help="Install the WebUI's browser files (the same as pyri-webui-install)"
     )
     subparsers.add_parser(
-        "run",
+        "run-local",
         add_help=False,
-        help="Run procedures and user modules from folders as plain Python (the same as pyri-run)",
+        help="Run procedures and user modules from folders as plain Python in this process, not in the sandbox "
+        "(the same as pyri-run)",
     )
     dev_parser = subparsers.add_parser("dev", help="Development utility commands")
     dev_parser.add_argument(

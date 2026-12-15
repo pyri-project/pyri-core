@@ -42,7 +42,7 @@ class SandboxRestrictionError(SyntaxError):
     """A procedure the sandbox would refuse (pyri-run --strict)"""
 
 
-class ProcedureRun:
+class ProcedureNamespace:
     """The names one run's procedures can use, and the procedures it has compiled.
 
     source: a sources.ProcedureSource. registry: the run's UserModuleRegistry, entered. blockly_blocks: a function

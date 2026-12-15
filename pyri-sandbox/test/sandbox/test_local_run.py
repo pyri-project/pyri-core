@@ -8,7 +8,7 @@ import textwrap
 import pytest
 
 from pyri.sandbox.local_run import EXIT_ERROR, EXIT_INTERRUPTED, EXIT_RESULT, PyriLocalRun, PyriRunError, _target
-from pyri.sandbox.procedure_run import SandboxRestrictionError
+from pyri.sandbox.procedure_namespace import SandboxRestrictionError
 
 CELL = """
 from pyri.user_module import procedure, sandbox_function
@@ -146,7 +146,7 @@ def test_procedure_calls_modules_and_procedures(cell_root, restricted):
 def test_real_filenames(cell_root):
     printed, warnings = [], []
     with _session(cell_root, printed, warnings) as r:
-        fn = r.run.load_stored("pick")
+        fn = r.namespace.load_stored("pick")
         assert fn.__code__.co_filename == str(cell_root.resolve() / "procedures" / "pick.py")
         module = r.registry.modules["cell"]
         assert module.__file__ == str(cell_root.resolve() / "user_modules" / "cell.py")
@@ -157,7 +157,7 @@ def test_blockly_procedure_writes_python(cell_root):
     printed, warnings = [], []
     with _session(cell_root, printed, warnings) as r:
         assert r.call("main") == "SUCCESS"
-        fn = r.run.load_stored("main")
+        fn = r.namespace.load_stored("main")
     generated = cell_root.resolve() / ".pyri_cache" / "main.py"
     assert fn.__code__.co_filename == str(generated)
     assert "place()" in generated.read_text()

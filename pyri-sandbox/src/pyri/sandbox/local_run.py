@@ -50,7 +50,7 @@ from pyri.sandbox_context import (
 )
 
 from .execution_state import RUN_STATE_PAUSED, RUN_STATE_RUNNING
-from .procedure_run import ProcedureRun
+from .procedure_namespace import ProcedureNamespace
 from .sources import (
     BLOCKLY_SUFFIX,
     PROCEDURES_DIR,
@@ -153,7 +153,7 @@ class PyriLocalRun:
         self.device_manager = None
         self.source = None
         self.registry = None
-        self.run = None
+        self.namespace = None
         self._scope = None
         self._compiler = None
         self._warned = set()
@@ -184,7 +184,7 @@ class PyriLocalRun:
 
             self.registry = UserModuleRegistry.from_source(self.source, wheel_modules=wheel_modules)
             self.registry.__enter__()
-            self.run = ProcedureRun(
+            self.namespace = ProcedureNamespace(
                 self.source,
                 self.registry,
                 blockly_blocks=self._blockly_blocks,
@@ -193,7 +193,7 @@ class PyriLocalRun:
                 strict=self.strict,
                 on_warning=self._warning,
             )
-            for d in self.run.diagnostics:
+            for d in self.namespace.diagnostics:
                 self._warning(str(d))
             self._flush_source_warnings()
 
@@ -313,7 +313,7 @@ class PyriLocalRun:
         if self._scope is None:
             raise PyriRunError("Use PyriLocalRun as a context manager: with PyriLocalRun(...) as r: r.call(...)")
         try:
-            fn, call_args = self.run.resolve(procedure_name, list(args))
+            fn, call_args = self.namespace.resolve(procedure_name, list(args))
         except KeyError as e:
             raise PyriRunError(str(e.args[0])) from None
         finally:
