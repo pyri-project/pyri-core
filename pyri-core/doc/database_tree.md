@@ -124,6 +124,7 @@ version. Import says which package to install when a plugin is missing.
 pyri-cli db formats
 pyri-cli db export FOLDER [--include-temporary] [--include-timestamps] [--b64-threshold N] [--lfs] [--no-verify] [--commit [-m MSG] [--push]]
 pyri-cli db import FOLDER|ZIP [-s SELECT]... [--overwrite] [--prune] [--dry-run] [--set-current-configuration] [-v]
+pyri-cli db check FOLDER|ZIP [-v]
 ```
 
 Both commands connect to the variable storage service like the other `pyri-cli` commands, or work on a database
@@ -153,6 +154,12 @@ entry has an error, nothing is imported.
   (`variables/globals/cam*`). Configurations and tag categories that the selected variables need are added too.
 - Configurations missing from the database are added, but the current configuration stays the same, unless
   `--set-current-configuration`.
+- `--database FILE` with a file that doesn't exist makes a new database from the tree, in the tree's current
+  configuration. When the import fails, or with `--dry-run`, no file is left behind.
+
+**Check** reads a tree and imports it into an empty database in memory, without a service or a database file. It
+lists the errors (`-v`: every entry) and exits with 1 if there are any, so it fits in a CI job or a pre-commit hook
+of a repository that other tools write to. The payload formats are the ones installed where it runs.
 
 ### Talking to a git server directly
 
@@ -222,6 +229,90 @@ has an SSH key that the server accepts.
 
 When someone else pushed to the branch since the last snapshot, the snapshot is made on top of their commit. If the
 history was rewritten (a force push), the working copy follows the server, with a warning.
+
+## Writing trees with other tools
+
+A tree is plain files, so a script, a code generator or a CAD exporter can write one, or change one that PyRI
+exported, and PyRI imports it. A tree that another tool writes needs only a few fields; import fills in the rest:
+
+| File | Required | Filled in when missing |
+|---|---|---|
+| `pyri_database.json` | `format`, `format_version` | `database`: when given, its format version and units must match the database |
+| variable meta | `name`, `device`, `datatype`, and `payload` (or `configurations` when `per_configuration` is true) | `uid` (an existing variable keeps its own, a new one gets a new one), `created_on` and `updated_on` (see [Timestamps](#timestamps)), `doc` `""`, `persistence` `normal`, `default_protection` `read_write`, `tags` `[]`, `per_configuration` false, `required_capabilities` `""` |
+| `payload` | `format`, `files.main` | `plugin` (the format picks the plugin) |
+| configuration meta | `name` | `doc` `""`, `created_on` (the import time) |
+| tag category meta | `category` | `source` `user`, `cardinality` `many`, `param_type` `none`, `open_names` and `bundle_attribute` false; a definition's `source` `user` |
+
+Import never guesses a format from a file name: the meta file names the format and lists the files. So a meta file is
+needed for each variable, and its payload files are written in that format (`pyri-cli db formats` lists them).
+
+A minimal tree with a procedure, a global and a configuration:
+
+```
+my_cell/
+  pyri_database.json
+  configurations/sim.meta.json
+  variables/procedure/pick.meta.json
+  variables/procedure/pick.py
+  variables/globals/speed.meta.json
+  variables/globals/speed.json
+```
+
+```json
+pyri_database.json:
+{"format": "pyri-database-tree", "format_version": 1, "current_configuration": "sim"}
+
+configurations/sim.meta.json:
+{"name": "sim", "doc": "The simulator"}
+
+variables/procedure/pick.meta.json:
+{"name": "pick", "device": "procedure", "datatype": "string", "tags": ["procedure:pyri"],
+ "payload": {"format": "python", "files": {"main": "pick.py"}}}
+
+variables/globals/speed.meta.json:
+{"name": "speed", "device": "globals", "datatype": "double",
+ "payload": {"format": "rr-json", "files": {"main": "speed.json"}}}
+
+variables/globals/speed.json:
+{"$type": "double", "$value": 0.25}
+```
+
+`pick.py` is the procedure's source. An `rr-json` file is a Robot Raconteur JSON document: `$type` and `$value`
+(plus `$schema`, which PyRI writes and import doesn't need). A structure such as a pose is written the same way; the
+easiest way to see the form of a type is to export a database that has one.
+
+Then check the tree, and build a new database from it, or import it into a running PyRI:
+
+```
+pyri-cli db check my_cell
+pyri-cli db import my_cell --database my_cell.db
+pyri-cli db import my_cell --dry-run
+```
+
+Importing the same tree again reports every entry as `unchanged`: the defaults match what import stored. A tool can
+keep writing only the fields it cares about, and `pyri-cli db export` writes the complete files back.
+
+### JSON Schemas
+
+The JSON files have JSON Schemas (draft 2020-12), installed with pyri-common in `pyri/util/database_tree_schemas/`:
+`root.schema.json`, `variable.schema.json`, `configuration.schema.json` and `tag_category.schema.json`. Python code
+loads them with `pyri.util.database_tree.schema(kind)`, and `schema_kind(path)` says which one a tree path uses:
+
+```python
+import json, pathlib, jsonschema
+from pyri.util import database_tree as dt
+
+tree = pathlib.Path("my_cell")
+for f in tree.rglob("*.json"):
+    kind = dt.schema_kind(f.relative_to(tree).as_posix())
+    if kind:
+        jsonschema.validate(json.loads(f.read_text()), dt.schema(kind))
+```
+
+To get completion and checks in an editor, map the file patterns to the schema files; in VS Code, with
+`json.schemas` in the settings (`variables/**/*.meta.json` to `variable.schema.json`, and so on). The schemas check
+the shape of each file. `pyri-cli db check` also checks what needs the database or the plugins: types, tags,
+formats and the payload files.
 
 ## Payload format plugins
 

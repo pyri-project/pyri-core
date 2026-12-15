@@ -8,7 +8,9 @@
     pyri-cli db import cell_project -s variables/procedure/ --overwrite   only the procedures
     pyri-cli db import --repo URL --ref v1.2 -s globals/home_pose --overwrite
     pyri-cli db export tree --database pyri.db          without the service: read the database file
-    pyri-cli db import tree --database new.db           restore into a database file (stop the service first)
+    pyri-cli db import tree --database new.db           restore into a database file (stop the service first), or
+                                                        make a new one from a tree
+    pyri-cli db check tree                              check a tree (one another tool wrote, say) without a database
     pyri-cli db formats                                 the payload file formats
 
 The layout is in doc/database_tree.md. git commands use your own git setup: SSH keys, credential helpers.
@@ -102,13 +104,24 @@ def add_arguments(subparsers):
     repo(i, True)
     common(i)
 
+    c = sub.add_parser(
+        "check",
+        help="Check a tree (a folder or a zip file, or a git server) without a database: import it into an empty "
+        "database in memory and report the errors",
+    )
+    c.add_argument("source", nargs="?", help="The folder or zip file. Not with --repo")
+    c.add_argument("-v", "--verbose", action="store_true", help="List every entry, not only the errors")
+    repo(c, True)
+
 
 def main(args, var_storage=None, node=None, out=print):
     """Run a db command. var_storage and node: a variable storage (client) and node to use instead of connecting (for
     tests). Returns the exit code"""
     try:
-        if args.db_command in ("export", "import"):
+        if args.db_command in ("export", "import", "check"):
             _check_target(args)
+        if args.db_command == "check":
+            return _check(args, out)
         if args.database:
             return _offline(args, out)
         if var_storage is None:
@@ -129,7 +142,7 @@ def _check_target(args):
     if args.repo and target:
         raise TransferError("Give a folder or --repo, not both")
     if not args.repo and not target:
-        raise TransferError("Give a folder" + (" or zip file" if args.db_command == "import" else "") + ", or --repo")
+        raise TransferError("Give a folder" + (" or zip file" if args.db_command != "export" else "") + ", or --repo")
     if args.db_command == "export" and args.push and not (args.commit or args.repo):
         raise TransferError("--push needs --commit")
 
@@ -363,7 +376,7 @@ def _local_node():
 
 def _offline(args, out) -> int:
     try:
-        from pyri.variable_storage.storage import VariableStorageDB, VariableStorageDatabaseError
+        import pyri.variable_storage.storage  # noqa: F401
     except ImportError:
         raise TransferError("--database needs the pyri-variable-storage package") from None
     path = Path(args.database)
@@ -375,28 +388,22 @@ def _offline(args, out) -> int:
             return _write(args, _offline_export(node, path, _export_options(args), out), out)
         if args.db_command == "import":
             tree = _read_source(args, out)
+            # A new file is a new project: it's removed again when the import fails (or is a dry run)
+            new = not path.exists()
+            if new and not path.parent.is_dir():
+                raise TransferError(f"The folder {path.parent} doesn't exist")
+            if new:
+                # The new project starts in the tree's current configuration
+                args.set_current_configuration = True
+            res = None
             try:
-                db = VariableStorageDB(f"sqlite:///{path}", node=node)
-            except VariableStorageDatabaseError as e:
-                raise TransferError(str(e)) from None
-            try:
-                db.RRServiceObjectInit(None, "")
-                import RobotRaconteur as RR
-
-                try:
-                    res = db._database_tree.import_tree(
-                        tree,
-                        args.select or [],
-                        args.overwrite,
-                        args.prune,
-                        args.dry_run,
-                        {"set_current_configuration": bool(args.set_current_configuration)},
-                    )
-                except RR.RobotRaconteurException as e:
-                    raise TransferError(_message(e)) from None
-                return _report(args, res.entries, res.warnings, res.ok, res.applied, out)
+                res = _import_local(node, f"sqlite:///{path}", tree, args)
             finally:
-                db.close()
+                if new and not (res is not None and res.applied):
+                    path.unlink(missing_ok=True)
+            if new and res.applied:
+                out(f"Made the database {path}")
+            return _report(args, res.entries, res.warnings, res.ok, res.applied, out)
         from pyri.plugins.database_value_format import get_all_database_value_formats
 
         for fid, f in sorted(get_all_database_value_formats().items()):
@@ -404,6 +411,61 @@ def _offline(args, out) -> int:
         return 0
     finally:
         node.Shutdown()
+
+
+def _import_local(node, url, tree, args, dry_run=None, overwrite=None):
+    """Import the tree into the database at url, without the service. Returns the importer's result"""
+    import RobotRaconteur as RR
+
+    from pyri.variable_storage.storage import VariableStorageDB, VariableStorageDatabaseError
+
+    try:
+        db = VariableStorageDB(url, node=node)
+    except VariableStorageDatabaseError as e:
+        raise TransferError(str(e)) from None
+    try:
+        db.RRServiceObjectInit(None, "")
+        try:
+            return db._database_tree.import_tree(
+                tree,
+                getattr(args, "select", None) or [],
+                args.overwrite if overwrite is None else overwrite,
+                getattr(args, "prune", False),
+                args.dry_run if dry_run is None else dry_run,
+                {"set_current_configuration": bool(getattr(args, "set_current_configuration", False))},
+            )
+        except RR.RobotRaconteurException as e:
+            raise TransferError(_message(e)) from None
+    finally:
+        db.close()
+
+
+def _check(args, out) -> int:
+    """db check: a dry-run import of the tree into an empty database in memory"""
+    try:
+        import pyri.variable_storage.storage  # noqa: F401
+    except ImportError:
+        raise TransferError("db check needs the pyri-variable-storage package") from None
+    tree = _read_source(args, out)
+    node = _local_node()
+    try:
+        res = _import_local(node, "sqlite:///:memory:", tree, args, dry_run=True, overwrite=True)
+    finally:
+        node.Shutdown()
+    errors = 0
+    for e in res.entries:
+        if e.action == "error":
+            errors += 1
+        elif not args.verbose:
+            continue
+        out(f"{e.action:9} {e.path}" + (f": {e.message}" if e.message else ""))
+    for w in res.warnings:
+        out(f"Warning: {w}")
+    if errors:
+        out(f"{errors} error(s) in {len(res.entries)} entries")
+        return 1
+    out(f"OK: {len(res.entries)} entries")
+    return 0
 
 
 def _offline_export(node, path, options, out):

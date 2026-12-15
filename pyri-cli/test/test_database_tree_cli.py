@@ -254,3 +254,69 @@ def test_repo_local_folder_is_made(env, tmp_path, monkeypatch):
     code, lines = run(["db", "import", "--repo", str(folder), "--overwrite"], db, node)
     assert code == 0, lines
     assert db.getf_variable_value("globals", "x").data[0] == 1.5
+
+
+def write_minimal_tree(folder, current="sim"):
+    """A tree as another tool might write it: only the fields an import needs"""
+    files = {
+        "pyri_database.json": {"format": "pyri-database-tree", "format_version": 1, "current_configuration": current},
+        "variables/procedure/pick.meta.json": {
+            "name": "pick",
+            "device": "procedure",
+            "datatype": "string",
+            "tags": ["procedure:pyri"],
+            "payload": {"format": "python", "files": {"main": "pick.py"}},
+        },
+        "variables/globals/speed.meta.json": {
+            "name": "speed",
+            "device": "globals",
+            "datatype": "double",
+            "payload": {"format": "rr-json", "files": {"main": "speed.json"}},
+        },
+        "variables/globals/speed.json": {"$type": "double", "$value": 0.25},
+        "configurations/sim.meta.json": {"name": "sim"},
+    }
+    for path, d in files.items():
+        p = folder / path
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(d))
+    (folder / "variables/procedure/pick.py").write_text("def pick():\n    pass\n")
+
+
+def test_check(tmp_path):
+    tree = tmp_path / "tree"
+    write_minimal_tree(tree)
+    code, lines = run(["db", "check", str(tree)])
+    assert code == 0 and lines[-1] == "OK: 3 entries", lines
+    # An error: a payload file is missing, an unknown format
+    (tree / "variables/globals/speed.json").unlink()
+    meta = json.loads((tree / "variables/procedure/pick.meta.json").read_text())
+    meta["payload"]["format"] = "no-such-format"
+    (tree / "variables/procedure/pick.meta.json").write_text(json.dumps(meta))
+    code, lines = run(["db", "check", str(tree)])
+    assert code == 1, lines
+    text = "\n".join(lines)
+    assert "speed.json is missing" in text and "no-such-format" in text and lines[-1] == "2 error(s) in 3 entries"
+
+
+def test_build_new_database(tmp_path):
+    tree = tmp_path / "tree"
+    write_minimal_tree(tree)
+    path = tmp_path / "new.db"
+    # A dry run, or a failed import, leaves no file
+    code, lines = run(["db", "import", str(tree), "--database", str(path), "--dry-run"])
+    assert code == 0 and not path.exists(), lines
+    code, lines = run(["db", "import", str(tree), "--database", str(tmp_path / "missing" / "new.db")])
+    assert code == 1 and not (tmp_path / "missing").exists()
+    code, lines = run(["db", "import", str(tree), "--database", str(path)])
+    assert code == 0 and path.is_file(), lines
+    assert f"Made the database {path}" in lines
+    node, db = make_db(f"sqlite:///{path}")
+    try:
+        assert db.getf_variable_value("globals", "speed").data == 0.25
+        assert db.getf_variable_value("procedure", "pick").data == "def pick():\n    pass\n"
+        # The tree's current configuration is the new project's
+        assert db._current_configuration == "sim"
+    finally:
+        db.close()
+        node.Shutdown()

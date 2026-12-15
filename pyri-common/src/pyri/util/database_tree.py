@@ -272,6 +272,30 @@ def gitattributes(binary_extensions: Iterable[str], lfs: bool = False) -> bytes:
     return ("\n".join(lines) + "\n").encode("utf-8")
 
 
+# JSON Schemas (draft 2020-12) of the tree's JSON files, in database_tree_schemas/, for tools that write trees
+SCHEMA_KINDS = ("root", "variable", "configuration", "tag_category")
+
+
+def schema(kind: str) -> dict:
+    """The JSON Schema of a kind of file: one of SCHEMA_KINDS"""
+    from importlib import resources
+
+    if kind not in SCHEMA_KINDS:
+        raise ValueError(f"No schema {kind!r}: one of {', '.join(SCHEMA_KINDS)}")
+    return json.loads(resources.files(__package__).joinpath("database_tree_schemas", f"{kind}.schema.json").read_text())
+
+
+def schema_kind(path: str) -> Optional[str]:
+    """The schema kind of a tree path (pyri_database.json or a meta file), or None for a payload file"""
+    if path == ROOT_FILE:
+        return "root"
+    if not path.endswith(META_SUFFIX):
+        return None
+    return {VARIABLES_DIR: "variable", CONFIGURATIONS_DIR: "configuration", TAG_CATEGORIES_DIR: "tag_category"}.get(
+        path.split("/", 1)[0]
+    )
+
+
 def entry_paths(tree: Dict[str, bytes]) -> List[str]:
     """The meta files of a tree's entries"""
     return sorted(p for p in tree if p.endswith(META_SUFFIX) and p.split("/", 1)[0] in TABLE_DIRS)

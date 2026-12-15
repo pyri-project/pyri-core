@@ -636,3 +636,82 @@ def test_selected():
     assert not dt.selected("variables/globals/x.meta.json", "globals", "x", ["globals/y"])
     assert not dt.selected("variables/globals/xy.meta.json", "globals", "xy", ["variables/globals/x"])
     assert dt.selected("configurations/sim.meta.json", None, "sim", ["configurations/"])
+
+
+def minimal_tree():
+    """A tree as another tool might write it: only the fields an import needs"""
+    j = lambda d: json.dumps(d).encode()  # noqa: E731
+    return {
+        "pyri_database.json": j({"format": "pyri-database-tree", "format_version": 1}),
+        "variables/procedure/pick.meta.json": j(
+            {
+                "name": "pick",
+                "device": "procedure",
+                "datatype": "string",
+                "tags": ["procedure:pyri"],
+                "payload": {"format": "python", "files": {"main": "pick.py"}},
+            }
+        ),
+        "variables/procedure/pick.py": b"def pick():\n    pass\n",
+        "variables/globals/target.meta.json": j(
+            {
+                "name": "target",
+                "device": "globals",
+                "datatype": "double[]",
+                "tags": ["station:cell1"],
+                "payload": {"format": "rr-json", "files": {"main": "target.json"}},
+            }
+        ),
+        "variables/globals/target.json": j({"$type": "double[]", "$value": [0.5, 1.5]}),
+        "tag_categories/station.meta.json": j({"category": "station", "open_names": True}),
+        "configurations/sim.meta.json": j({"name": "sim"}),
+    }
+
+
+def test_minimal_tree(env, env2):
+    node, db = env
+    res = do_import(db, minimal_tree())
+    assert res.ok, [(e.path, e.message) for e in res.entries]
+    m = db._meta("globals", "target")
+    assert list(db.getf_variable_value("globals", "target").data) == [0.5, 1.5]
+    assert db.getf_variable_value("procedure", "pick").data == "def pick():\n    pass\n"
+    assert len(m.uid) == 16
+    assert db._find_variable("globals", "target").created_on > 0
+    info = db.getf_variable_info("globals", "target")
+    assert "station:cell1" in list(info.tags)
+    assert db._find_configuration("sim") is not None
+    # Importing it again is unchanged: the uid and the defaults match the database's
+    res = do_import(db, minimal_tree())
+    assert set(actions(res).values()) == {"unchanged"}, [(e.path, e.action, e.message) for e in res.entries]
+    # Its full export imports into another database
+    tree, _ = export(db)
+    res = do_import(env2[1], tree)
+    assert res.ok
+    assert env2[1]._meta("globals", "target").uid == m.uid
+
+
+@pytest.mark.parametrize("include_timestamps", [False, True])
+def test_schemas(env, include_timestamps):
+    """Exported trees, and a minimal one, follow the JSON Schemas in pyri-common"""
+    jsonschema = pytest.importorskip("jsonschema")
+    node, db = env
+    populate(node, db)
+    tree, _ = export(db, include_timestamps=include_timestamps)
+    for t in (tree, minimal_tree()):
+        kinds = set()
+        for path, data in t.items():
+            kind = dt.schema_kind(path)
+            if kind is not None:
+                kinds.add(kind)
+                jsonschema.validate(json.loads(data), dt.schema(kind))
+        assert kinds >= {"root", "variable", "configuration", "tag_category"}
+    for kind in dt.SCHEMA_KINDS:
+        jsonschema.Draft202012Validator.check_schema(dt.schema(kind))
+    # A schema catches what the importer refuses
+    bad = json.loads(tree["variables/globals/x.meta.json"])
+    bad["persistence"] = "forever"
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(bad, dt.schema("variable"))
+    del bad["persistence"], bad["payload"]
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(bad, dt.schema("variable"))

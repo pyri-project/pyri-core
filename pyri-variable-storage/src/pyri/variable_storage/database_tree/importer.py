@@ -26,7 +26,7 @@ from pyri.util import variable_tags as vt
 from pyri.util.variable_files import PERSISTENCE_NAMES, PROTECTION_NAMES
 
 from .. import models
-from ..storage import SUPPORTED_CAPABILITIES, check_variable_uid, _SourceInfoCodec
+from ..storage import SUPPORTED_CAPABILITIES, check_variable_uid, new_variable_uid, _SourceInfoCodec
 from ..tags import USER_SOURCE, TagNotDefinedError
 from .codec import ValueCodec
 from .export import node_doc, node_from_doc, tag_string, variable_base_names
@@ -34,6 +34,17 @@ from .export import node_doc, node_from_doc, tag_string, variable_base_names
 TABLE_VARIABLES = dt.VARIABLES_DIR
 TABLE_CONFIGURATIONS = dt.CONFIGURATIONS_DIR
 TABLE_TAG_CATEGORIES = dt.TAG_CATEGORIES_DIR
+
+# A variable's meta fields a tree may leave out, and their values then. The uid, created_on and the updated_*
+# fields may be left out too: see _plan_variable and _new_variable
+VARIABLE_DEFAULTS = {
+    "doc": "",
+    "persistence": "normal",
+    "default_protection": "read_write",
+    "tags": [],
+    "per_configuration": False,
+    "required_capabilities": "",
+}
 
 ADDED, CHANGED, UNCHANGED, DELETED, SKIPPED, ERROR = "added", "changed", "unchanged", "deleted", "skipped", "error"
 
@@ -99,7 +110,7 @@ class TreeImporter:
             )
         info = root.get("database") or {}
         mine = self.db.database_info
-        if str(info.get("format_version")) != str(mine.get("format_version")):
+        if "format_version" in info and str(info["format_version"]) != str(mine.get("format_version")):
             raise dt.DatabaseTreeError(
                 f"The tree is of database format version {info.get('format_version')}, and this database is "
                 f"version {mine.get('format_version')}"
@@ -151,14 +162,16 @@ class TreeImporter:
         entry = ImportEntry(
             path, TABLE_VARIABLES, device if isinstance(device, str) else "", name if isinstance(name, str) else ""
         )
+        meta = {**VARIABLE_DEFAULTS, **meta}
         entry.meta = meta
         try:
             if not entry.name or not entry.device:
                 raise ValueError("the variable needs a name and a device")
-            try:
-                entry.uid = check_variable_uid(meta.get("uid") or "")
-            except Exception as e:
-                raise ValueError(_last_line(e)) from None
+            if meta.get("uid") is not None:
+                try:
+                    entry.uid = check_variable_uid(meta["uid"])
+                except Exception as e:
+                    raise ValueError(_last_line(e)) from None
             for k in ("datatype", "doc", "required_capabilities"):
                 if not isinstance(meta.get(k, ""), str):
                     raise ValueError(f"{k} must be a string")
@@ -173,10 +186,9 @@ class TreeImporter:
                 raise ValueError("tags must be a list of strings")
             for t in tags:
                 vt.parse_tag(t)
-            if not isinstance(meta.get("created_on"), int):
-                raise ValueError("created_on must be an integer (nanoseconds)")
-            if "updated_on" in meta and not isinstance(meta["updated_on"], int):
-                raise ValueError("updated_on must be an integer (nanoseconds)")
+            for k in ("created_on", "updated_on"):
+                if k in meta and not isinstance(meta[k], int):
+                    raise ValueError(f"{k} must be an integer (nanoseconds)")
             for k in ("created_by", "updated_by", "source"):
                 try:
                     node_from_doc(meta.get(k))
@@ -229,6 +241,11 @@ class TreeImporter:
     def _read_category(self, path, meta) -> ImportEntry:
         cat = meta.get("category")
         entry = ImportEntry(path, TABLE_TAG_CATEGORIES, "", cat if isinstance(cat, str) else "")
+        meta = {"source": USER_SOURCE, "cardinality": "many", "param_type": "none", **meta}
+        if isinstance(meta.get("definitions"), dict):
+            meta["definitions"] = {
+                n: {"source": USER_SOURCE, **d} if isinstance(d, dict) else d for n, d in meta["definitions"].items()
+            }
         entry.meta = meta
         try:
             if not vt.is_identifier(entry.name):
@@ -414,6 +431,9 @@ class TreeImporter:
             return
         db = self.db
         existing = db._find_variable(e.device, e.name)
+        if not e.uid:
+            # The tree doesn't give one: keep the variable's, or make one when it's added
+            e.uid = existing.uid if existing is not None else new_variable_uid()
         holder = db._session.query(models.Variable).filter(models.Variable.uid == e.uid).one_or_none()
         if holder is not None and (holder.device, holder.name) != (e.device, e.name):
             e.fail(f"its uid {e.uid} belongs to variable {holder.device},{holder.name} here")
@@ -615,7 +635,12 @@ class TreeImporter:
         var.persistence = PERSISTENCE_NAMES.index(meta["persistence"])
         var.default_protection = PROTECTION_NAMES.index(meta["default_protection"])
         var.required_capabilities = meta.get("required_capabilities") or ""
-        var.created_on = meta["created_on"]
+        if "created_on" in meta:
+            var.created_on = meta["created_on"]
+        elif prev is not None:
+            var.created_on = prev.created_on
+        else:
+            var.created_on = updated_ns
         if "created_by" in meta:
             var.created_by_name, var.created_by_uuid = node_from_doc(meta["created_by"])
         elif prev is not None:
@@ -673,8 +698,11 @@ def _ns(dt_value) -> int:
 def _category_changes(session, row: models.TagCategory, meta: dict) -> List[str]:
     changes = []
     if row.source == USER_SOURCE:
-        for k in ("doc", "color", "cardinality", "open_names", "bundle_attribute", "param_type"):
+        for k in ("doc", "color", "cardinality", "param_type"):
             if getattr(row, k) != meta.get(k) and not (k == "doc" and (row.doc or "") == (meta.get(k) or "")):
+                changes.append(k)
+        for k in ("open_names", "bundle_attribute"):
+            if bool(getattr(row, k)) != bool(meta.get(k)):
                 changes.append(k)
     else:
         for k in ("user_doc", "user_color"):
