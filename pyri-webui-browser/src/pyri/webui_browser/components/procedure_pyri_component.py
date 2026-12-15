@@ -322,6 +322,15 @@ class PyriEditorComponent(ProcedureDebugMixin, PyriVue):
             traceback.print_exc()
 
     @vue_method
+    def clear_insert_function_filter(self, evt=None):
+        try:
+            getattr(self.vue, "$data").insert_function_filter = ""
+            self._set_insert_options()
+            self.refs.insert_function_filter.focus()
+        except Exception:
+            traceback.print_exc()
+
+    @vue_method
     def insert_function_shown(self, *args):
         try:
             self.refs.insert_function_filter.focus()
