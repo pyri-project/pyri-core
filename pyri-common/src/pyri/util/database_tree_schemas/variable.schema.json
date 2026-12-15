@@ -1,0 +1,327 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:pyri:database-tree:1:variable",
+  "title": "PyRI database tree variable",
+  "description": "variables/<device>/<name>.meta.json: a variable, its tags, permissions and payload files. Only name, device, datatype and the payload (or configurations) are needed: the importer fills in the rest",
+  "type": "object",
+  "required": [
+    "name",
+    "device",
+    "datatype"
+  ],
+  "properties": {
+    "name": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_]*$",
+      "description": "The variable name"
+    },
+    "device": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The device the variable belongs to (globals, procedure, user_module, ...)"
+    },
+    "uid": {
+      "type": "string",
+      "pattern": "^[0-9A-Za-z]{16}$",
+      "description": "16 Crockford base32 characters. Leave out for a new variable: the importer makes one (an existing variable keeps its own)"
+    },
+    "datatype": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The Robot Raconteur type, e.g. double[], string, com.robotraconteur.geometry.Pose"
+    },
+    "doc": {
+      "type": "string",
+      "default": ""
+    },
+    "persistence": {
+      "enum": [
+        "temporary",
+        "normal",
+        "persistent",
+        "const"
+      ],
+      "default": "normal"
+    },
+    "default_protection": {
+      "enum": [
+        "private",
+        "read_only",
+        "read_write"
+      ],
+      "default": "read_write"
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z][A-Za-z0-9_]*:[A-Za-z][A-Za-z0-9_]*(=[\\s\\S]*)?$"
+      },
+      "default": [],
+      "description": "category:name or category:name=parameter"
+    },
+    "per_configuration": {
+      "type": "boolean",
+      "default": false,
+      "description": "true: one value for each configuration, in configurations; false: one value, in payload"
+    },
+    "required_capabilities": {
+      "type": "string",
+      "default": "",
+      "description": "Comma separated database capabilities the value needs"
+    },
+    "created_on": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Default: the import time (or the existing variable's)"
+    },
+    "updated_on": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Default: from the git history, or the import time"
+    },
+    "created_by": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "A Robot Raconteur node",
+      "properties": {
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "uuid": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        }
+      },
+      "additionalProperties": false
+    },
+    "updated_by": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "A Robot Raconteur node",
+      "properties": {
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "uuid": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        }
+      },
+      "additionalProperties": false
+    },
+    "source": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "A Robot Raconteur node",
+      "properties": {
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "uuid": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        }
+      },
+      "additionalProperties": false
+    },
+    "user_permissions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "username",
+          "permission"
+        ],
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "permission": {
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "group_permissions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "groupname",
+          "permission"
+        ],
+        "properties": {
+          "groupname": {
+            "type": "string"
+          },
+          "permission": {
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "payload": {
+      "$ref": "#/$defs/payload"
+    },
+    "configurations": {
+      "type": "object",
+      "description": "Configuration name to its value (per_configuration variables)",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "payload"
+        ],
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/payload"
+          },
+          "updated_on": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Nanoseconds since 1970-01-01 UTC"
+          },
+          "updated_by": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "A Robot Raconteur node",
+            "properties": {
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "uuid": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid"
+              }
+            },
+            "additionalProperties": false
+          },
+          "source": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "A Robot Raconteur node",
+            "properties": {
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "uuid": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false,
+  "if": {
+    "properties": {
+      "per_configuration": {
+        "const": true
+      }
+    },
+    "required": [
+      "per_configuration"
+    ]
+  },
+  "then": {
+    "required": [
+      "configurations"
+    ]
+  },
+  "else": {
+    "required": [
+      "payload"
+    ]
+  },
+  "$defs": {
+    "payload": {
+      "type": "object",
+      "description": "A value's payload files, in the meta file's folder",
+      "required": [
+        "format",
+        "files"
+      ],
+      "properties": {
+        "plugin": {
+          "type": "string",
+          "description": "The plugin that wrote the files (informational: the format picks the plugin on import)"
+        },
+        "format": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The payload format: rr-json, text, python, blockly-json, or a plugin's format (pyri-cli db formats lists them)"
+        },
+        "files": {
+          "type": "object",
+          "description": "Part name to file name. main is the main part; a format may add parts of its own ([a-z0-9_])",
+          "required": [
+            "main"
+          ],
+          "propertyNames": {
+            "pattern": "^[a-z0-9_]+$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[^/]+$"
+          }
+        },
+        "reset": {
+          "$ref": "#/$defs/payload",
+          "description": "The reset value's files, when it differs from the value"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

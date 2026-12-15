@@ -1,0 +1,109 @@
+service tech.pyri.git
+
+stdver 0.10
+
+import com.robotraconteur.datetime
+
+using com.robotraconteur.datetime.DateTimeUTC
+
+# Database snapshots in git: the variable storage's database as a tree of files (see pyri-core/doc/database_tree.md),
+# committed to a git working copy that the service keeps (its git folder) and pushed to a git server. The variable
+# storage service gives the DatabaseGit object as its objref "git"
+
+# Whether the git functions can be used: enabled (the service has a git folder), git_found (git is installed),
+# configured (a remote URL is set), lfs_found (git LFS is installed, for the lfs setting). message explains, or is ""
+struct DatabaseGitStatus
+    field bool enabled
+    field bool git_found
+    field bool configured
+    field bool lfs_found
+    field string message
+    field varvalue{string} extended
+end
+
+# The git settings. The token is never returned: has_token says whether one is set. token_username is the user name
+# sent with the token over https ("" for the default, "pyri"; GitHub and GitLab accept any). How snapshots write the
+# tree (their defaults; a snapshot's options can change them): lfs stores images and other binary files with git LFS
+# (needs git-lfs here, and LFS on the server); include_timestamps writes when and by whom each variable was last
+# changed into its meta file (off: git's history records it, and an import from git gets it back)
+struct DatabaseGitSettings
+    field string remote_url
+    field string branch
+    field string author_name
+    field string author_email
+    field string token_username
+    field bool has_token
+    field bool lfs
+    field bool include_timestamps
+    field varvalue{string} extended
+end
+
+# A commit of the snapshot history. entries: the number of tree entries it changes
+struct DatabaseGitCommit
+    field string id
+    field string message
+    field string author
+    field string author_email
+    field DateTimeUTC time
+    field uint32 entries
+    field varvalue{string} extended
+end
+
+# The result of snapshot. commit is the new commit (or the current one when nothing_to_commit). added, changed and
+# deleted count the files
+struct DatabaseGitSnapshotResult
+    field string commit
+    field bool nothing_to_commit
+    field bool pushed
+    field uint32 added
+    field uint32 changed
+    field uint32 deleted
+    field string{list} warnings
+    field varvalue{string} extended
+end
+
+# An entry of an import from a commit: path is its meta file; table is "variables", "configurations" or
+# "tag_categories". action is "added", "changed", "unchanged", "deleted" (prune: in the database, not in the tree),
+# "skipped" (a plugin's tag category that isn't installed) or "error". message says what changed, or the error.
+# files are the entry's files in the tree
+struct DatabaseGitImportEntry
+    field string path
+    field string table
+    field string device
+    field string name
+    field string action
+    field string message
+    field string{list} files
+    field varvalue{string} extended
+end
+
+# The result of import_commit. ok: no entry has an error, and no entry changed without overwrite. applied: the import
+# was stored (ok, not a dry run, and something to do)
+struct DatabaseGitImportResult
+    field bool ok
+    field bool dry_run
+    field bool applied
+    field DatabaseGitImportEntry{list} entries
+    field string{list} warnings
+    field varvalue{string} extended
+end
+
+object DatabaseGit
+    # Works when git is off too: says why the other functions can't be used
+    function DatabaseGitStatus getf_status()
+    function DatabaseGitSettings getf_settings()
+    # Set the remote URL ("" for snapshots on the PyRI computer only), branch ("" for main), author and
+    # token_username. has_token is ignored: use setf_token
+    function void setf_settings(DatabaseGitSettings settings)
+    # The token for an https remote (a GitHub or GitLab access token that can push). It can't be read back
+    function void setf_token(string token)
+    function void clear_token()
+    # Export the database and commit it, and with push, push it. options: as the variable storage's
+    # export_database_tree. Can take a while: use a long timeout
+    function DatabaseGitSnapshotResult snapshot(string message, bool push, varvalue{string} options)
+    # The latest commits of the branch (count: at most this many; 0 for 50), newest first, after a fetch
+    function DatabaseGitCommit{list} getf_history(uint32 count)
+    # Import from a commit of the history, as the variable storage's import_database_tree. Variables without
+    # timestamps in the tree get them from the commit's history
+    function DatabaseGitImportResult import_commit(string commit, string{list} select, bool overwrite, bool prune, bool dry_run, varvalue{string} options)
+end

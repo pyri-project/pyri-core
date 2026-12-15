@@ -6,12 +6,14 @@ import com.robotraconteur.datetime
 import com.robotraconteur.device
 import com.robotraconteur.identifier
 import com.robotraconteur.sensordata
+import tech.pyri.git
 
 using com.robotraconteur.datetime.DateTimeUTC
 using com.robotraconteur.device.Device
 using com.robotraconteur.device.DeviceInfo
 using com.robotraconteur.identifier.Identifier
 using com.robotraconteur.sensordata.SensorDataSourceInfo
+using tech.pyri.git.DatabaseGit
 
 enum VariablePersistence
     temporary = 0,
@@ -267,6 +269,49 @@ struct VariableImportResult
     field varvalue{string} extended
 end
 
+# A database tree is the database as a folder of files for git: variables/<device>/<name>.meta.json and the value's
+# payload files, configurations/, tag_categories/, and pyri_database.json (see doc/database_tree.md). A format of
+# the payload files (the pyri.plugins.database_value_format plugins): plugin, package and version say where it is from
+struct DatabaseValueFormatInfo
+    field string format
+    field string display_name
+    field string{list} extensions
+    field bool binary
+    field string plugin
+    field string package
+    field string version
+    field varvalue{string} extended
+end
+
+# An entry of a database tree import: path is its meta file; table is "variables", "configurations" or
+# "tag_categories". action is "added", "changed", "unchanged", "deleted" (prune: in the database, not in the tree),
+# "skipped" (a plugin's tag category that isn't installed) or "error". message says what changed, or the error.
+# files are the entry's files in the tree
+struct DatabaseTreeEntry
+    field string path
+    field string table
+    field string device
+    field string name
+    field string action
+    field string message
+    field string{list} files
+    field varvalue{string} extended
+end
+
+# The progress or result of a database tree import. complete is false while parts are still expected. ok: no entry
+# has an error, and no entry changed without overwrite. applied: the import was stored (ok, not a dry run, and
+# something to do)
+struct DatabaseTreeImportResult
+    field bool complete
+    field uint64 received
+    field bool ok
+    field bool dry_run
+    field bool applied
+    field DatabaseTreeEntry{list} entries
+    field string{list} warnings
+    field varvalue{string} extended
+end
+
 object VariableStorage
 
     implements Device
@@ -387,4 +432,23 @@ object VariableStorage
     # variables of the file (empty: all). overwrite: replace existing variables (keeping their uid). dry_run: check,
     # and report what would happen, without storing. Close before the last part discards the file
     function VariableImportResult{generator} import_variables(string device, string name, string datatype, string{list} select, bool overwrite, bool dry_run, varvalue{string} options, VariableFilePart{generator} file)
+
+    # Database trees (the database as files for git). The formats of the payload files
+    function DatabaseValueFormatInfo{list} getf_database_value_formats()
+    # The whole database as a tree, in a zip file sent in parts, from a consistent snapshot of the database. The first
+    # part's info.extended has "warnings" (string{list}). options: include_temporary (bool, default false),
+    # include_timestamps (bool, default false: write updated_on, updated_by and created_by), b64_threshold (int32: Robot Raconteur JSON writes numeric arrays longer than this as base64; default 128, -1
+    # never), lfs (bool: .gitattributes stores binary files with git LFS), verify (bool, default true: check that
+    # each value's files read back exactly, else use another format)
+    function VariableFilePart{generator} export_database_tree(varvalue{string} options)
+    # Import a tree (a zip file sent in parts). select: paths or path prefixes of the tree ("variables/procedure/"),
+    # globs on paths, or device/name of variables; empty: everything. Entries the selected ones need (configurations,
+    # user tag categories) are imported with them. overwrite: replace entries that differ from the database. prune:
+    # delete the variables of the selection that the tree doesn't have. dry_run: only report. All or none: nothing
+    # is stored if an entry has an error. options: set_current_configuration (bool): make the tree's current
+    # configuration current
+    function DatabaseTreeImportResult{generator} import_database_tree(string{list} select, bool overwrite, bool prune, bool dry_run, varvalue{string} options, VariableFilePart{generator} file)
+
+    # Database snapshots in git: the git functions (always there; getf_status says whether they can be used)
+    objref DatabaseGit git
 end

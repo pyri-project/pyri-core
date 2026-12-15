@@ -7,6 +7,7 @@
         <b-button variant="success" @click="new_variable"><i class="fa fa-plus-circle"></i> New Variable</b-button>
         <b-button class="pyri-globals-import" title="Import variables from a file" @click="variable_import"><i class="fa fa-file-import"></i> Import</b-button>
         <b-button class="pyri-globals-export" title="Export the selected variables (or all) to a file" @click="variable_export_selected"><i class="fa fa-file-export"></i> Export</b-button>
+        <span class="d-inline-block" :title="git_title"><b-button class="pyri-globals-git" :disabled="!git_enabled" @click="git_open"><i class="fab fa-git-alt"></i> Git</b-button></span>
         <b-button :pressed="show_quiet" variant="outline-secondary" class="pyri-show-quiet" title="Show the quiet variables and bundles too" @click="toggle_show_quiet"><i class="fa fa-eye"></i> Show quiet</b-button>
         <!-- CONFIGURATION_DROPDOWN -->
     </div>

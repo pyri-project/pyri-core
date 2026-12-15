@@ -48,6 +48,7 @@ pyri-common-plugin-blockly="pyri.blockly.blockly:get_blockly_factory"
 
 [tool.setuptools.package-data]
 'pyri.blockly' = ['*.json']
+'pyri.util' = ['database_tree_schemas/*.json']
 
 [build-system]
 build-backend = 'setuptools.build_meta'

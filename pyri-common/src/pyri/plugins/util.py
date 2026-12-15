@@ -26,6 +26,12 @@ def get_plugin_factories(plugin_type: str) -> List[Any]:
     A plugin that fails to load is skipped, and the error is logged (once) with the package that provides it, so one
     broken plugin does not stop the others. If two entry points have the same name, the first is used, with a
     warning."""
+    return [f for f, _, _ in get_plugin_factories_with_dists(plugin_type)]
+
+
+def get_plugin_factories_with_dists(plugin_type: str) -> List[Tuple[Any, str, str]]:
+    """As get_plugin_factories, with the distribution that provides each: (factory, package name, version). The
+    name and version are "" when the entry point doesn't say"""
     found = dict()
     ret = []
     for ep in entry_points(group=plugin_type):
@@ -41,9 +47,12 @@ def get_plugin_factories(plugin_type: str) -> List[Any]:
             )
             continue
         found[ep.name] = _entry_point_source(ep)
+        dist = getattr(ep, "dist", None)
         try:
             factory_func = ep.load()
-            ret.append(factory_func())
+            ret.append(
+                (factory_func(), dist.name if dist is not None else "", dist.version if dist is not None else "")
+            )
         except Exception:
             if (plugin_type, ep.name) not in _failed:
                 _failed.add((plugin_type, ep.name))

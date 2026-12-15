@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:pyri:database-tree:1:root",
+  "title": "PyRI database tree root",
+  "description": "pyri_database.json: the tree's root file. Only format and format_version are needed",
+  "type": "object",
+  "required": [
+    "format",
+    "format_version"
+  ],
+  "properties": {
+    "format": {
+      "const": "pyri-database-tree"
+    },
+    "format_version": {
+      "const": 1
+    },
+    "database": {
+      "type": "object",
+      "description": "The database it was exported from. When given, format_version and the units must match the database's",
+      "properties": {
+        "format_version": {
+          "type": [
+            "string",
+            "integer"
+          ]
+        },
+        "angular_units": {
+          "type": "string"
+        },
+        "linear_units": {
+          "type": "string"
+        },
+        "database_id": {
+          "type": "string"
+        },
+        "created_by": {
+          "type": "string"
+        },
+        "created_on": {
+          "type": "string"
+        },
+        "magic": {
+          "type": "string"
+        }
+      }
+    },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "current_configuration": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_]*$",
+      "description": "Made current by an import with --set-current-configuration, or into a new database"
+    },
+    "exported_by": {
+      "type": "string"
+    },
+    "options": {
+      "type": "object",
+      "description": "The export's options"
+    },
+    "plugins": {
+      "type": "array",
+      "description": "The payload plugins the tree uses: an import names the package to install for a missing format",
+      "items": {
+        "type": "object",
+        "required": [
+          "plugin",
+          "formats"
+        ],
+        "properties": {
+          "plugin": {
+            "type": "string"
+          },
+          "package": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "formats": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  }
+}

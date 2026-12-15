@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:pyri:database-tree:1:configuration",
+  "title": "PyRI database tree configuration",
+  "description": "configurations/<name>.meta.json: a configuration (metadata only)",
+  "type": "object",
+  "required": [
+    "name"
+  ],
+  "properties": {
+    "name": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+    },
+    "doc": {
+      "type": "string",
+      "default": ""
+    },
+    "created_on": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Default: the import time"
+    }
+  },
+  "additionalProperties": false
+}

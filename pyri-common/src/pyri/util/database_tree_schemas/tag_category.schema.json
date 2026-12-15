@@ -1,0 +1,146 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:pyri:database-tree:1:tag_category",
+  "title": "PyRI database tree tag category",
+  "description": "tag_categories/<category>.meta.json: a tag category and its tag definitions. A user's category has all its fields; a plugin's category only the user's edits (user_doc, user_color) and the user's definitions",
+  "type": "object",
+  "required": [
+    "category"
+  ],
+  "properties": {
+    "category": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+    },
+    "source": {
+      "type": "string",
+      "minLength": 1,
+      "default": "user",
+      "description": "user, or the plugin that defines the category"
+    },
+    "doc": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "color": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^#[0-9a-fA-F]{6}$"
+    },
+    "cardinality": {
+      "enum": [
+        "one",
+        "many"
+      ],
+      "default": "many"
+    },
+    "open_names": {
+      "type": "boolean",
+      "default": false,
+      "description": "Any tag name is allowed, not only the definitions"
+    },
+    "bundle_attribute": {
+      "type": "boolean",
+      "default": false
+    },
+    "param_type": {
+      "enum": [
+        "none",
+        "string",
+        "number",
+        "numbers",
+        "bool"
+      ],
+      "default": "none"
+    },
+    "user_doc": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "user_color": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^#[0-9a-fA-F]{6}$"
+    },
+    "created_on": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Nanoseconds since 1970-01-01 UTC"
+    },
+    "definitions": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/definition"
+      },
+      "default": {}
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "definition": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "default": "user",
+          "description": "user, or the plugin that defines the tag"
+        },
+        "doc": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "color": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "param_type": {
+          "enum": [
+            "none",
+            "string",
+            "number",
+            "numbers",
+            "bool"
+          ],
+          "default": "none"
+        },
+        "user_doc": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "user_color": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "created_on": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Nanoseconds since 1970-01-01 UTC"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

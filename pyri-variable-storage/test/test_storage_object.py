@@ -167,3 +167,48 @@ def _run_test_on_db(node, obj, db: VariableStorageDB):
     db.delete_device("test_device1")
     device_names_2 = db.getf_device_names()
     assert set(device_names_2) == set(["test_device2"])
+
+
+def test_git_objref_rr(tmp_path):
+    """The git functions are the objref "git", a tech.pyri.git.DatabaseGit"""
+    node = RR.RobotRaconteurNode()
+    node.SetNodeName("test_variable_db_git")
+    node.Init()
+    RRC.RegisterStdRobDefServiceTypes(node)
+    robdef_plugins.register_all_plugin_robdefs(node)
+    transport = RR.IntraTransport(node)
+    node.RegisterTransport(transport)
+    transport.StartServer()
+    db = VariableStorageDB(f"sqlite:///{tmp_path / 'db.db'}?check_same_thread=False", node=node)
+    db.git_dir = tmp_path / "git"
+    node.RegisterService("db", "tech.pyri.variable_storage.VariableStorage", db)
+    client_node = RR.RobotRaconteurNode()
+    client_node.Init()
+    client_transport = RR.IntraTransport(client_node)
+    client_node.RegisterTransport(client_transport)
+    try:
+        c = client_node.ConnectService("rr+intra:///?nodename=test_variable_db_git&service=db")
+        git = c.get_git()
+        assert client_node.GetObjectType(git) == "tech.pyri.git.DatabaseGit"
+        status = git.getf_status()
+        assert status.enabled and not status.configured
+        s = client_node.NewStructure("tech.pyri.git.DatabaseGitSettings", git)
+        s.remote_url = ""
+        s.branch = ""
+        s.author_name = "Cell"
+        s.author_email = ""
+        s.token_username = ""
+        s.has_token = False
+        s.extended = {}
+        git.setf_settings(s)
+        git.setf_token("secret")
+        assert git.getf_settings().author_name == "Cell" and git.getf_settings().has_token
+        r = git.snapshot("first", False, {})
+        assert r.commit and not r.pushed
+        assert [h.message for h in git.getf_history(0)] == ["first"]
+        res = git.import_commit(r.commit, [], False, False, True, {})
+        assert res.ok and res.dry_run and all(e.action == "unchanged" for e in res.entries)
+    finally:
+        client_node.Shutdown()
+        node.Shutdown()
+        db.close()
