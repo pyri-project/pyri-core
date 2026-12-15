@@ -12,7 +12,7 @@ from typing import Callable, Optional
 from RestrictedPython import compile_restricted
 
 from pyri import user_module as um
-from pyri.plugins.mcp_tools import get_all_mcp_tools
+from pyri.plugins.tools import get_all_tools
 from pyri.plugins.sandbox_functions import get_all_plugin_sandbox_functions
 
 from . import guards
@@ -22,8 +22,8 @@ from .user_modules import StoredProcedureProxy, _module_print, format_print
 POLICY = PyriRestrictingNodeTransformer
 
 
-def mcp_tool_prefixes():
-    return {n.split(".", 1)[0] for n in get_all_mcp_tools()}
+def tool_prefixes():
+    return {n.split(".", 1)[0] for n in get_all_tools()}
 
 
 class ContextPrintCollector:
@@ -79,7 +79,7 @@ class ProcedureRun:
         plugin_functions = get_all_plugin_sandbox_functions()
         stored_names = source.procedure_names()
         registry.load_all(
-            reserved_names=list(plugin_functions.keys()) + list(stored_names), mcp_tool_prefixes=mcp_tool_prefixes()
+            reserved_names=list(plugin_functions.keys()) + list(stored_names), tool_prefixes=tool_prefixes()
         )
         self.diagnostics = registry.diagnostics
 
@@ -169,21 +169,21 @@ class ProcedureRun:
             raise KeyError(f'There is no procedure "{procedure_name}"')
         return self.load_stored(procedure_name), list(params or [])
 
-    def resolve_mcp_tool(self, tool_name):
-        """The kind and function of an MCP subtool: a plugin's that runs in the sandbox, or a user module's"""
+    def resolve_tool(self, tool_name):
+        """The kind and function of a tool: a plugin's that runs in the sandbox, or a user module's"""
         import RobotRaconteur as RR
 
-        t = get_all_mcp_tools().get(tool_name)
+        t = get_all_tools().get(tool_name)
         if t is not None and t.runs_in == "sandbox":
             return t.kind, t.function
-        info = self._registry.mcp_tools.get(tool_name)
+        info = self._registry.tools.get(tool_name)
         if info is None:
             module = tool_name.split(".", 1)[0]
             if module in self._registry.sources or module in self._registry.wheel_modules:
                 if module not in self._registry.modules:
                     raise RR.InvalidArgumentException(f'User module "{module}" did not load')
-                raise RR.InvalidArgumentException(f'User module "{module}" has no MCP subtool {tool_name}')
-            raise RR.InvalidArgumentException(f"There is no MCP subtool {tool_name}")
+                raise RR.InvalidArgumentException(f'User module "{module}" has no tool {tool_name}')
+            raise RR.InvalidArgumentException(f"There is no tool {tool_name}")
         return info.kind, info.func
 
 

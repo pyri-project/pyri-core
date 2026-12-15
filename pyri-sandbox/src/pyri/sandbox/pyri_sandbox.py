@@ -14,8 +14,8 @@ from pyri.sandbox_context import call_procedure  # noqa: F401  (re-exported for 
 from pyri import user_module as um
 from pyri.plugins.blockly import get_all_blockly_categories, blockly_block_to_json, build_blockly_toolbox
 from pyri.plugins.sandbox_functions import sandbox_functions_info
-from pyri.plugins.mcp_tools import get_all_mcp_tools
-from pyri.util import mcp_schema
+from pyri.plugins.tools import get_all_tools
+from pyri.util import tool_schema
 import inspect
 from .execution_state import (
     DebugClients,
@@ -28,7 +28,7 @@ from .execution_state import (
 )
 from .diagnostics import Diagnostic
 from pyri.util.procedures import ACTION_STATUS_COMPLETE, ACTION_STATUS_RUNNING
-from .procedure_run import ProcedureRun, mcp_tool_prefixes
+from .procedure_run import ProcedureRun, tool_prefixes
 from .sources import VariableStorageSource
 from .user_modules import (
     UserModuleRegistry,
@@ -53,10 +53,10 @@ from RobotRaconteurCompanion.Util.DateTimeUtil import DateTimeUtil
 
 # A stored procedure, or "module.procedure" for a procedure in a user module
 _valid_name_re = re.compile(r"[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)?")
-# An MCP subtool: "<plugin prefix or user module>.<name>"
-_valid_mcp_tool_re = re.compile(r"[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*")
-# The names of MCP subtool runs: "mcp:<tool>"
-MCP_RUN_PREFIX = "mcp:"
+# A tool: "<plugin prefix or user module>.<name>"
+_valid_tool_re = re.compile(r"[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*")
+# The names of tool runs: "tool:<tool>"
+TOOL_RUN_PREFIX = "tool:"
 _policy = PyriRestrictingNodeTransformer
 
 # Blocks the editor uses that are not in the toolbox (the Variables category is filled in by Blockly)
@@ -102,7 +102,7 @@ class PyriSandbox:
         self._blockly_compiler_dir = blockly_compiler_dir
 
         self._status_type = self._node.GetStructureType("tech.pyri.sandbox.ProcedureExecutionStatus")
-        self._mcp_status_type = self._node.GetStructureType("tech.pyri.sandbox.McpToolStatus")
+        self._tool_status_type = self._node.GetStructureType("tech.pyri.sandbox.ToolStatus")
         self._action_const = self._node.GetConstants("com.robotraconteur.action")
         self._sandbox_const = self._node.GetConstants("tech.pyri.sandbox")
         self._output_codes = self._sandbox_const["ProcedureOutputTypeCode"]
@@ -194,12 +194,12 @@ class PyriSandbox:
             )
             raise
 
-    def execute_mcp_tool(self, tool_name, arguments_json):
-        run_name = MCP_RUN_PREFIX + str(tool_name)
+    def execute_tool(self, tool_name, arguments_json):
+        run_name = TOOL_RUN_PREFIX + str(tool_name)
         run_number = 0
         try:
-            if _valid_mcp_tool_re.fullmatch(tool_name) is None:
-                raise RR.InvalidArgumentException(f'Invalid MCP subtool name "{tool_name}"')
+            if _valid_tool_re.fullmatch(tool_name) is None:
+                raise RR.InvalidArgumentException(f'Invalid tool name "{tool_name}"')
             try:
                 arguments = json.loads(arguments_json) if arguments_json else {}
             except ValueError as e:
@@ -207,23 +207,21 @@ class PyriSandbox:
             if not isinstance(arguments, dict):
                 raise RR.InvalidArgumentException("The arguments must be a JSON object")
             prefix = tool_name.split(".", 1)[0]
-            plugin_tools = get_all_mcp_tools()
+            plugin_tools = get_all_tools()
             plugin_tool = plugin_tools.get(tool_name)
             if plugin_tool is not None:
                 # Fail early, before a run starts
                 if plugin_tool.runs_in != "sandbox":
-                    raise RR.InvalidArgumentException(
-                        f"MCP subtool {tool_name} runs in the MCP server, not in the sandbox"
-                    )
-                _bind_mcp_arguments(tool_name, plugin_tool.function, arguments)
+                    raise RR.InvalidArgumentException(f"Tool {tool_name} runs in the client, not in the sandbox")
+                _bind_tool_arguments(tool_name, plugin_tool.function, arguments)
             elif any(n.split(".", 1)[0] == prefix for n in plugin_tools):
-                raise RR.InvalidArgumentException(f"There is no MCP subtool {tool_name}")
+                raise RR.InvalidArgumentException(f"There is no tool {tool_name}")
 
             variable_manager = self._device_manager.get_device_client("variable_storage", 1)
             print_collector = PrintCollector()
             self._run_number += 1
             run_number = self._run_number
-            executor = ExecuteMcpToolGenerator(
+            executor = ExecuteToolGenerator(
                 self,
                 tool_name,
                 arguments,
@@ -231,7 +229,7 @@ class PyriSandbox:
                 print_collector,
                 self._node,
                 self._device_manager,
-                self._mcp_status_type,
+                self._tool_status_type,
                 run_number,
             )
             with self._lock:
@@ -239,7 +237,7 @@ class PyriSandbox:
                     raise RR.InvalidOperationException("Sandbox is stopping")
                 self._executors.append(executor)
             self._send_print(
-                f'MCP subtool "{tool_name}" started',
+                f'Tool "{tool_name}" started',
                 run_name,
                 self._output_codes["status"],
                 run_number=run_number,
@@ -247,7 +245,7 @@ class PyriSandbox:
             return executor
         except Exception:
             self._send_print(
-                f'MCP subtool "{tool_name}" failed:\n\n{traceback.format_exc()}',
+                f'Tool "{tool_name}" failed:\n\n{traceback.format_exc()}',
                 run_name,
                 self._output_codes["error"],
                 run_number=run_number,
@@ -294,9 +292,7 @@ class PyriSandbox:
                 entered = reg.enter(timeout=0.1)
             if entered:
                 try:
-                    reg.load_all(
-                        reserved_names=self._reserved_names(var_storage), mcp_tool_prefixes=mcp_tool_prefixes()
-                    )
+                    reg.load_all(reserved_names=self._reserved_names(var_storage), tool_prefixes=tool_prefixes())
                     lists = _SandboxLists(VariableStorageSource(var_storage), reg)
                 finally:
                     reg.__exit__(None, None, None)
@@ -377,8 +373,8 @@ class PyriSandbox:
     def getf_procedures(self):
         return self._get_lists().procedures_json
 
-    def getf_mcp_tools(self):
-        return self._get_lists().mcp_tools_json
+    def getf_tools(self):
+        return self._get_lists().tools_json
 
     def getf_user_module_diagnostics(self):
         """A JSON list of diagnostic records (diagnostics.Diagnostic.to_json)"""
@@ -830,38 +826,38 @@ class _SandboxLists:
         self.functions_json = json.dumps({"all_functions": functions_info})
         self.procedures_json = json.dumps(procedures)
 
-        # The MCP subtools that run in the sandbox: the plugins', then the user modules'
-        mcp_tools = []
-        for name, t in sorted(get_all_mcp_tools().items()):
+        # The tools that run in the sandbox: the plugins', then the user modules'
+        tools = []
+        for name, t in sorted(get_all_tools().items()):
             if t.runs_in != "sandbox":
                 continue
             try:
-                mcp_tools.append(_mcp_tool_entry(name, t.kind, t.function, "plugin", None))
+                tools.append(_tool_entry(name, t.kind, t.function, "plugin", None))
             except Exception as e:
-                self.diagnostics.append(Diagnostic(f"MCP subtool {name} of a plugin: {e}"))
-        for name, t in sorted(registry.mcp_tools.items()):
+                self.diagnostics.append(Diagnostic(f"Tool {name} of a plugin: {e}"))
+        for name, t in sorted(registry.tools.items()):
             try:
-                mcp_tools.append(_mcp_tool_entry(name, t.kind, t.func, "user_module", name.split(".", 1)[0]))
+                tools.append(_tool_entry(name, t.kind, t.func, "user_module", name.split(".", 1)[0]))
             except Exception as e:
-                self.diagnostics.append(Diagnostic(f"MCP subtool {name}: {e}"))
-        self.mcp_tools_json = json.dumps(mcp_tools)
+                self.diagnostics.append(Diagnostic(f"Tool {name}: {e}"))
+        self.tools_json = json.dumps(tools)
 
 
-def _mcp_tool_entry(name, kind, func, source, module):
+def _tool_entry(name, kind, func, source, module):
     return {
         "name": name,
         "kind": kind,
         "description": inspect.getdoc(func) or "",
-        "input_schema": mcp_schema.function_schema(func),
+        "input_schema": tool_schema.function_schema(func),
         "source": source,
         "module": module,
     }
 
 
-def _bind_mcp_arguments(tool_name, func, arguments):
+def _bind_tool_arguments(tool_name, func, arguments):
     try:
-        return mcp_schema.bind_arguments(func, arguments)
-    except mcp_schema.ArgumentError as e:
+        return tool_schema.bind_arguments(func, arguments)
+    except tool_schema.ArgumentError as e:
         raise RR.InvalidArgumentException(f"Bad arguments for {tool_name}: {e}") from None
 
 
@@ -1091,9 +1087,9 @@ class ExecuteProcedureGenerator:
         self._parent._tracker.stop()
 
 
-class ExecuteMcpToolGenerator(ExecuteProcedureGenerator):
-    """A run of an MCP subtool (execute_mcp_tool), named "mcp:<tool>". It runs like a procedure (context, output,
-    stop, the action runner, one run at a time), but the debugger doesn't pause it, and a read subtool can't make
+class ExecuteToolGenerator(ExecuteProcedureGenerator):
+    """A run of a tool (execute_tool), named "tool:<tool>". It runs like a procedure (context, output,
+    stop, the action runner, one run at a time), but the debugger doesn't pause it, and a read tool can't make
     physical actions."""
 
     def __init__(
@@ -1110,7 +1106,7 @@ class ExecuteMcpToolGenerator(ExecuteProcedureGenerator):
     ):
         super().__init__(
             parent,
-            MCP_RUN_PREFIX + tool_name,
+            TOOL_RUN_PREFIX + tool_name,
             var_storage,
             [],
             print_collector,
@@ -1124,7 +1120,7 @@ class ExecuteMcpToolGenerator(ExecuteProcedureGenerator):
         self._pausable = False
 
     def _label(self):
-        return f'MCP subtool "{self._tool_name}"'
+        return f'Tool "{self._tool_name}"'
 
     def _failed_label(self):
         return self._label()
@@ -1149,12 +1145,12 @@ class ExecuteMcpToolGenerator(ExecuteProcedureGenerator):
         return None
 
     def _invoke(self, run):
-        kind, func = run.resolve_mcp_tool(self._tool_name)
-        kwargs = _bind_mcp_arguments(self._tool_name, func, self._arguments)
-        # Read subtools change nothing: functions marked @physical_action raise
+        kind, func = run.resolve_tool(self._tool_name)
+        kwargs = _bind_tool_arguments(self._tool_name, func, self._arguments)
+        # Read tools change nothing: functions marked @physical_action raise
         self._action_runner.allow_physical_actions = kind != "read"
         result = func(**kwargs)
         try:
-            return json.dumps(mcp_schema.json_value(result))
+            return json.dumps(tool_schema.json_value(result))
         except TypeError as e:
-            raise TypeError(f"MCP subtool {self._tool_name} returned a value that isn't JSON: {e}") from None
+            raise TypeError(f"Tool {self._tool_name} returned a value that isn't JSON: {e}") from None

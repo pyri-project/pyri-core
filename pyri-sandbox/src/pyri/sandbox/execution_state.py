@@ -197,7 +197,7 @@ class ExecutionTracker:
     def begin_run(self, procedure_name, run_number, entry=None, pausable=True):
         """Start a run. entry: (source_type, source_name, function_name or None) to pause at first, for a run that
         starts paused (debug.execute_procedure_stepping). pausable=False: the run never pauses (breakpoints, pause
-        and exception filters are ignored), for MCP subtool runs"""
+        and exception filters are ignored), for tool runs"""
         with self._cond:
             self._pausable = bool(pausable)
             self._pause_requested = False
@@ -496,7 +496,7 @@ class ExecutionTracker:
             if self._run_state not in (RUN_STATE_RUNNING, RUN_STATE_PAUSED):
                 raise ValueError("No procedure is running")
             if not self._pausable:
-                raise ValueError("This run can't be paused: it is an MCP subtool")
+                raise ValueError("This run can't be paused: it is a tool")
             if self._paused:
                 return
             self._pause_requested = True
