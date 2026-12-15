@@ -235,3 +235,22 @@ def test_repo(env, tmp_path, monkeypatch):
     tree, _ = db._database_tree.export_tree({"include_timestamps": True})
     x = json.loads(tree["variables/globals/x.meta.json"])
     assert x["updated_by"] == {"name": "T", "uuid": None} and x["created_by"] == {"name": "T", "uuid": None}
+
+
+@needs_git
+def test_repo_local_folder_is_made(env, tmp_path, monkeypatch):
+    import platformdirs
+
+    node, db = env
+    monkeypatch.setattr(platformdirs, "user_cache_dir", lambda *a, **k: str(tmp_path / "cache"))
+    for k, v in (("NAME", "T"), ("EMAIL", "t@example.com")):
+        monkeypatch.setenv(f"GIT_AUTHOR_{k}", v)
+        monkeypatch.setenv(f"GIT_COMMITTER_{k}", v)
+    folder = tmp_path / "backup drive" / "cell.git"
+    code, lines = run(["db", "export", "--repo", str(folder), "-m", "first"], db, node)
+    assert code == 0, lines
+    assert git("--git-dir", str(folder), "log", "-1", "--format=%s", "main", cwd=tmp_path).strip() == "first"
+    db.setf_variable_value("globals", "x", RR.VarValue(np.array([3.0]), "double"))
+    code, lines = run(["db", "import", "--repo", str(folder), "--overwrite"], db, node)
+    assert code == 0, lines
+    assert db.getf_variable_value("globals", "x").data[0] == 1.5

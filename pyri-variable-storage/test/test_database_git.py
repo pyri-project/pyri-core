@@ -200,9 +200,18 @@ def test_token_is_an_http_header():
 
 
 def test_remote_url_rules():
-    for ok in ("https://github.com/o/r.git", "git@github.com:o/r.git", "ssh://git@host/r.git", "file:///tmp/r.git"):
+    for ok in (
+        "https://github.com/o/r.git",
+        "git@github.com:o/r.git",
+        "ssh://git@host/r.git",
+        "file:///tmp/r.git",
+        "/media/usb drive/cell.git",
+        "C:\\backups\\cell.git",
+        "\\\\server\\share\\cell.git",
+    ):
         assert dg.check_remote_url(ok) == ok
-    for bad in ("https://u:p@github.com/o/r", "https://token@github.com/o/r", "ext::sh -c x", "-oProxy", "ftp://x/y"):
+    bad_urls = ("https://u:p@github.com/o/r", "https://token@github.com/o/r", "ext::sh -c x", "-oProxy", "ftp://x/y")
+    for bad in (*bad_urls, "relative/cell.git", "cell.git"):
         with pytest.raises(ValueError):
             dg.check_remote_url(bad)
 
@@ -312,3 +321,30 @@ def test_lfs_pointers_are_refused(env):
     )
     with pytest.raises(RR.InvalidArgumentException, match="git LFS pointers"):
         db._database_tree.import_tree(tree, [], True, False, True, {})
+
+
+def test_local_folder_remote_is_made(env):
+    """A remote that is a plain path: history is empty until the first snapshot makes the bare repository"""
+    node, db, remote, tmp_path = env
+    folder = tmp_path / "usb drive" / "cell1.git"
+    settings(node, db, str(folder))
+    assert gitobj(db).getf_status().configured
+    assert list(gitobj(db).getf_history(0)) == []
+    assert not folder.exists()
+    add(node, db, "x", 1.0)
+    r = gitobj(db).snapshot("first", True, {})
+    assert r.pushed
+    assert git("--git-dir", str(folder), "rev-parse", "main", cwd=tmp_path).strip() == r.commit
+    assert git("--git-dir", str(folder), "rev-parse", "--is-bare-repository", cwd=tmp_path).strip() == "true"
+    add(node, db, "x", 2.0)
+    assert gitobj(db).snapshot("second", True, {}).pushed
+    assert [c.message for c in gitobj(db).getf_history(0)] == ["second", "first"]
+
+    # A folder with other files isn't made a repository
+    other = tmp_path / "not_empty"
+    other.mkdir()
+    (other / "notes.txt").write_text("x")
+    settings(node, db, str(other))
+    with pytest.raises(RR.InvalidOperationException):
+        gitobj(db).snapshot("third", True, {})
+    assert sorted(p.name for p in other.iterdir()) == ["notes.txt"]

@@ -200,6 +200,13 @@ git = variable_storage.get_git()
 result = git.snapshot("Tuned the pick offsets", True, {})
 ```
 
+### A folder instead of a server
+
+The remote can also be a folder on the PyRI computer, such as a USB drive or a mounted network share:
+`/media/usb/cell1.git`, `C:\backups\cell1.git`, or a `file://` URL. The path is on the computer that runs PyRI's
+services, not the one with the browser. If the folder doesn't exist, or is empty, the first snapshot makes it a bare
+git repository. It can then be cloned like any other repository, or pushed on to a server later.
+
 ### Setting up a git server
 
 Create an empty repository (or one with a README) on the server, then give PyRI an access token that can push to it:

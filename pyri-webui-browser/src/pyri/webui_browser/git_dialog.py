@@ -475,7 +475,14 @@ class GitDialog:
         self.body.appendChild(grid)
         wide = ("remote_url", "token", "lfs", "include_timestamps")
         for name, label, value, kind, help_text in (
-            ("remote_url", "Remote URL", s.remote_url, "text", "https://github.com/org/repo.git, or empty for none"),
+            (
+                "remote_url",
+                "Remote URL",
+                s.remote_url,
+                "text",
+                "https://github.com/org/repo.git, a folder on the PyRI computer (made on the first snapshot, such as "
+                "/media/usb/cell1.git), or empty for none",
+            ),
             ("branch", "Branch", s.branch or "main", "text", ""),
             ("token_username", "Token user name", s.token_username, "text", "GitHub and GitLab ignore it"),
             ("author_name", "Author name", s.author_name, "text", "The commits' author"),

@@ -18,7 +18,7 @@ import shutil
 import subprocess
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Set, Tuple
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from . import database_tree as dt
 
@@ -47,12 +47,37 @@ def lfs_available() -> bool:
     return r.returncode == 0
 
 
+_WINDOWS_PATH_RE = re.compile(r"^(?:[A-Za-z]:[\\/]|\\\\[^\\])")
+
+
+def is_local_path(url: str) -> bool:
+    """url is a plain absolute path on this computer (/srv/git/cell.git, C:\\git\\cell.git or \\\\server\\share\\cell.git),
+    not a URL"""
+    return url.startswith("/") or bool(_WINDOWS_PATH_RE.match(url))
+
+
+def local_remote_path(url: str) -> Optional[Path]:
+    """The folder of a remote on this computer (a plain path or a file:// URL), or None"""
+    if is_local_path(url):
+        return Path(url)
+    if url.startswith("file://"):
+        path = unquote(urlsplit(url).path)
+        if re.match(r"^/[A-Za-z]:/", path):
+            path = path[1:]  # file:///C:/git/cell.git
+        return Path(path) if path else None
+    return None
+
+
 def check_remote_url(url: str) -> str:
-    """url, checked: an https, http, ssh or file URL, or scp-like user@host:path, with no password or token in it.
-    Raises ValueError"""
+    """url, checked: an https, http, ssh or file URL, scp-like user@host:path, or an absolute path on this computer,
+    with no password or token in it. Raises ValueError"""
     url = (url or "").strip()
     if not url:
         raise ValueError("The remote URL is empty")
+    if is_local_path(url):
+        if any(c in url for c in "\n\r\0"):
+            raise ValueError(f"Invalid path {url!r}")
+        return url
     if url.startswith("-") or any(c in url for c in "\n\r\0 "):
         raise ValueError(f"Invalid remote URL {url!r}")
     if "://" in url:
@@ -64,7 +89,9 @@ def check_remote_url(url: str) -> str:
         return url
     if re.match(r"^[A-Za-z0-9._\-]+@[A-Za-z0-9.\-]+:[^:]", url):
         return url  # scp-like SSH, such as git@github.com:org/repo.git
-    raise ValueError(f"Invalid remote URL {url!r}: use https://, ssh://, file:// or user@host:path")
+    raise ValueError(
+        f"Invalid remote URL {url!r}: use https://, ssh://, user@host:path, or an absolute path on the PyRI computer"
+    )
 
 
 def check_branch(branch: str) -> str:
@@ -173,8 +200,25 @@ class GitRepo:
         else:
             self.run("remote", "add", "origin", url)
 
+    def _local_remote(self) -> Optional[Path]:
+        """origin's folder, when it is on this computer"""
+        r = self.run("remote", "get-url", "origin", check=False)
+        return local_remote_path(r.stdout.strip()) if r.returncode == 0 else None
+
+    def _create_local_remote(self, branch: str) -> None:
+        """A remote on this computer that doesn't exist yet (or is an empty folder): make it a bare repository"""
+        p = self._local_remote()
+        if p is None or (p.exists() and (not p.is_dir() or any(p.iterdir()))):
+            return
+        p.mkdir(parents=True, exist_ok=True)
+        self.run("init", "--bare", "-q", f"--initial-branch={check_branch(branch)}", str(p))
+
     def fetch(self, branch: str) -> bool:
-        """Fetch branch from origin. False if the remote has no such branch (a new, empty repository)"""
+        """Fetch branch from origin. False if the remote has no such branch (a new, empty repository, or a folder
+        on this computer that push will make)"""
+        p = self._local_remote()
+        if p is not None and (not p.exists() or (p.is_dir() and not any(p.iterdir()))):
+            return False
         r = self.run("ls-remote", "--heads", "origin", f"refs/heads/{branch}")
         if not r.stdout.strip():
             return False
@@ -264,7 +308,9 @@ class GitRepo:
         return self.run("rev-parse", "HEAD").stdout.strip()
 
     def push(self, branch: str) -> bool:
-        """Push branch to origin. False if it was rejected because origin has commits this one doesn't"""
+        """Push branch to origin. False if it was rejected because origin has commits this one doesn't. A remote on
+        this computer is made (a bare repository) if it doesn't exist yet"""
+        self._create_local_remote(branch)
         r = self.run("push", "-q", "origin", f"HEAD:refs/heads/{branch}", check=False)
         if r.returncode == 0:
             return True

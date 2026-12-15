@@ -44,7 +44,12 @@ def add_arguments(subparsers):
         )
 
     def repo(p, ref):
-        p.add_argument("--repo", default=None, help="A git server URL: use a working copy of it instead of a folder")
+        p.add_argument(
+            "--repo",
+            default=None,
+            help="A git server URL, or the path of a bare repository (made if needed): use a working copy of it instead "
+            "of a folder",
+        )
         p.add_argument("--branch", default="main", help="The branch of --repo (default main)")
         if ref:
             p.add_argument(
