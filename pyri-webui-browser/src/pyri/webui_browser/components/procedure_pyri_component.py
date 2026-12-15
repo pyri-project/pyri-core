@@ -40,6 +40,8 @@ class PyriEditorComponent(ProcedureDebugMixin, PyriVue):
     insert_function_mode = vue_data("functions")
     # List the functions or procedures by name, instead of in the order they are declared
     insert_function_sorted = vue_data(False)
+    # Words typed in the dialog's filter box: only the items whose name or signature contains all of them are listed
+    insert_function_filter = vue_data("")
 
     def __init__(self):
         super().__init__()
@@ -306,7 +308,34 @@ class PyriEditorComponent(ProcedureDebugMixin, PyriVue):
         names = list(self.insert_items)
         if data.insert_function_sorted:
             names.sort(key=lambda n: (n.lower(), n))
+        names = filter_insert_names(self.insert_items, names, data.insert_function_filter)
+        if data.insert_function_selected is not None and data.insert_function_selected not in names:
+            data.insert_function_selected = None
+            data.insert_function_selected_doc = ""
         data.insert_function_options = to_js2([{"value": n, "text": self.insert_items[n]["text"]} for n in names])
+
+    @vue_method
+    def insert_function_filter_changed(self, value=None):
+        try:
+            self._set_insert_options()
+        except Exception:
+            traceback.print_exc()
+
+    @vue_method
+    def clear_insert_function_filter(self, evt=None):
+        try:
+            getattr(self.vue, "$data").insert_function_filter = ""
+            self._set_insert_options()
+            self.refs.insert_function_filter.focus()
+        except Exception:
+            traceback.print_exc()
+
+    @vue_method
+    def insert_function_shown(self, *args):
+        try:
+            self.refs.insert_function_filter.focus()
+        except Exception:
+            traceback.print_exc()
 
     @vue_method
     def toggle_insert_function_sorted(self, evt=None):
@@ -377,6 +406,15 @@ class PyriEditorComponent(ProcedureDebugMixin, PyriVue):
     def insert_function_hidden(self, *args):
         getattr(self.vue, "$data").insert_function_selected_doc = ""
         getattr(self.vue, "$data").insert_function_selected = None
+        getattr(self.vue, "$data").insert_function_filter = ""
+
+
+def filter_insert_names(items, names, text):
+    """The names whose name or shown text contains every whitespace-separated word of text, ignoring case"""
+    words = (text or "").lower().split()
+    if not words:
+        return names
+    return [n for n in names if all(w in n.lower() or w in items[n]["text"].lower() for w in words)]
 
 
 def procedure_signature(p):
