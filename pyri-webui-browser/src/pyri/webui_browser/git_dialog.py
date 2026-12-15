@@ -1,7 +1,7 @@
 """The Git dialog of the Globals page: database snapshots in git, through the variable storage service.
 
-The service keeps a git working copy and does the git work (git_snapshot, getf_git_history, git_import_commit, and
-the settings, with a write-only token). The dialog has three tabs:
+The variable storage service keeps a git working copy and does the git work, through its objref "git" (a
+tech.pyri.git.DatabaseGit: snapshot, getf_history, import_commit, and the settings, with a write-only token). The dialog has three tabs:
 
 - Snapshot: a message, then Commit and push (or Commit, without a remote).
 - History: the branch's commits; Import... shows what importing a commit would change (a dry run), with a checkbox
@@ -49,8 +49,12 @@ _STYLE = """
 """
 
 
-def _storage(core):
-    return core.device_manager.get_device_subscription("variable_storage").GetDefaultClient()
+async def _git(core):
+    """The variable storage's objref "git", or None (a service without it)"""
+    db = core.device_manager.get_device_subscription("variable_storage").GetDefaultClient()
+    if not hasattr(db, "async_get_git"):
+        return None
+    return await db.async_get_git(None)
 
 
 def _last_line(e):
@@ -91,9 +95,9 @@ def summary_counts(entries):
 
 
 class GitDialog:
-    def __init__(self, core, db, status):
+    def __init__(self, core, git, status):
         self.core = core
-        self.db = db
+        self.git = git
         self.status = status
         self.fut = asyncio.get_event_loop().create_future()
         self.proxies = []
@@ -249,7 +253,7 @@ class GitDialog:
 
         async def do_snapshot(evt):
             async def call():
-                return await self.db.async_git_snapshot(
+                return await self.git.async_snapshot(
                     str(msg.value).strip() or "PyRI database snapshot", bool(push.checked), {}, None, GIT_TIMEOUT
                 )
 
@@ -278,9 +282,7 @@ class GitDialog:
         self.on(refresh, "click", lambda evt: self.show_tab("history"))
         top.appendChild(refresh)
         self.body.appendChild(top)
-        commits = await self.run(
-            "Reading the history...", lambda: self.db.async_getf_git_history(50, None, GIT_TIMEOUT)
-        )
+        commits = await self.run("Reading the history...", lambda: self.git.async_getf_history(50, None, GIT_TIMEOUT))
         if commits is None or self.stale(render):
             return
         self.set_status("" if commits else "No snapshots yet")
@@ -309,7 +311,7 @@ class GitDialog:
         """What importing commit would change, with a checkbox per entry"""
 
         async def plan():
-            return await self.db.async_git_import_commit(commit.id, [], True, prune, True, {}, None, GIT_TIMEOUT)
+            return await self.git.async_import_commit(commit.id, [], True, prune, True, {}, None, GIT_TIMEOUT)
 
         # Not a tab of its own: the History tab button goes back to the list
         self.tab = "import"
@@ -422,7 +424,7 @@ class GitDialog:
                 return
 
             async def call():
-                return await self.db.async_git_import_commit(
+                return await self.git.async_import_commit(
                     commit.id,
                     select,
                     bool(boxes["overwrite"].checked),
@@ -460,7 +462,7 @@ class GitDialog:
     # --- Settings
 
     async def settings_tab(self, render):
-        s = await self.run("Reading the settings...", lambda: self.db.async_getf_git_settings(None))
+        s = await self.run("Reading the settings...", lambda: self.git.async_getf_settings(None))
         if s is None or self.stale(render):
             return
         self.settings = s
@@ -505,16 +507,16 @@ class GitDialog:
 
         async def do_save(evt):
             async def call():
-                n = RRN.NewStructure("tech.pyri.variable_storage.DatabaseGitSettings", self.db)
+                n = RRN.NewStructure("tech.pyri.git.DatabaseGitSettings", self.git)
                 for k in ("remote_url", "branch", "author_name", "author_email", "token_username"):
                     setattr(n, k, str(inputs[k].value).strip())
                 n.has_token = False
                 n.extended = {}
-                await self.db.async_setf_git_settings(n, None)
+                await self.git.async_setf_settings(n, None)
                 token = str(inputs["token"].value).strip()
                 if token:
-                    await self.db.async_setf_git_token(token, None)
-                self.status = await self.db.async_getf_git_status(None)
+                    await self.git.async_setf_token(token, None)
+                self.status = await self.git.async_getf_status(None)
                 return True
 
             if await self.run("Saving...", call):
@@ -524,7 +526,7 @@ class GitDialog:
 
         async def do_clear(evt):
             async def call():
-                await self.db.async_clear_git_token(None)
+                await self.git.async_clear_token(None)
                 return True
 
             if await self.run("Removing the token...", call):
@@ -541,10 +543,8 @@ class GitDialog:
 async def git_status(core):
     """The service's DatabaseGitStatus, or None (no service, or a service without git functions)"""
     try:
-        db = _storage(core)
-        if not hasattr(db, "async_getf_git_status"):
-            return None
-        return await db.async_getf_git_status(None)
+        git = await _git(core)
+        return None if git is None else await git.async_getf_status(None)
     except Exception:
         return None
 
@@ -552,18 +552,18 @@ async def git_status(core):
 async def git_dialog(core):
     """Show the Git dialog. It opens on Settings when no remote is set"""
     try:
-        db = _storage(core)
-        if not hasattr(db, "async_getf_git_status"):
+        git = await _git(core)
+        if git is None:
             await dialogs.alert(TOO_OLD)
             return
-        status = await db.async_getf_git_status(None)
+        status = await git.async_getf_status(None)
         if not status.enabled or not status.git_found:
             await dialogs.alert(status.message or "Snapshots in git aren't available")
             return
-        d = GitDialog(core, db, status)
+        d = GitDialog(core, git, status)
         fut = d.show()
         try:
-            d.settings = await db.async_getf_git_settings(None)
+            d.settings = await git.async_getf_settings(None)
         except Exception:
             pass
         if d.tab is None:

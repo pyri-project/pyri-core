@@ -21,6 +21,13 @@ from test_database_tree import make_db
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
 
 
+def gitobj(db):
+    """The objref "git" (as a client gets it)"""
+    obj, type_name = db.get_git()
+    assert type_name == "tech.pyri.git.DatabaseGit"
+    return obj
+
+
 def git(*args, cwd):
     env = dict(os.environ, GIT_CONFIG_NOSYSTEM="1", HOME=str(cwd))
     return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=True, env=env).stdout
@@ -38,7 +45,7 @@ def env(tmp_path):
 
 
 def settings(node, db, url="", branch="", token_username=""):
-    s = node.NewStructure("tech.pyri.variable_storage.DatabaseGitSettings")
+    s = node.NewStructure("tech.pyri.git.DatabaseGitSettings")
     s.remote_url = url
     s.branch = branch
     s.author_name = "Robot Cell"
@@ -46,7 +53,7 @@ def settings(node, db, url="", branch="", token_username=""):
     s.token_username = token_username
     s.has_token = False
     s.extended = {}
-    db.setf_git_settings(s)
+    gitobj(db).setf_settings(s)
 
 
 def add(node, db, name, value):
@@ -59,19 +66,19 @@ def remote_files(remote, tmp_path, ref="main"):
 
 def test_status_and_settings(env):
     node, db, remote, tmp_path = env
-    st = db.getf_git_status()
+    st = gitobj(db).getf_status()
     assert st.enabled and st.git_found and not st.configured
     settings(node, db, remote.as_uri())
-    db.setf_git_token("secret-token")
-    s = db.getf_git_settings()
+    gitobj(db).setf_token("secret-token")
+    s = gitobj(db).getf_settings()
     assert s.remote_url == remote.as_uri() and s.branch == "main" and s.has_token
     assert not hasattr(s, "token")
     cfg = db.git_dir / "config.json"
     assert stat.S_IMODE(cfg.stat().st_mode) == 0o600
     assert json.loads(cfg.read_text())["token"] == "secret-token"
-    db.clear_git_token()
-    assert not db.getf_git_settings().has_token
-    assert db.getf_git_status().configured
+    gitobj(db).clear_token()
+    assert not gitobj(db).getf_settings().has_token
+    assert gitobj(db).getf_status().configured
     with pytest.raises(RR.InvalidArgumentException):
         settings(node, db, "https://user:pw@example.com/x.git")
     with pytest.raises(RR.InvalidArgumentException):
@@ -82,21 +89,21 @@ def test_off(env):
     node, db, _, _ = env
     db.git_dir = None
     db._VariableStorageDB__database_git = None
-    assert not db.getf_git_status().enabled
+    assert not gitobj(db).getf_status().enabled
     with pytest.raises(RR.InvalidOperationException, match="off"):
-        db.git_snapshot("x", False, {})
+        gitobj(db).snapshot("x", False, {})
 
 
 def test_local_snapshots_without_remote(env):
     node, db, _, _ = env
     add(node, db, "x", 1.0)
-    r = db.git_snapshot("first", False, {})
+    r = gitobj(db).snapshot("first", False, {})
     assert r.commit and not r.nothing_to_commit and not r.pushed and r.added > 0
-    r2 = db.git_snapshot("again", False, {})
+    r2 = gitobj(db).snapshot("again", False, {})
     assert r2.nothing_to_commit and r2.commit == r.commit
     with pytest.raises(RR.InvalidOperationException, match="No remote"):
-        db.git_snapshot("x", True, {})
-    h = db.getf_git_history(10)
+        gitobj(db).snapshot("x", True, {})
+    h = gitobj(db).getf_history(10)
     assert [c.message for c in h] == ["first"]
     assert h[0].author == "PyRI" or h[0].author
 
@@ -105,44 +112,44 @@ def test_snapshot_push_history_import(env):
     node, db, remote, tmp_path = env
     settings(node, db, remote.as_uri())
     add(node, db, "x", 1.0)
-    r = db.git_snapshot("first", True, {})
+    r = gitobj(db).snapshot("first", True, {})
     assert r.pushed and not r.nothing_to_commit
     files = remote_files(remote, tmp_path)
     assert "pyri_database.json" in files and "variables/globals/x.meta.json" in files
     author = git("--git-dir", str(remote), "log", "-1", "--format=%an <%ae>", "main", cwd=tmp_path).strip()
     assert author == "Robot Cell <cell@example.com>"
-    r2 = db.git_snapshot("nothing", True, {})
+    r2 = gitobj(db).snapshot("nothing", True, {})
     assert r2.nothing_to_commit and r2.pushed
 
     add(node, db, "x", 2.0)
     add(node, db, "y", 3.0)
-    r3 = db.git_snapshot("second", True, {})
+    r3 = gitobj(db).snapshot("second", True, {})
     assert r3.pushed and r3.changed >= 1 and r3.added >= 2
-    h = db.getf_git_history(0)
+    h = gitobj(db).getf_history(0)
     assert [c.message for c in h] == ["second", "first"]
     assert h[0].entries == 2  # x changed, y added
     assert h[0].id == r3.commit
 
     # Import the first commit: a dry run, then x only, with overwrite
-    res = db.git_import_commit(h[1].id, [], False, True, True, {})
+    res = gitobj(db).import_commit(h[1].id, [], False, True, True, {})
     acts = {e.name: e.action for e in res.entries if e.table == "variables"}
     assert acts == {"x": "changed", "y": "deleted"}
     assert not res.ok and not res.applied
-    res = db.git_import_commit(h[1].id, ["globals/x"], True, False, False, {})
+    res = gitobj(db).import_commit(h[1].id, ["globals/x"], True, False, False, {})
     assert res.ok and res.applied
     assert db.getf_variable_value("globals", "x").data[0] == 1.0
     assert "y" in db.getf_variable_names("globals")
     with pytest.raises(RR.InvalidArgumentException):
-        db.git_import_commit("--upload-pack=evil", [], False, False, True, {})
+        gitobj(db).import_commit("--upload-pack=evil", [], False, False, True, {})
 
 
 def test_local_commit_kept_then_pushed(env):
     node, db, remote, tmp_path = env
     settings(node, db, remote.as_uri())
     add(node, db, "x", 1.0)
-    db.git_snapshot("local only", False, {})
+    gitobj(db).snapshot("local only", False, {})
     add(node, db, "x", 2.0)
-    r = db.git_snapshot("pushed", True, {})
+    r = gitobj(db).snapshot("pushed", True, {})
     assert r.pushed
     log = git("--git-dir", str(remote), "log", "--format=%s", "main", cwd=tmp_path).split("\n")
     assert [x for x in log if x] == ["pushed", "local only"]
@@ -152,7 +159,7 @@ def test_push_rejected_is_retried(env, monkeypatch):
     node, db, remote, tmp_path = env
     settings(node, db, remote.as_uri())
     add(node, db, "x", 1.0)
-    db.git_snapshot("first", True, {})
+    gitobj(db).snapshot("first", True, {})
     # Someone else pushes to the remote while the next snapshot is being made
     other = tmp_path / "other"
     git("clone", "-q", remote.as_uri(), str(other), cwd=tmp_path)
@@ -171,7 +178,7 @@ def test_push_rejected_is_retried(env, monkeypatch):
 
     monkeypatch.setattr(svc, "export_tree", export_tree)
     add(node, db, "x", 2.0)
-    r = db.git_snapshot("second", True, {})
+    r = gitobj(db).snapshot("second", True, {})
     assert r.pushed and len(calls) == 2
     assert r.warnings == []
     log = git("--git-dir", str(remote), "log", "--format=%s", "main", cwd=tmp_path).split()
@@ -214,16 +221,16 @@ def test_import_times_from_git_history(env, monkeypatch):
     t1, t2 = int(time.time()) + 1000, int(time.time()) + 2000
     for k in ("GIT_AUTHOR_DATE", "GIT_COMMITTER_DATE"):
         monkeypatch.setenv(k, f"@{t1} +0000")
-    db.git_snapshot("first", True, {})
+    gitobj(db).snapshot("first", True, {})
     # Only x's value: only its payload file changes, not its meta file
     db.setf_variable_value("globals", "x", RR.VarValue(np.array([5.0]), "double"))
     for k in ("GIT_AUTHOR_DATE", "GIT_COMMITTER_DATE"):
         monkeypatch.setenv(k, f"@{t2} +0000")
-    r = db.git_snapshot("second", True, {})
+    r = gitobj(db).snapshot("second", True, {})
     assert r.changed == 1
     db.delete_variable("globals", "x")
     db.delete_variable("globals", "y")
-    res = db.git_import_commit(r.commit, [], False, False, False, {})
+    res = gitobj(db).import_commit(r.commit, [], False, False, False, {})
     assert res.ok and res.applied
     tree, _ = db._database_tree.export_tree({"include_timestamps": True})
     x = json.loads(tree["variables/globals/x.meta.json"])

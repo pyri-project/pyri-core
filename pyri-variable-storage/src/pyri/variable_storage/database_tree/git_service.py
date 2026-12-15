@@ -1,5 +1,6 @@
-"""The variable storage service's git functions: database snapshots committed to a git repository and pushed to a
-git server (GitHub, GitLab, ...), the history, and importing from a commit.
+"""The variable storage service's git functions (the objref "git", a tech.pyri.git.DatabaseGit): database snapshots
+committed to a git repository and pushed to a git server (GitHub, GitLab, ...), the history, and importing from a
+commit.
 
 The state is in the git folder (--git-dir; by default <database file>.pyri-git next to an SQLite file):
 
@@ -73,8 +74,8 @@ class DatabaseGit:
             pass
         os.replace(tmp, p)
 
-    def getf_git_status(self):
-        s = self._node.NewStructure("tech.pyri.variable_storage.DatabaseGitStatus")
+    def getf_status(self):
+        s = self._node.NewStructure("tech.pyri.git.DatabaseGitStatus")
         s.enabled = self.git_dir is not None
         s.git_found = dg.git_available()
         c = self._load() if s.enabled else {}
@@ -90,10 +91,10 @@ class DatabaseGit:
         s.extended = {}
         return s
 
-    def getf_git_settings(self):
+    def getf_settings(self):
         self._require()
         c = self._load()
-        s = self._node.NewStructure("tech.pyri.variable_storage.DatabaseGitSettings")
+        s = self._node.NewStructure("tech.pyri.git.DatabaseGitSettings")
         s.remote_url = c.get("remote_url", "")
         s.branch = c.get("branch", dg.DEFAULT_BRANCH)
         s.author_name = c.get("author_name", "")
@@ -103,7 +104,7 @@ class DatabaseGit:
         s.extended = {}
         return s
 
-    def setf_git_settings(self, settings):
+    def setf_settings(self, settings):
         self._require()
         new = {}
         try:
@@ -122,11 +123,11 @@ class DatabaseGit:
             c.update(new)
             self._save(c)
 
-    def setf_git_token(self, token: str):
+    def setf_token(self, token: str):
         self._require()
         token = (token or "").strip()
         if not token:
-            raise RR.InvalidArgumentException("The token is empty: use clear_git_token to remove it")
+            raise RR.InvalidArgumentException("The token is empty: use clear_token to remove it")
         if any(c.isspace() for c in token):
             raise RR.InvalidArgumentException("The token must not contain spaces")
         with self._lock:
@@ -134,7 +135,7 @@ class DatabaseGit:
             c["token"] = token
             self._save(c)
 
-    def clear_git_token(self):
+    def clear_token(self):
         self._require()
         with self._lock:
             c = self._load()
@@ -164,7 +165,7 @@ class DatabaseGit:
         warning = repo.update(branch, remote_exists)
         return repo, branch, bool(url), remote_exists, warning
 
-    def git_snapshot(self, message: str, push: bool, options):
+    def snapshot(self, message: str, push: bool, options):
         """Export the database, commit it with message, and with push, push it. One retry if the push is rejected
         because the remote changed meanwhile"""
         self._require()
@@ -204,7 +205,7 @@ class DatabaseGit:
                 raise RR.InvalidOperationException(str(e))
 
     def _snapshot_result(self, commit, pushed, sync, warnings, repo):
-        r = self._node.NewStructure("tech.pyri.variable_storage.DatabaseGitSnapshotResult")
+        r = self._node.NewStructure("tech.pyri.git.DatabaseGitSnapshotResult")
         r.commit = commit or (repo.run("rev-parse", "HEAD").stdout.strip() if repo.has_commits() else "")
         r.nothing_to_commit = commit is None
         r.pushed = bool(pushed)
@@ -215,7 +216,7 @@ class DatabaseGit:
         r.extended = {}
         return r
 
-    def getf_git_history(self, count: int):
+    def getf_history(self, count: int):
         self._require()
         count = int(count) if count else DEFAULT_HISTORY
         count = max(1, min(count, MAX_HISTORY))
@@ -230,7 +231,7 @@ class DatabaseGit:
                 raise RR.InvalidOperationException(str(e))
         res = []
         for cm in commits:
-            s = self._node.NewStructure("tech.pyri.variable_storage.DatabaseGitCommit")
+            s = self._node.NewStructure("tech.pyri.git.DatabaseGitCommit")
             s.id = cm["id"]
             s.message = cm["message"]
             s.author = cm["author"]
@@ -241,7 +242,7 @@ class DatabaseGit:
             res.append(s)
         return res
 
-    def git_import_commit(self, commit: str, select, overwrite: bool, prune: bool, dry_run: bool, options):
+    def import_commit(self, commit: str, select, overwrite: bool, prune: bool, dry_run: bool, options):
         self._require()
         try:
             dg.check_ref(commit)
@@ -263,7 +264,14 @@ class DatabaseGit:
         # Variables without timestamps (the default) get them from the history
         dg.fill_times(tree, history)
         res = svc.import_tree(tree, select, overwrite, prune, dry_run, options)
-        return svc.result_struct(res, received=len(data))
+        r = self._node.NewStructure("tech.pyri.git.DatabaseGitImportResult")
+        r.ok = bool(res.ok)
+        r.dry_run = bool(res.dry_run)
+        r.applied = bool(res.applied)
+        r.entries = [svc.entry_struct(e, "tech.pyri.git.DatabaseGitImportEntry") for e in res.entries]
+        r.warnings = list(res.warnings)
+        r.extended = {}
+        return r
 
 
 def default_git_dir(db_file: Optional[str]) -> Optional[Path]:

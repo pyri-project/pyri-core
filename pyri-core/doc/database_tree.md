@@ -183,6 +183,15 @@ The variable storage service keeps the git state in a folder next to the databas
 Change the folder with the service's `--git-dir DIR` option (`--db-git-dir` for `pyri-core`), or turn git off with
 `--no-git` (`--db-no-git`). The button is disabled when git is off or the `git` command isn't installed.
 
+Programs use the same functions through the variable storage's objref `git`, a `tech.pyri.git.DatabaseGit`
+(`getf_status`, `getf_settings`, `setf_settings`, `setf_token`, `clear_token`, `snapshot`, `getf_history`,
+`import_commit`; see `tech.pyri.git.robdef` in pyri-variable-storage):
+
+```python
+git = variable_storage.get_git()
+result = git.snapshot("Tuned the pick offsets", True, {})
+```
+
 ### Setting up a git server
 
 Create an empty repository (or one with a README) on the server, then give PyRI an access token that can push to it:

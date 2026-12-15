@@ -11,7 +11,7 @@ class VariableStorageRobDefPluginFactory(PyriRobDefPluginFactory):
         return "pyri-variable-storage"
 
     def get_robdef_names(self) -> List[str]:
-        return ["tech.pyri.variable_storage"]
+        return ["tech.pyri.git", "tech.pyri.variable_storage"]
 
     def get_robdefs(self) -> List[str]:
         return get_variable_storage_robdef()
@@ -22,4 +22,4 @@ def get_robdef_factory():
 
 
 def get_variable_storage_robdef():
-    return robdef_util.get_service_types_from_resources(__package__, ["tech.pyri.variable_storage"])
+    return robdef_util.get_service_types_from_resources(__package__, ["tech.pyri.git", "tech.pyri.variable_storage"])

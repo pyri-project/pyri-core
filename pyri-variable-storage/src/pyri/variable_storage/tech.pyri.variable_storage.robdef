@@ -6,12 +6,14 @@ import com.robotraconteur.datetime
 import com.robotraconteur.device
 import com.robotraconteur.identifier
 import com.robotraconteur.sensordata
+import tech.pyri.git
 
 using com.robotraconteur.datetime.DateTimeUTC
 using com.robotraconteur.device.Device
 using com.robotraconteur.device.DeviceInfo
 using com.robotraconteur.identifier.Identifier
 using com.robotraconteur.sensordata.SensorDataSourceInfo
+using tech.pyri.git.DatabaseGit
 
 enum VariablePersistence
     temporary = 0,
@@ -310,52 +312,6 @@ struct DatabaseTreeImportResult
     field varvalue{string} extended
 end
 
-# Whether the git functions can be used: enabled (the service has a git folder), git_found (git is installed),
-# configured (a remote URL is set). message explains, or is ""
-struct DatabaseGitStatus
-    field bool enabled
-    field bool git_found
-    field bool configured
-    field string message
-    field varvalue{string} extended
-end
-
-# The git settings. The token is never returned: has_token says whether one is set. token_username is the user name
-# sent with the token over https ("" for the default, "pyri"; GitHub and GitLab accept any)
-struct DatabaseGitSettings
-    field string remote_url
-    field string branch
-    field string author_name
-    field string author_email
-    field string token_username
-    field bool has_token
-    field varvalue{string} extended
-end
-
-# A commit of the snapshot history. entries: the number of tree entries it changes
-struct DatabaseGitCommit
-    field string id
-    field string message
-    field string author
-    field string author_email
-    field DateTimeUTC time
-    field uint32 entries
-    field varvalue{string} extended
-end
-
-# The result of git_snapshot. commit is the new commit (or the current one when nothing_to_commit). added, changed
-# and deleted count the files
-struct DatabaseGitSnapshotResult
-    field string commit
-    field bool nothing_to_commit
-    field bool pushed
-    field uint32 added
-    field uint32 changed
-    field uint32 deleted
-    field string{list} warnings
-    field varvalue{string} extended
-end
-
 object VariableStorage
 
     implements Device
@@ -481,7 +437,7 @@ object VariableStorage
     function DatabaseValueFormatInfo{list} getf_database_value_formats()
     # The whole database as a tree, in a zip file sent in parts, from a consistent snapshot of the database. The first
     # part's info.extended has "warnings" (string{list}). options: include_temporary (bool, default false),
-    # b64_threshold (int32: Robot Raconteur JSON writes numeric arrays longer than this as base64; default 128, -1
+    # include_timestamps (bool, default false: write updated_on, updated_by and created_by), b64_threshold (int32: Robot Raconteur JSON writes numeric arrays longer than this as base64; default 128, -1
     # never), lfs (bool: .gitattributes stores binary files with git LFS), verify (bool, default true: check that
     # each value's files read back exactly, else use another format)
     function VariableFilePart{generator} export_database_tree(varvalue{string} options)
@@ -493,19 +449,6 @@ object VariableStorage
     # configuration current
     function DatabaseTreeImportResult{generator} import_database_tree(string{list} select, bool overwrite, bool prune, bool dry_run, varvalue{string} options, VariableFilePart{generator} file)
 
-    # Database snapshots in git, pushed to a git server. The service keeps a git working copy (its git folder)
-    function DatabaseGitStatus getf_git_status()
-    function DatabaseGitSettings getf_git_settings()
-    # Set the remote URL ("" for snapshots on the PyRI computer only), branch ("" for main), author and
-    # token_username. has_token is ignored: use setf_git_token
-    function void setf_git_settings(DatabaseGitSettings settings)
-    # The token for an https remote (a GitHub or GitLab access token that can push). It can't be read back
-    function void setf_git_token(string token)
-    function void clear_git_token()
-    # Export the database and commit it, and with push, push it. Can take a while: use a long timeout
-    function DatabaseGitSnapshotResult git_snapshot(string message, bool push, varvalue{string} options)
-    # The latest commits of the branch (count: at most this many; 0 for 50), newest first, after a fetch
-    function DatabaseGitCommit{list} getf_git_history(uint32 count)
-    # Import from a commit of the history, as import_database_tree
-    function DatabaseTreeImportResult git_import_commit(string commit, string{list} select, bool overwrite, bool prune, bool dry_run, varvalue{string} options)
+    # Database snapshots in git: the git functions (always there; getf_status says whether they can be used)
+    objref DatabaseGit git
 end

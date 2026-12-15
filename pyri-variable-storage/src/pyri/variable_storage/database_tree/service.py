@@ -137,13 +137,14 @@ class DatabaseTreeService:
         r.ok = bool(res.ok) if complete else True
         r.dry_run = bool(res.dry_run)
         r.applied = bool(res.applied)
-        r.entries = [self._entry_struct(e) for e in res.entries]
+        r.entries = [self.entry_struct(e) for e in res.entries]
         r.warnings = list(res.warnings)
         r.extended = {}
         return r
 
-    def _entry_struct(self, e):
-        s = self._node.NewStructure("tech.pyri.variable_storage.DatabaseTreeEntry")
+    def entry_struct(self, e, type_name="tech.pyri.variable_storage.DatabaseTreeEntry"):
+        """An entry of an import result, as type_name (DatabaseTreeEntry, or a struct with its fields)"""
+        s = self._node.NewStructure(type_name)
         s.path = e.path
         s.table = e.table
         s.device = e.device or ""

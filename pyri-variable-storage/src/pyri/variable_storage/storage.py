@@ -504,7 +504,7 @@ class VariableStorageDB(object):
 
     @property
     def _database_git(self):
-        # The git functions (git_snapshot, getf_git_history, ...): made on first use
+        # The git functions (the objref "git"): made on first use
         if self.__database_git is None:
             from .database_tree.git_service import DatabaseGit
 
@@ -1723,29 +1723,9 @@ class VariableStorageDB(object):
     def import_database_tree(self, select: List[str], overwrite: bool, prune: bool, dry_run: bool, options):
         return self._database_tree.import_database_tree(select, overwrite, prune, dry_run, options)
 
-    def getf_git_status(self):
-        return self._database_git.getf_git_status()
-
-    def getf_git_settings(self):
-        return self._database_git.getf_git_settings()
-
-    def setf_git_settings(self, settings):
-        self._database_git.setf_git_settings(settings)
-
-    def setf_git_token(self, token: str):
-        self._database_git.setf_git_token(token)
-
-    def clear_git_token(self):
-        self._database_git.clear_git_token()
-
-    def git_snapshot(self, message: str, push: bool, options):
-        return self._database_git.git_snapshot(message, push, options)
-
-    def getf_git_history(self, count: int):
-        return self._database_git.getf_git_history(count)
-
-    def git_import_commit(self, commit: str, select: List[str], overwrite: bool, prune: bool, dry_run: bool, options):
-        return self._database_git.git_import_commit(commit, select, overwrite, prune, dry_run, options)
+    def get_git(self):
+        # The objref "git": database snapshots in git (see .database_tree.git_service)
+        return self._database_git, "tech.pyri.git.DatabaseGit"
 
     def getf_variable_changes(self, filter: str):
         try:
