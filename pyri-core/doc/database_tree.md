@@ -106,8 +106,10 @@ commit and exporting again gives that commit's files back.
   of the imported commit. `updated_on` and `updated_by` are the time and author of the latest commit that changed
   the variable's files (a configuration value: its own files), and `created_by` is the author of the commit that
   added it. The times are the snapshots' commit times, so they are a little after the changes.
-- **Import from a folder or a zip file:** an added variable was updated at the time of the import, by the importing
-  client.
+- **Import from a folder in a git working copy:** the same, from the history of `HEAD`. A variable with a change
+  that isn't committed yet (a modified or untracked file) gets the import time instead.
+- **Import from another folder, or a zip file:** an added variable was updated at the time of the import, by the
+  importing client.
 - **`--include-timestamps`** (export) writes the fields into the meta files, in nanoseconds and as `{name, uuid}`
   of the client node, for an exact backup. A value change then changes its meta file too.
 

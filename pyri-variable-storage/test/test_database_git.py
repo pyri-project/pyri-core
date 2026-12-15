@@ -253,6 +253,8 @@ def test_fill_times():
         g + "k.json": {"changed": (40, "Di"), "added": (40, "Di")},
     }
     k_before = tree[g + "k.meta.json"]
+    # A file changed since the commit: the entry keeps no times from the history
+    assert dg.fill_times(dict(tree), history, dirty={g + "s.config.a.json"}) == 0
     assert dg.fill_times(tree, history) == 1
     m = json.loads(tree[g + "s.meta.json"])
     assert m["updated_on"] == 30 * 10**9 and m["updated_by"] == {"name": "Bo", "uuid": None}

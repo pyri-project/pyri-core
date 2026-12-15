@@ -162,6 +162,43 @@ def test_commit_in_folder(env, tmp_path):
 
 
 @needs_git
+def test_import_folder_uses_git_history(env, tmp_path, monkeypatch):
+    """A tree in a folder of a git working copy (here a subfolder): the variables get their timestamps from its
+    history, except those with changes not committed yet"""
+    import time
+
+    node, db = env
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    git("init", "-q", "-b", "main", cwd=proj)
+    git("config", "user.name", "T", cwd=proj)
+    git("config", "user.email", "t@example.com", cwd=proj)
+    folder = proj / "db"
+    t1 = int(time.time()) + 1000
+    for k in ("GIT_AUTHOR_DATE", "GIT_COMMITTER_DATE"):
+        monkeypatch.setenv(k, f"@{t1} +0000")
+    code, lines = run(["db", "export", str(folder), "--commit", "-m", "snap"], db, node)
+    assert code == 0, lines
+    db.setf_variable_value("procedure", "pick", RR.VarValue("def pick():\n    return 1\n", "string"))
+    code, lines = run(["db", "export", str(folder)], db, node)  # not committed
+    assert code == 0, lines
+
+    node2, db2 = make_db()
+    try:
+        code, lines = run(["db", "import", str(folder)], db2, node2)
+        assert code == 0, lines
+        tree, _ = db2._database_tree.export_tree({"include_timestamps": True})
+        x = json.loads(tree["variables/globals/x.meta.json"])
+        assert x["updated_on"] == t1 * 10**9
+        assert x["updated_by"] == x["created_by"] == {"name": "T", "uuid": None}
+        pick = json.loads(tree["variables/procedure/pick.meta.json"])
+        assert pick["updated_on"] < t1 * 10**9 and pick["updated_by"]["name"] != "T"  # the import's
+    finally:
+        db2.close()
+        node2.Shutdown()
+
+
+@needs_git
 def test_repo(env, tmp_path, monkeypatch):
     import platformdirs
 

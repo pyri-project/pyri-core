@@ -17,7 +17,7 @@ import re
 import shutil
 import subprocess
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, Iterable, List, Optional, Set, Tuple
 from urllib.parse import urlsplit
 
 from . import database_tree as dt
@@ -296,11 +296,13 @@ class GitRepo:
 
     def file_history(self, ref: str, paths=(dt.VARIABLES_DIR,)) -> Dict[str, Dict]:
         """For each file under paths in the history of ref: {"changed": (time, author) of the latest commit that
-        changed it, "added": (time, author) of the latest commit that added it, or None}. Times are Unix seconds"""
+        changed it, "added": (time, author) of the latest commit that added it, or None}. Times are Unix seconds.
+        Paths are relative to the working copy's folder (self.path), which may be a subfolder of the repository"""
         r = self.run(
             "-c",
             "core.quotePath=false",
             "log",
+            "--relative",
             "--no-renames",
             "--name-status",
             "--format=\x1e%at\x1f%an",
@@ -331,7 +333,34 @@ class GitRepo:
         return self.run("archive", "--format=zip", self.resolve(ref), binary=True).stdout
 
 
-def fill_times(tree: Dict[str, bytes], history: Dict[str, Dict]) -> int:
+def folder_history(folder) -> Optional[Tuple[Dict[str, Dict], Set[str]]]:
+    """For a tree in a folder of a git working copy: the history of HEAD (GitRepo.file_history), and the files that
+    differ from HEAD or that git doesn't track (changes not committed yet). None if the folder isn't in a working copy with commits, or git
+    isn't installed. Raises GitError if git fails"""
+    if not git_available():
+        return None
+    repo = GitRepo(folder)
+    r = repo.run("rev-parse", "--is-inside-work-tree", check=False)
+    if r.returncode != 0 or r.stdout.strip() != "true" or not repo.has_commits():
+        return None
+    history = repo.file_history("HEAD")
+    diff = repo.run(
+        "-c",
+        "core.quotePath=false",
+        "diff",
+        "--name-only",
+        "--relative",
+        "--no-renames",
+        "HEAD",
+        "--",
+        dt.VARIABLES_DIR,
+    )
+    # Files git doesn't track (ignored ones too) aren't the history's either, even if a deleted file had the path
+    untracked = repo.run("-c", "core.quotePath=false", "ls-files", "--others", "--", dt.VARIABLES_DIR)
+    return history, {line for line in (diff.stdout + untracked.stdout).splitlines() if line}
+
+
+def fill_times(tree: Dict[str, bytes], history: Dict[str, Dict], dirty: Iterable[str] = ()) -> int:
     """Give the variables of a tree that has no timestamps (exported without include_timestamps) the ones git's
     history records (history: GitRepo.file_history of the tree's commit), so an import keeps them:
 
@@ -339,8 +368,10 @@ def fill_times(tree: Dict[str, bytes], history: Dict[str, Dict]) -> int:
     - created_by: the commit that added the meta file
 
     The times are commit times (seconds): when the snapshot with the change was made, a little after the change. The
-    authors are the commits' authors, as {name, uuid: null}. Entries that have the fields keep them. Changes tree in
-    place and returns the number of entries it filled"""
+    authors are the commits' authors, as {name, uuid: null}. Entries that have the fields keep them, and so do the
+    entries with a file in dirty (changed since the commit: the history isn't theirs). Changes tree in place and
+    returns the number of entries it filled"""
+    dirty = set(dirty)
     filled = 0
     for path in dt.entry_paths(tree):
         if not path.startswith(dt.VARIABLES_DIR + "/"):
@@ -350,6 +381,8 @@ def fill_times(tree: Dict[str, bytes], history: Dict[str, Dict]) -> int:
         except dt.DatabaseTreeError:
             continue  # the import reports it
         if not isinstance(meta, dict):
+            continue
+        if dirty.intersection(dt.entry_files(path, meta)):
             continue
         created = meta.get("created_on") if isinstance(meta.get("created_on"), int) else 0
 

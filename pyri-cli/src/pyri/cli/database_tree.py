@@ -272,7 +272,17 @@ def _read_source(args, out):
         return tree
     p = Path(args.source)
     if p.is_dir():
-        return dt.read_folder(p)
+        tree = dt.read_folder(p)
+        # A folder in a git working copy: variables without timestamps get them from its history, unless they have
+        # changes not committed yet
+        try:
+            found = dg.folder_history(p)
+        except dg.GitError as e:
+            out(f"Warning: can't read the git history of {p}: {e}")
+            found = None
+        if found is not None:
+            dg.fill_times(tree, *found)
+        return tree
     if not p.is_file():
         raise TransferError(f"{p} doesn't exist")
     return dt.read_zip(p.read_bytes())
