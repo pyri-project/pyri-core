@@ -17,6 +17,7 @@ import sys
 from pathlib import Path
 from typing import List, Optional
 
+from pyri.client.connection import DEFAULT_DEVICE_MANAGER_URL
 from pyri.util.procedures import check_procedure_name
 
 MANIFEST = "pyri_export.json"
@@ -29,8 +30,6 @@ PROCEDURE_TAGS = {"pyri": "procedure:pyri", "blockly": "procedure:blockly"}
 USER_MODULE_TAG = "user_module:python"
 # The tags that say what an item is: export and import set them from the kind and language, not from the manifest
 _TYPE_TAGS = set(PROCEDURE_TAGS.values()) | {USER_MODULE_TAG}
-
-DEFAULT_DEVICE_MANAGER_URL = "rr+tcp://localhost:59902?service=device_manager"
 
 
 class TransferError(Exception):
@@ -295,17 +294,16 @@ def _string_value(src):
     return RR.VarValue(src, "string")
 
 
-def connect_variable_storage(device_manager_url, timeout=10):
+def connect_variable_storage(device_manager_url, timeout=10, device_manager_identifier=None):
     """The variable storage client, found through the device manager"""
-    from pyri.device_manager_client import DeviceManagerClient
+    from pyri.client.connection import DeviceManagerConnection
+    from pyri.client.errors import PyriError
 
-    d = DeviceManagerClient(device_manager_url, autoconnect=False)
-    d.refresh_devices(timeout)
-    d.connect_device("variable_storage")
+    connection = DeviceManagerConnection(device_manager_url, device_manager_identifier, timeout)
     try:
-        return d.get_device_client("variable_storage", timeout)
-    except Exception as e:
-        raise TransferError(f"Could not connect to the variable storage through {device_manager_url}: {e}") from None
+        return connection.client("variable_storage", "the variable storage")
+    except PyriError as e:
+        raise TransferError(str(e)) from None
 
 
 def add_arguments(subparsers):
