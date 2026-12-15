@@ -280,7 +280,7 @@ def write_minimal_tree(folder, current="sim"):
         p = folder / path
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps(d))
-    (folder / "variables/procedure/pick.py").write_text("def pick():\n    pass\n")
+    (folder / "variables/procedure/pick.py").write_bytes(b"def pick():\n    pass\n")
 
 
 def test_check(tmp_path):

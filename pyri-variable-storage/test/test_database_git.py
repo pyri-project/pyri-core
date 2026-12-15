@@ -76,7 +76,8 @@ def test_status_and_settings(env):
     assert s.remote_url == remote.as_uri() and s.branch == "main" and s.has_token
     assert not hasattr(s, "token")
     cfg = db.git_dir / "config.json"
-    assert stat.S_IMODE(cfg.stat().st_mode) == 0o600
+    if os.name == "posix":  # Windows has no mode bits: the file is in the user's own folder
+        assert stat.S_IMODE(cfg.stat().st_mode) == 0o600
     assert json.loads(cfg.read_text())["token"] == "secret-token"
     gitobj(db).clear_token()
     assert not gitobj(db).getf_settings().has_token
