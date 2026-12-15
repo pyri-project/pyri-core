@@ -38,8 +38,8 @@ def connection_parent() -> argparse.ArgumentParser:
 
 def add_connection_arguments(p) -> None:
     """Add the connection options to a parser"""
-    g = p.add_argument_group("connection")
-    where = g.add_mutually_exclusive_group()
+    # (No argument group: argparse's parent parsers move a mutually exclusive group out of it)
+    where = p.add_mutually_exclusive_group()
     where.add_argument(
         "--device-manager-url",
         default=None,
@@ -52,7 +52,7 @@ def add_connection_arguments(p) -> None:
         metavar="ID",
         help=f"Find the device manager by discovery, with this identifier (default: ${IDENTIFIER_ENV})",
     )
-    g.add_argument(
+    p.add_argument(
         "--connect-timeout",
         dest="timeout",
         type=float,

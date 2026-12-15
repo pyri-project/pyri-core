@@ -17,20 +17,136 @@ python -m pip install pyri-cli
 ## Usage
 
 ```
-usage: pyri-cli [-h] {webui-install,dev,procedure,proc,globals} ...
-
-PyRI Robotics Programming Environment Command Line Interface
-
-positional arguments:
-  {webui-install,dev,procedure,proc,globals}
-    webui-install       Install the WebUI's browser files (the same as pyri-webui-install)
-    dev                 Development utility commands
-    procedure (proc)    Export and import procedures and user modules as a folder of files
-    globals             Import and export global variables as files
-
-options:
-  -h, --help            show this help message and exit
+pyri-cli status [--wait S]                      is PyRI up
+pyri-cli stop                                   stop the sandbox's procedures and the main program
+pyri-cli device list|detected|add|remove        the active devices
+pyri-cli config list|current|use NAME           the configurations
+pyri-cli procedure list|run|stop|copy|rename|delete|export|import
+pyri-cli output [--run N] [--tail N] [--follow] the sandbox's output
+pyri-cli program state|run|step|pause|stop|clear-errors|goto|export|import
+pyri-cli global list|get|set|delete|formats|export|import
+pyri-cli tool list|show|run                     the plugins' and user modules' tools
+pyri-cli db formats|export|import|check         the variable database as files for git
+pyri-cli run-local ...                          procedures from folders, as plain Python (pyri-run)
+pyri-cli webui-install ...                      the WebUI's browser files
+pyri-cli dev ...                                workspace development
 ```
+
+`pyri-cli COMMAND --help` describes each command and its options. To do the same from a Python script, use
+[pyri.client](https://github.com/pyri-project/pyri-core/blob/master/pyri-core/doc/python_client.md), which
+`pyri-cli` is built on. `proc`, `conf` and `globals` are short or old
+names of `procedure`, `config` and `global`.
+
+### Connecting to PyRI
+
+The commands that work on a running PyRI take the same options:
+
+* `--device-manager-url URL`: the device manager's Robot Raconteur URL. By default the `PYRI_DEVICE_MANAGER_URL`
+  environment variable, else `rr+tcp://localhost:59902?service=device_manager`.
+* `--device-manager-identifier ID`: find the device manager by discovery instead, by its identifier (such as
+  `pyri_device_manager`), or with the `PYRI_DEVICE_MANAGER_IDENTIFIER` environment variable.
+* `--connect-timeout S`: how long to wait for a connection, by default 10 seconds.
+* `--json`: print the result as one JSON document on standard output, for scripts. Messages and warnings always go to
+  standard error, so standard output stays parseable.
+
+Commands that can move hardware need `--allow-motion`: `procedure run`, `program run`, `program step`, a `tool run`
+of a tool whose kind is `run`, and `run-local` unless it runs with `--no-devices`. Without it they start nothing and
+exit with code 2. Stopping is never refused.
+
+Exit codes:
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Done; a procedure or program run succeeded |
+| 1 | The operation failed: a procedure raised, a variable doesn't exist, a change was refused |
+| 2 | Usage error, or `--allow-motion` missing |
+| 3 | PyRI not reachable: the device manager or a service the command needs |
+| 4 | Timeout: a run or a wait didn't finish in time (the run was stopped) |
+| 5 | `run-local --fail-on-result`: the procedure completed, but its result isn't `SUCCESS` |
+| 130 | Interrupted with Ctrl-C (the run was stopped) |
+
+A CI job, for example:
+
+```
+export PYRI_DEVICE_MANAGER_URL=rr+tcp://cell1:59902?service=device_manager
+pyri-cli status --wait 120
+pyri-cli procedure import my_cell --overwrite
+pyri-cli program import my_cell/main.yaml
+pyri-cli procedure run home_robot --allow-motion --timeout 60
+pyri-cli program run --allow-motion --wait --timeout 600
+pyri-cli global get parts_done --json
+```
+
+### pyri-cli status, stop, device and config
+
+* `status` prints whether the device manager is reachable, the state of PyRI's core services (variable storage,
+  devices states, sandbox, program master) and of each active device. It exits 0 when everything is ready, 1 when
+  something isn't, 3 when the device manager can't be reached. `--wait S` waits up to S seconds until everything is
+  ready (exit 4 if it isn't): the first thing a script runs after starting PyRI.
+* `stop` stops the procedures the sandbox runs and the main program. It doesn't stop a `run-local` process, which runs
+  outside the sandbox: stop that with its Ctrl-C.
+* `device list [--quiet]` lists the active devices (`--quiet` also PyRI's own services). `device detected [WORDS]
+  [--services]` lists the devices found by discovery. `device add NICKNAME --device ID` (or `--url URL`, or `--node
+  NODE --service-name NAME`) adds one, `--replace` to replace the device with that nickname; `device remove NICKNAME`
+  removes one. Adding and removing are refused while the main program runs.
+* `config list`, `config current` and `config use NAME` list the configurations, print the current one and change it.
+
+### pyri-cli procedure run, and the other procedure commands
+
+`procedure run NAME [ARG...] --allow-motion` runs a stored procedure (or a user module's, as `module.function`) in the
+PyRI sandbox, as the WebUI's Run button does, and waits for it. It prints what the procedure printed, then its result
+code on standard error. It exits 0 when the procedure succeeded and 1 when it raised (the error on standard error).
+`--timeout S` stops the run after S seconds (exit 4), and Ctrl-C stops it (exit 130). `--follow` prints the output as
+it comes instead of at the end. The arguments are strings, as in the WebUI; put `--` before ones that start with `-`.
+
+`procedure list [--modules] [--filter JSON]` lists the stored procedures (and the user modules' ones). `procedure
+stop` stops the sandbox's procedures. `procedure copy`, `rename` and `delete` change the stored procedures.
+
+`output` prints the sandbox's output: what procedures printed, and their errors. The sandbox keeps the last 10000
+entries. `--run N` only shows run N (as `procedure run --json` gives `run_number`), `--tail N` the last N entries, and
+`--follow` keeps printing new output until Ctrl-C (with `--json`, one JSON object per line).
+
+`procedure run` and `run-local` are not the same: `procedure run` runs a stored procedure in the running sandbox
+service, where the WebUI sees it and `stop` stops it; `run-local` runs procedures from files in its own process, for
+debugging and tests (see below).
+
+### pyri-cli program
+
+The main program, the steps the program master runs:
+
+* `program state` prints the program master's state and the steps.
+* `program run --allow-motion` runs it from its step pointer. With `--wait`, it waits until the program stops, and
+  exits 1 if it stopped with an error; `--timeout S` and Ctrl-C stop it (exit 4 and 130).
+* `program step --allow-motion`, `pause`, `stop`, `clear-errors` and `goto STEP` are the WebUI's buttons.
+* `program export FILE` writes it as a `main.yaml` file (`-` for standard output): step names, procedures, arguments
+  and jumps by step name. `program import FILE` replaces it from one (`--dry-run` to check it first); steps keep the
+  identity of the stored steps with the same names. Import is refused while the program runs, unless
+  `--while-running`.
+
+### pyri-cli global
+
+* `global list [--filter JSON] [--quiet]` lists the global variables and their bundles.
+* `global get NAME` prints a value: a string, a bool, a number, or numbers separated by commas. With `--json`, any type
+  as JSON. For images and other structures, use `global export`.
+* `global set NAME VALUE` sets a variable of a simple type: a string, `true` or `false`, a number, or numbers
+  separated by commas or as JSON (an array). `--create TYPE` creates the variable if it doesn't exist, such as
+  `--create double` or `--create double[]`. `--configuration NAME` gets or sets a per-configuration variable's value
+  in that configuration.
+* `global delete NAME...` deletes variables.
+* `global formats`, `global export` and `global import` work with files (see below).
+
+### pyri-cli tool
+
+The tools of the plugins (such as `robotics.get_robot_state` or `robotics.move_joints`) and of the user modules: the
+same ones the MCP server offers.
+
+* `tool list [WORDS] [--plugin NAME]` lists them, with their kind: `read`, `write`, `run` (can move hardware) or
+  `stop`.
+* `tool show NAME` describes one and its arguments.
+* `tool run NAME --arg NAME=VALUE ... ` (or `--args JSON`) runs one and prints its result. A value is read as JSON if
+  it is valid JSON, else as a string. Tools whose kind is `run` need `--allow-motion`; `--max-jog-speed PERCENT`
+  limits jogs (default 25). `--out FILE` saves an image the result has (`.png` or `.jpg`). `--timeout S` and Ctrl-C
+  stop the tool.
 
 ### pyri-cli webui-install
 
@@ -89,9 +205,7 @@ Options (for both commands):
 
 * `--name NAME`: only this procedure or user module. Repeat it for several.
 * `--procedures` or `--user-modules`: only one kind.
-* `--device-manager-url URL`: the device manager to connect to, by default
-  `rr+tcp://localhost:59902?service=device_manager`.
-* `--timeout SECONDS`: the connection timeout, by default 10.
+* The connection options above (`--device-manager-url`, `--device-manager-identifier`, `--connect-timeout`).
 
 `export` refuses a folder that isn't empty, unless `--force` is given. `import` skips the procedures and modules that
 exist, unless `--overwrite` is given (they keep their identity, so references to them still work). `--dry-run` checks
@@ -105,25 +219,26 @@ export folder as plain Python in its own process, not in the PyRI sandbox, again
 they can be debugged with any Python debugger.
 
 ```
-pyri-cli run-local -p my_cell pick 3
+pyri-cli run-local -p my_cell --allow-motion pick 3
+pyri-cli run-local -p my_cell --no-devices test_logic
 ```
 
 See [running_procedures_locally.md](https://github.com/pyri-project/pyri-core/blob/master/pyri-core/doc/running_procedures_locally.md).
 
-### pyri-cli globals
+### pyri-cli global formats, export and import
 
 Import and export global variables as files. The variable storage service does the conversion, so the formats are
 the ones its plugins provide (see the pyri-variable-storage README): Robot Raconteur JSON (`rr-json`, or
 `rr-json-b64` with numbers in base64, which keeps every bit), `txt` and `csv`.
 
 ```
-pyri-cli globals formats [--type DATATYPE ...]
-pyri-cli globals export FILE [--name NAME ...] [--format ID] [--b64] [--robdefs] [--force]
-pyri-cli globals import FILE [--name NAME ...] [--as NAME] [--type DATATYPE] [--format ID] [--overwrite] [--dry-run]
-                             [--one-variable] [--doc TEXT] [--tag TAG ...] [--persistence P] [--protection P]
+pyri-cli global formats [--type DATATYPE ...]
+pyri-cli global export FILE [--name NAME ...] [--format ID] [--b64] [--robdefs] [--force]
+pyri-cli global import FILE [--name NAME ...] [--as NAME] [--type DATATYPE] [--format ID] [--overwrite] [--dry-run]
+                            [--one-variable] [--doc TEXT] [--tag TAG ...] [--persistence P] [--protection P]
 ```
 
-All take `--device-manager-url`, `--timeout` and `--device` (default `globals`).
+All take the connection options and `--device` (default `globals`).
 
 * `export` writes the variables named with `--name`, or all. The format comes from `--format`, else the file's
   extension (`.json` is `rr-json`; add `--b64` for `rr-json-b64`). An existing file is replaced only with `--force`.
@@ -138,11 +253,11 @@ All take `--device-manager-url`, `--timeout` and `--device` (default `globals`).
   (`private`, `read_only`, `read_write`) set the imported variables' details, replacing the file's.
 
 ```
-pyri-cli globals export all_globals.json --b64
-pyri-cli globals export target.csv --name target
-pyri-cli globals import all_globals.json --dry-run
-pyri-cli globals import measurements.csv --as measurements --type double[*] --doc "From the scanner"
-pyri-cli globals import other_robot_values.json --dry-run
+pyri-cli global export all_globals.json --b64
+pyri-cli global export target.csv --name target
+pyri-cli global import all_globals.json --dry-run
+pyri-cli global import measurements.csv --as measurements --type double[*] --doc "From the scanner"
+pyri-cli global import other_robot_values.json --dry-run
 ```
 
 ### pyri-cli dev
