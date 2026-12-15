@@ -9,7 +9,7 @@
         print(result["result_code"], result["printed"])
 
 connect() returns a PyriClient. Its attributes group the operations: devices, procedures, program, globals,
-configurations and tools; status(), wait_ready(), stop_all() and follow_output() are on the client itself. The calls
+configurations and tools; status(), wait_ready(), stop_all() and output() are on the client itself. The calls
 are blocking and return plain dicts and lists (the same ones ``pyri-cli --json`` prints). Every error is a PyriError
 (see pyri.client.errors). Operations that can move hardware (running procedures, the main program, run tools) need
 allow_motion=True.

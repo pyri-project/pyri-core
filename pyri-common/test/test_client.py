@@ -365,16 +365,35 @@ def test_stop_all(client, parts):
         client.stop_all()
 
 
-def test_follow_output(client, parts):
+def _entry(text, run=1):
+    return {"output_number": 0, "type": "output", "time": "", "procedure": "p", "run_number": run, "text": text,
+            "call_path": []}  # fmt: skip
+
+
+def test_output_history(client, parts):
     sandbox = parts[1]
-    entry = {"output_number": 1, "type": "output", "time": "", "procedure": "hello", "run_number": 1, "text": "hi",
-             "call_path": []}  # fmt: skip
-    out = client.follow_output()
-    threading.Timer(0.05, lambda: sandbox.put_output([entry, dict(entry, text="there")])).start()
+    sandbox.put_output([_entry("a", 1), _entry("b", 2), _entry("c", 1), _entry("d", 2)])
+    assert [e["text"] for e in client.output()] == ["a", "b", "c", "d"]
+    assert [e["text"] for e in client.output(tail=3)] == ["b", "c", "d"]
+    assert [e["text"] for e in client.output(run=2)] == ["b", "d"]
+    assert [e["text"] for e in client.output(run=1, tail=1)] == ["c"]
+    assert all(o.closed for o in sandbox.outputs)
+
+
+def test_output_follow(client, parts):
+    sandbox = parts[1]
+    sandbox.put_output([_entry("old")])
+    out = client.output(follow=True, history=False)
+    threading.Timer(0.05, lambda: sandbox.put_output([_entry("hi"), _entry("there")])).start()
     assert next(out)["text"] == "hi"
     assert next(out)["text"] == "there"
     out.close()
-    assert sandbox.outputs[0].closed
+    out = client.output(follow=True, run=1, tail=1)
+    assert next(out)["text"] == "there"
+    threading.Timer(0.05, lambda: sandbox.put_output([_entry("x", 2), _entry("new", 1)])).start()
+    assert next(out)["text"] == "new"
+    out.close()
+    assert all(o.closed for o in sandbox.outputs)
 
 
 def test_fake_run_is_a_sandbox_run():

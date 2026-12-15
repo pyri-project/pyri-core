@@ -31,6 +31,9 @@ PROCEDURE_NAME_RE = re.compile(r"[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)?
 # The time a run gets to stop when it is aborted (a timeout, a cancelled call)
 STOP_TIMEOUT = 10.0
 
+# The most outputs one Next() of the sandbox's output returns
+OUTPUT_PAGE = 1000
+
 # tech.pyri.sandbox.ProcedureOutputTypeCode
 OUTPUT_OUTPUT = 1
 OUTPUT_ERROR = 4
@@ -77,9 +80,11 @@ class Sandbox(Protocol):
         """The blocks' fields and inputs: see the sandbox's getf_blockly_block_catalog"""
         ...
 
-    def open_output(self):
-        """A new reader of the sandbox's output from now on: its Next() waits for output and returns a list of entries
-        (dicts, see output_entry; an empty list every 10 s with no output), Close() ends it"""
+    def open_output(self, first_output_number: Optional[int] = None):
+        """A new reader of the sandbox's output: from now on, or with first_output_number, the kept output from that
+        number on (0: the oldest kept) and then the new output. Its Next() returns a list of entries (dicts, see
+        output_entry), at most OUTPUT_PAGE of them: the first call at once, the next ones when there is output, or
+        an empty list after 10 s. Close() ends it."""
         ...
 
 
@@ -300,9 +305,18 @@ class RRSandbox:
     def _client(self):
         return self.connection.client("sandbox", "the PyRI sandbox")
 
-    def open_output(self):
+    def open_output(self, first_output_number: Optional[int] = None):
         c = self._client()
-        gen = call_rr(c.getf_output)
+        if first_output_number is None:
+            gen = call_rr(c.getf_output)
+        else:
+            try:
+                fn = c.getf_output_from
+            except AttributeError as e:
+                raise PyriError(
+                    "The PyRI sandbox has no output history: it is older than this client, update PyRI"
+                ) from e
+            gen = call_rr(lambda: fn(max(int(first_output_number), 0)))
 
         class _Entries:
             def Next(self):

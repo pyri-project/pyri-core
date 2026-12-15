@@ -136,7 +136,13 @@ object PyriSandbox
 
     function void stop_all()
 
+    # The output made from now on. The first Next returns at once (possibly with nothing); the next ones wait for
+    # output, or return an empty list after 10 s. Each returns at most 1000 outputs.
     function ProcedureOutputList{generator} getf_output()
+
+    # The same, but first the kept output (the last 10000) from output number first_output_number on (0: the oldest
+    # kept). A list's first_output_number after the one asked for means the outputs in between were dropped.
+    function ProcedureOutputList{generator} getf_output_from(uint32 first_output_number)
 
     # The execution state: the first Next returns the current state, the next ones wait until it changes (at most
     # every 50 ms while a procedure runs) or return it unchanged after 10 s. Frames are tracked on Python 3.12+ only.

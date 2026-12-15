@@ -148,8 +148,9 @@ class FakeSandbox:
         # The sandbox's tools (getf_tools), and their results by name
         self.sandbox_subtools = []
         self.subtool_results = {}
-        # The output readers open_output returned: add entries with FakeOutput.put
+        # The output readers open_output returned, and the output so far: add entries with put_output
         self.outputs = []
+        self.history = []
 
     def _check(self):
         if not self.available:
@@ -265,14 +266,19 @@ class FakeSandbox:
         self._check()
         self.stopped = getattr(self, "stopped", 0) + 1
 
-    def open_output(self):
+    def open_output(self, first_output_number=None):
         self._check()
         out = FakeOutput()
+        if first_output_number is not None:
+            out.put([e for e in self.history if e["output_number"] >= first_output_number])
         self.outputs.append(out)
         return out
 
     def put_output(self, entries):
-        """Give output entries (dicts, as pyri.client.sandbox.output_entry makes) to every open output reader"""
+        """Add output entries (dicts, as pyri.client.sandbox.output_entry makes; output_number is set) to the history
+        and give them to every open output reader"""
+        entries = [dict(e, output_number=len(self.history) + i + 1) for i, e in enumerate(entries)]
+        self.history.extend(entries)
         for out in self.outputs:
             out.put(entries)
 

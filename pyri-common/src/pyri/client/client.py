@@ -122,6 +122,11 @@ class Globals:
         (default: the current one). Raises VariableNotFound."""
         return self._tools.get_global(name, configuration)
 
+    def info(self, name: str) -> dict:
+        """A variable's info, without its value: {name, uid, datatype, doc, tags, per_configuration, configuration,
+        updated_on, and source and updated_by when known}. Raises VariableNotFound."""
+        return self._tools.global_info(name).to_dict()
+
     def value(self, name: str, configuration: Optional[str] = None) -> Any:
         """A variable's value, as get() gives it"""
         return self.get(name, configuration)["value"]
@@ -405,22 +410,54 @@ class PyriClient:
             raise ServiceUnavailable("Nothing could be stopped: " + "; ".join(ret["errors"] or ["no services"]))
         return ret
 
-    def follow_output(self) -> Iterator[dict]:
-        """The sandbox's output from now on, as it comes: each entry {output_number, type (output, status, info,
-        error, debug or generic), time, procedure, run_number, text, call_path}. It runs until the caller stops
-        iterating (or Ctrl-C), and raises ServiceUnavailable if the sandbox goes away."""
+    def output(
+        self, follow: bool = False, tail: Optional[int] = None, run: Optional[int] = None, history: bool = True
+    ) -> Iterator[dict]:
+        """The sandbox's output: each entry {output_number, type (output, status, info, error, debug or generic),
+        time, procedure, run_number, text, call_path}. The sandbox keeps the last 10000.
+
+        history: first the kept output (False: only what comes from now on; implies follow). tail: only the last
+        tail entries of it. run: only the entries of that procedure run (its run_number). follow: then the new
+        output as it comes, until the caller stops iterating (or Ctrl-C); without it, the iteration ends after the
+        kept output. Raises ServiceUnavailable if the sandbox goes away."""
+        import collections
+
+        from .sandbox import OUTPUT_PAGE
+
         if self._sandbox is None:
             raise ServiceUnavailable("There is no connection to the PyRI sandbox")
-        gen = self._sandbox.open_output()
+
+        def keep(e):
+            return run is None or e["run_number"] == run
+
+        gen = self._sandbox.open_output(0 if history else None)
         try:
-            while True:
+
+            def next_page():
                 try:
-                    entries = gen.Next()
+                    return gen.Next()
                 except PyriError:
                     raise
                 except Exception as e:
                     raise ServiceUnavailable(f"The sandbox's output stopped: {e}") from e
-                yield from entries
+
+            if history:
+                kept = collections.deque(maxlen=tail) if tail is not None else collections.deque()
+                while True:
+                    page = next_page()
+                    kept.extend(e for e in page if keep(e))
+                    if tail is None:
+                        while kept:
+                            yield kept.popleft()
+                    if len(page) < OUTPUT_PAGE:
+                        break
+                yield from kept
+                if not follow:
+                    return
+            while True:
+                for e in next_page():
+                    if keep(e):
+                        yield e
         finally:
             try:
                 gen.Close()

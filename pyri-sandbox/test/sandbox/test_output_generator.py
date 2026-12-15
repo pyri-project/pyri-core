@@ -1,3 +1,4 @@
+import collections
 import threading
 import time
 
@@ -11,7 +12,7 @@ from pyri.sandbox.pyri_sandbox import PyriSandboxOutputGenerator
 class _Parent:
     def __init__(self, node):
         self._node = node
-        self._output = []
+        self._output = collections.deque(maxlen=5)
         self._output_evt = threading.Condition()
 
 
@@ -98,3 +99,24 @@ def test_output_generator_batches(parent):
     assert _texts(gen.Next()) == ["0", "1"]
     assert _texts(gen.Next()) == ["2", "3"]
     assert _texts(gen.Next()) == ["4"]
+
+
+def test_output_from_history(parent):
+    """getf_output_from: the kept output from a number on, then the new output; a gap shows as first_output_number"""
+    for i in range(3):
+        _print(parent, f"old{i}")
+    gen = PyriSandboxOutputGenerator(parent, 0)
+    assert _texts(gen.Next()) == ["old0", "old1", "old2"]
+    _print(parent, "new")
+    assert _texts(gen.Next()) == ["new"]
+
+    gen = PyriSandboxOutputGenerator(parent, 3)
+    lst = gen.Next()
+    assert _texts(lst) == ["old2", "new"] and lst.first_output_number == 3
+
+    # The buffer keeps the last 5: asking for number 1 gets the oldest kept, number 3
+    for i in range(3):
+        _print(parent, f"more{i}")
+    lst = PyriSandboxOutputGenerator(parent, 1).Next()
+    assert lst.first_output_number == 3
+    assert _texts(lst) == ["old2", "new", "more0", "more1", "more2"]

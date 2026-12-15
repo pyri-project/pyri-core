@@ -449,6 +449,10 @@ class SystemTools:
             ret.append(d)
         return ret
 
+    def global_info(self, name: str) -> VariableInfo:
+        """A global variable's info. Raises VariableNotFound."""
+        return self._info(name)
+
     def _info(self, name: str) -> VariableInfo:
         infos = self.store.query_variables_info({"device": GLOBALS_DEVICE, "name": name})
         if not infos:

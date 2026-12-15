@@ -1,3 +1,5 @@
+import collections
+import itertools
 import re
 from RestrictedPython import compile_restricted
 import threading
@@ -57,6 +59,9 @@ _valid_name_re = re.compile(r"[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)?")
 _valid_tool_re = re.compile(r"[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*")
 # The names of tool runs: "tool:<tool>"
 TOOL_RUN_PREFIX = "tool:"
+
+# How many outputs the sandbox keeps, for getf_output_from
+OUTPUT_HISTORY = 10000
 _policy = PyriRestrictingNodeTransformer
 
 # Blocks the editor uses that are not in the toolbox (the Variables category is filled in by Blockly)
@@ -115,7 +120,8 @@ class PyriSandbox:
         self._stopped = False
         self._running = False
 
-        self._output = []
+        # The last OUTPUT_HISTORY outputs: getf_output_from reads them
+        self._output = collections.deque(maxlen=OUTPUT_HISTORY)
         self._output_evt = threading.Condition()
 
         self._datetime_util = DateTimeUtil(node=self._node)
@@ -431,13 +437,14 @@ class PyriSandbox:
             o.call_path = list(call_path) if call_path else [procedure_name]
 
             self._output.append(o)
-            while len(self._output) > 10000:
-                self._output.pop(0)
 
             self._output_evt.notify_all()
 
     def getf_output(self):
         return PyriSandboxOutputGenerator(self)
+
+    def getf_output_from(self, first_output_number):
+        return PyriSandboxOutputGenerator(self, int(first_output_number))
 
     def getf_execution_state(self):
         return PyriSandboxExecutionStateGenerator(self)
@@ -468,11 +475,12 @@ class PyriSandbox:
 
 
 class PyriSandboxOutputGenerator:
-    """getf_output: the output made after the generator was created. The first Next() returns at once, with any output
-    since then (possibly none), so a client knows it is attached before it starts a procedure. Later calls wait for new
-    output, or return an empty list after 10 s (heartbeat)."""
+    """getf_output: the output made after the generator was created. getf_output_from (first_output_number given):
+    the kept output from that number on (0: the oldest kept), then the new output. The first Next() returns at once,
+    with what there is (possibly nothing), so a client knows it is attached before it starts a procedure. Each Next()
+    returns at most 1000 entries; later calls wait for new output, or return an empty list after 10 s (heartbeat)."""
 
-    def __init__(self, parent):
+    def __init__(self, parent, first_output_number=None):
         self.parent = parent
         self._max_output = 1000
         self._closed = False
@@ -484,7 +492,10 @@ class PyriSandboxOutputGenerator:
         # example by a procedure the client starts right after getf_output) is not skipped
         with self.parent._output_evt:
             output = self.parent._output
-            self._current_num = output[-1].output_number if output else 0
+            if first_output_number is None:
+                self._current_num = output[-1].output_number if output else 0
+            else:
+                self._current_num = max(first_output_number - 1, 0)
 
     def _take_output(self):
         """The output after _current_num, at most _max_output entries, or None. Call with _output_evt held."""
@@ -495,7 +506,7 @@ class PyriSandboxOutputGenerator:
         end_ind = min(start_ind + self._max_output, len(output))
         ret = self._procedure_output_list_type()
         ret.first_output_number = output[start_ind].output_number
-        ret.output_list = output[start_ind:end_ind]
+        ret.output_list = list(itertools.islice(output, start_ind, end_ind))
         self._current_num = ret.output_list[-1].output_number
         return ret
 
