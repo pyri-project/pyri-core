@@ -19,7 +19,7 @@ classifiers = [
 dependencies = [
     'RobotRaconteur>=1.2.0',
     'RobotRaconteurCompanion>=0.4.2',
-    'general-robotics-toolbox; sys_platform != "emscripten"',
+    'general-robotics-toolbox>=0.7.4; sys_platform != "emscripten"',
     'numpy',
     'PyYAML',
     'yamale',
