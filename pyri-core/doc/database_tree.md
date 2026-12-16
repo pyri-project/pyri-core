@@ -8,8 +8,8 @@ There are three ways to use it:
 
 - **`pyri-cli db`**: export to a folder, or import from one (or from a zip file). It can also commit, push and import
   through a git server directly (`--repo`).
-- **The WebUI Git button** on the Globals page: snapshots (commit and push), the history, and import from a commit.
-  The variable storage service does the git work.
+- **The WebUI Git button** on the Globals page, or **`pyri-cli db git`**: snapshots (commit and push), the history,
+  and import from a commit. The variable storage service does the git work, with its own settings and token.
 - **Your own git tools**, on a folder that `pyri-cli db export` keeps up to date.
 
 ## Layout
@@ -197,6 +197,39 @@ The variable storage service keeps the git state in a folder next to the databas
 (`config.json` with the settings and token, readable only by the service's user, and `repo/`, the working copy).
 Change the folder with the service's `--git-dir DIR` option (`--db-git-dir` for `pyri-core`), or turn git off with
 `--no-git` (`--db-no-git`). The button is disabled when git is off or the `git` command isn't installed.
+
+### From the command line: pyri-cli db git
+
+`pyri-cli db git` does what the dialog does, through the service, so a laptop or a CI job can take the cell's
+snapshot or restore from it without git access of its own:
+
+```
+pyri-cli db git status
+pyri-cli db git settings --remote-url https://github.com/my-org/cell1-project.git --author-name "Cell 1"
+pyri-cli db git set-token < token.txt
+pyri-cli db git snapshot -m "Tuned the pick offsets"
+pyri-cli db git history
+pyri-cli db git import 3f2a9c1 --dry-run
+pyri-cli db git import 3f2a9c1 -s globals/pick_offset --overwrite
+```
+
+* `settings` prints the settings; its options (`--remote-url`, `--branch`, `--author-name`, `--author-email`,
+  `--token-username`, `--lfs`/`--no-lfs`, `--timestamps`/`--no-timestamps`) change those, and keep the others.
+* `set-token` reads the token from standard input, never from the command line, so it stays out of the shell history;
+  `clear-token` removes it.
+* `snapshot -m MSG` commits, and pushes when a remote is set (`--no-push` not to). `--lfs` and `--timestamps` change
+  the settings for this snapshot only.
+* `history [-n N]` lists the latest commits, newest first.
+* `import COMMIT` imports from a commit, as the dialog's Import does: `-s ENTRY` (repeatable) for only some entries,
+  `--overwrite` to replace the entries that differ, `--prune` to delete what the commit doesn't have, `--dry-run` to
+  see what would happen. If an entry has an error, or differs without `--overwrite`, nothing is stored and the exit
+  code is 1.
+
+All take `--json` and the connection options. `db git` is not `db export --repo`: there, git runs where pyri-cli runs,
+with that computer's credentials, and the service's history doesn't see it. In Python, the same functions are
+`client.database_git` of [pyri.client](python_client.md).
+
+### For Robot Raconteur programs
 
 Programs use the same functions through the variable storage's objref `git`, a `tech.pyri.git.DatabaseGit`
 (`getf_status`, `getf_settings`, `setf_settings`, `setf_token`, `clear_token`, `snapshot`, `getf_history`,

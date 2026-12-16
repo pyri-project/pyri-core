@@ -9,11 +9,12 @@ Installed with pyri-sandbox (entry point pytest11), so the fixtures are availabl
 * ``pyri_run``: a PyriLocalRun session, entered for the test and closed after it.
 * ``pyri_run_factory``: a function that opens a session with other settings, such as restricted=True; opening one
   closes the session the test had open.
-* ``@pytest.mark.pyri_run(...)``: the PyriLocalRun settings of a test (path, device_manager_url, with_stored,
-  restricted, strict, timeout), over the command line and the ini file.
+* ``@pytest.mark.pyri_run(...)``: the PyriLocalRun settings of a test (path, device_manager_url,
+  device_manager_identifier, no_devices, with_stored, restricted, strict, timeout), over the command line and the ini
+  file.
 
-Settings, from the lowest precedence: PyriLocalRun's defaults (PYRI_PATH or the current directory, the device manager
-at localhost), the ini file (pyri_path, pyri_device_manager_url, pyri_no_devices, pyri_with_stored, pyri_restricted,
+Settings, from the lowest precedence: PyriLocalRun's defaults (PYRI_PATH or the current directory; the device manager
+from PYRI_DEVICE_MANAGER_URL or PYRI_DEVICE_MANAGER_IDENTIFIER, else at localhost), the ini file (pyri_path, pyri_device_manager_url, pyri_no_devices, pyri_with_stored, pyri_restricted,
 pyri_strict), the command line (--pyri-path, --pyri-device-manager-url, --pyri-no-devices, --pyri-with-stored,
 --pyri-restricted, --pyri-strict), then the marker. pyri-run's warnings (such as a procedure the sandbox would refuse)
 are PyriRunWarning warnings, in pytest's warnings summary; -W error::pyri.sandbox.local_run.PyriRunWarning makes them
@@ -24,7 +25,16 @@ import warnings
 
 import pytest
 
-_SETTINGS = ("path", "device_manager_url", "with_stored", "restricted", "strict", "timeout")
+_SETTINGS = (
+    "path",
+    "device_manager_url",
+    "device_manager_identifier",
+    "no_devices",
+    "with_stored",
+    "restricted",
+    "strict",
+    "timeout",
+)
 
 
 def pytest_addoption(parser):
@@ -69,23 +79,20 @@ def pytest_addoption(parser):
 def pytest_configure(config):
     config.addinivalue_line(
         "markers",
-        "pyri_run(path=None, device_manager_url=..., with_stored=False, restricted=False, strict=False, timeout=10): "
-        "settings of the pyri_run fixture for this test",
+        "pyri_run(path=None, device_manager_url=None, device_manager_identifier=None, no_devices=False, "
+        "with_stored=False, restricted=False, strict=False, timeout=10): settings of the pyri_run fixture for this test",
     )
 
 
 def _config_settings(config) -> dict:
     """The settings from the ini file and the command line"""
-    from .local_run import DEFAULT_DEVICE_MANAGER_URL
-
     s = {}
     path = config.getini("pyri_path")
     if path:
         s["path"] = [str(p) for p in path]
-    s["device_manager_url"] = config.getini("pyri_device_manager_url") or DEFAULT_DEVICE_MANAGER_URL
-    if config.getini("pyri_no_devices"):
-        s["device_manager_url"] = None
-    for key in ("with_stored", "restricted", "strict"):
+    if config.getini("pyri_device_manager_url"):
+        s["device_manager_url"] = config.getini("pyri_device_manager_url")
+    for key in ("no_devices", "with_stored", "restricted", "strict"):
         s[key] = bool(config.getini(f"pyri_{key}"))
 
     opt = config.option
@@ -93,9 +100,7 @@ def _config_settings(config) -> dict:
         s["path"] = list(opt.pyri_path)
     if opt.pyri_device_manager_url:
         s["device_manager_url"] = opt.pyri_device_manager_url
-    if opt.pyri_no_devices:
-        s["device_manager_url"] = None
-    for key in ("with_stored", "restricted", "strict"):
+    for key in ("no_devices", "with_stored", "restricted", "strict"):
         if getattr(opt, f"pyri_{key}"):
             s[key] = True
     return s

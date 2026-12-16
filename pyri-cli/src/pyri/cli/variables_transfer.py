@@ -16,29 +16,34 @@ import os
 import sys
 from pathlib import Path
 
-from .transfer import DEFAULT_DEVICE_MANAGER_URL, TransferError, connect_variable_storage
+from .transfer import TransferError, connect_variable_storage, connection_args
 
 DEFAULT_DEVICE = "globals"
 
 
 def add_arguments(subparsers):
-    g = subparsers.add_parser("globals", help="Import and export global variables as files")
+    """Add the global group (alias globals) with formats, export and import; returns its subparsers, for the live
+    commands"""
+    from .live import connection_parent
+
+    g = subparsers.add_parser(
+        "global",
+        aliases=["globals"],
+        help="Global variables: list, get, set, delete, and import and export as files",
+    )
     sub = g.add_subparsers(dest="globals_command", required=True)
 
     def common(p):
-        p.add_argument(
-            "--device-manager-url",
-            default=DEFAULT_DEVICE_MANAGER_URL,
-            help=f"Robot Raconteur URL of the device manager (default {DEFAULT_DEVICE_MANAGER_URL})",
-        )
-        p.add_argument("--timeout", type=float, default=10, help="Connection timeout in seconds (default 10)")
         p.add_argument("--device", default=DEFAULT_DEVICE, help=f"The variables' device (default {DEFAULT_DEVICE})")
 
-    f = sub.add_parser("formats", help="List the file formats")
+    def add(name, help):
+        return sub.add_parser(name, help=help, parents=[connection_parent()])
+
+    f = add("formats", "List the file formats")
     f.add_argument("--type", action="append", default=None, help="Only formats that can export this datatype")
     common(f)
 
-    e = sub.add_parser("export", help="Export global variables to a file")
+    e = add("export", "Export global variables to a file")
     e.add_argument("file", help="The file to write ('-' for standard output)")
     e.add_argument("--name", action="append", default=None, help="Only this variable (repeatable; default all)")
     e.add_argument("--format", default=None, help="The format id (default: from the file's extension, else rr-json)")
@@ -47,7 +52,7 @@ def add_arguments(subparsers):
     e.add_argument("--force", action="store_true", help="Replace the file if it exists")
     common(e)
 
-    i = sub.add_parser("import", help="Import global variables from a file")
+    i = add("import", "Import global variables from a file")
     i.add_argument("file", help="The file to read")
     i.add_argument("--name", action="append", default=None, help="Only this variable of the file (repeatable)")
     i.add_argument("--as", dest="as_name", default="", help="The name for a file of one variable")
@@ -72,6 +77,7 @@ def add_arguments(subparsers):
     i.add_argument("--persistence", choices=["temporary", "normal", "persistent"], default=None)
     i.add_argument("--protection", choices=["private", "read_only", "read_write"], default=None)
     common(i)
+    return sub
 
 
 def main(args, var_storage=None, node=None, out=print):
@@ -82,7 +88,7 @@ def main(args, var_storage=None, node=None, out=print):
             import RobotRaconteur as RR
 
             with RR.ClientNodeSetup(argv=[]):
-                client = connect_variable_storage(args.device_manager_url, args.timeout)
+                client = connect_variable_storage(**connection_args(args))
                 return _run(args, client, RR.RobotRaconteurNode.s, out)
         return _run(args, var_storage, node, out)
     except TransferError as e:

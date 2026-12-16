@@ -22,7 +22,8 @@ from pathlib import Path
 
 from pyri.util import database_tree as dt
 
-from .transfer import DEFAULT_DEVICE_MANAGER_URL, TransferError, connect_variable_storage
+from .live import add_connection_arguments
+from .transfer import TransferError, connect_variable_storage, connection_args
 
 # Exports and imports of large databases take a while
 REQUEST_TIMEOUT_MS = 600000
@@ -33,12 +34,7 @@ def add_arguments(subparsers):
     sub = g.add_subparsers(dest="db_command", required=True)
 
     def common(p):
-        p.add_argument(
-            "--device-manager-url",
-            default=DEFAULT_DEVICE_MANAGER_URL,
-            help=f"Robot Raconteur URL of the device manager (default {DEFAULT_DEVICE_MANAGER_URL})",
-        )
-        p.add_argument("--timeout", type=float, default=10, help="Connection timeout in seconds (default 10)")
+        add_connection_arguments(p)
         p.add_argument(
             "--database",
             default=None,
@@ -112,6 +108,7 @@ def add_arguments(subparsers):
     c.add_argument("source", nargs="?", help="The folder or zip file. Not with --repo")
     c.add_argument("-v", "--verbose", action="store_true", help="List every entry, not only the errors")
     repo(c, True)
+    return sub
 
 
 def main(args, var_storage=None, node=None, out=print):
@@ -129,7 +126,7 @@ def main(args, var_storage=None, node=None, out=print):
 
             with RR.ClientNodeSetup(argv=[]):
                 RR.RobotRaconteurNode.s.RequestTimeout = REQUEST_TIMEOUT_MS
-                client = connect_variable_storage(args.device_manager_url, args.timeout)
+                client = connect_variable_storage(**connection_args(args))
                 return _run(args, client, RR.RobotRaconteurNode.s, out)
         return _run(args, var_storage, node, out)
     except (TransferError, dt.DatabaseTreeError) as e:

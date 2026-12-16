@@ -1,14 +1,24 @@
 """pyri-run (pyri.sandbox.local_run): procedures and user modules from folders, without devices"""
 
 import json
+import os
 import subprocess
 import sys
 import textwrap
 
 import pytest
 
-from pyri.sandbox.local_run import EXIT_ERROR, EXIT_INTERRUPTED, EXIT_RESULT, PyriLocalRun, PyriRunError, _target
-from pyri.sandbox.procedure_run import SandboxRestrictionError
+from pyri.sandbox.local_run import (
+    EXIT_ERROR,
+    EXIT_INTERRUPTED,
+    EXIT_RESULT,
+    EXIT_UNREACHABLE,
+    EXIT_USAGE,
+    PyriLocalRun,
+    PyriRunError,
+    _target,
+)
+from pyri.sandbox.procedure_namespace import SandboxRestrictionError
 
 CELL = """
 from pyri.user_module import procedure, sandbox_function
@@ -126,9 +136,7 @@ def cell_root(tmp_path):
 
 
 def _session(root, printed, warnings, **kwargs):
-    return PyriLocalRun(
-        [root], device_manager_url=None, print_func=printed.append, warning_func=warnings.append, **kwargs
-    )
+    return PyriLocalRun([root], no_devices=True, print_func=printed.append, warning_func=warnings.append, **kwargs)
 
 
 @pytest.mark.parametrize("restricted", [False, True])
@@ -146,7 +154,7 @@ def test_procedure_calls_modules_and_procedures(cell_root, restricted):
 def test_real_filenames(cell_root):
     printed, warnings = [], []
     with _session(cell_root, printed, warnings) as r:
-        fn = r.run.load_stored("pick")
+        fn = r.namespace.load_stored("pick")
         assert fn.__code__.co_filename == str(cell_root.resolve() / "procedures" / "pick.py")
         module = r.registry.modules["cell"]
         assert module.__file__ == str(cell_root.resolve() / "user_modules" / "cell.py")
@@ -157,7 +165,7 @@ def test_blockly_procedure_writes_python(cell_root):
     printed, warnings = [], []
     with _session(cell_root, printed, warnings) as r:
         assert r.call("main") == "SUCCESS"
-        fn = r.run.load_stored("main")
+        fn = r.namespace.load_stored("main")
     generated = cell_root.resolve() / ".pyri_cache" / "main.py"
     assert fn.__code__.co_filename == str(generated)
     assert "place()" in generated.read_text()
@@ -203,7 +211,7 @@ def test_shadowed_names(tmp_path, cell_root):
     _write(other, {"procedures/place.py": 'def place():\n    print("other place")\n', "user_modules/cell.py": ""})
     printed, warnings = [], []
     with PyriLocalRun(
-        [other, cell_root], device_manager_url=None, print_func=printed.append, warning_func=warnings.append
+        [other, cell_root], no_devices=True, print_func=printed.append, warning_func=warnings.append
     ) as r:
         r.call("place")
         assert "cell.go_home" not in r.procedure_names()
@@ -234,13 +242,14 @@ def test_target(cell_root):
         _target(str(cell_root / "procedures" / "missing.py"))
 
 
-def _cli(*args, cwd=None):
+def _cli(*args, cwd=None, devices=False, env=None):
     return subprocess.run(
-        [sys.executable, "-m", "pyri.sandbox.local_run", "--no-devices", *args],
+        [sys.executable, "-m", "pyri.sandbox.local_run", *([] if devices else ["--no-devices"]), *args],
         capture_output=True,
         text=True,
         cwd=cwd,
         timeout=120,
+        env=env,
     )
 
 
@@ -268,6 +277,22 @@ def test_cli(cell_root):
     res = _cli("--list", cwd=cell_root)
     assert res.returncode == 0, res.stderr
     assert "cell.go_home" in res.stdout.split()
+
+
+def test_cli_devices(cell_root):
+    # With devices, a run needs --allow-motion; --list doesn't
+    res = _cli("pick", "5", cwd=cell_root, devices=True)
+    assert res.returncode == EXIT_USAGE
+    assert "--allow-motion" in res.stderr
+
+    # Nothing listens there: exit 3. The URL comes from the environment variable.
+    url = "rr+tcp://localhost:1?service=device_manager"
+    env = {**os.environ, "PYRI_DEVICE_MANAGER_URL": url}
+    res = _cli("--allow-motion", "--connect-timeout", "1", "pick", "5", cwd=cell_root, devices=True, env=env)
+    assert res.returncode == EXIT_UNREACHABLE, res.stderr
+    assert url in res.stderr
+    res = _cli("--list", "--connect-timeout", "1", cwd=cell_root, devices=True, env=env)
+    assert res.returncode == EXIT_UNREACHABLE, res.stderr
 
 
 def test_run_main(cell_root):

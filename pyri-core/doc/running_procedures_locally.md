@@ -26,7 +26,7 @@ So the usual workflow is:
 
 ```
 pyri-cli procedure export my_cell        # once: get the stored procedures and modules
-pyri-run -p my_cell pick 3               # edit, run, debug ...
+pyri-run -p my_cell --allow-motion pick 3   # edit, run, debug ...
 pyri-cli procedure import my_cell --overwrite   # store the changes back
 ```
 
@@ -53,28 +53,35 @@ Options come before the target:
 
 * `-p ROOT`, `--path ROOT`: a folder with `procedures/` and `user_modules/`. Repeat it for several folders: the first
   one that has a name wins, and a name that is in more than one folder is a warning.
-* `--device-manager-url URL`: the device manager of the running PyRI, by default
-  `rr+tcp://localhost:59902?service=device_manager`.
+* `--allow-motion`: needed to run a procedure with the devices of a running PyRI, since it can move hardware. Without
+  it (and without `--no-devices`), `pyri-run` refuses to start and exits with code 2. `--list` doesn't need it.
+* `--device-manager-url URL`: the device manager of the running PyRI. Without it, the `PYRI_DEVICE_MANAGER_URL`
+  environment variable, else `rr+tcp://localhost:59902?service=device_manager`.
+* `--device-manager-identifier ID`: find the device manager by discovery instead, by its identifier (such as
+  `pyri_device_manager`); the `PYRI_DEVICE_MANAGER_IDENTIFIER` environment variable does the same.
 * `--no-devices`: run without a PyRI. Sandbox functions that use a device or a global variable then fail; the others
   (math, geometry, procedure results) work. Good for testing logic.
 * `--with-stored`: also use the procedures and user modules stored in the variable storage, for names the folders
   don't have. Use it to test one changed module against the rest of the cell.
 * `--restricted`: run procedures with the sandbox's RestrictedPython rules (see below).
 * `--strict`: fail, instead of warning, when a procedure would not run in the sandbox.
-* `--fail-on-result`: exit with code 3 if the result code is not `SUCCESS`.
-* `--timeout SECONDS`: how long to wait for the device manager, by default 10.
+* `--fail-on-result`: exit with code 5 if the result code is not `SUCCESS`.
+* `--connect-timeout SECONDS`: how long to wait for the device manager, by default 10.
 * `--list`: list the procedures found on the path, and exit.
 
 Without `-p`, the folders come from the `PYRI_PATH` environment variable (separated by `:` on Linux and macOS, `;` on
 Windows), else the current directory is used. A file target adds its folder first.
 
-`pyri-cli run ...` is the same as `pyri-run ...`, and so is `python -m pyri.sandbox.local_run ...`.
+`pyri-cli run-local ...` is the same as `pyri-run ...`, and so is `python -m pyri.sandbox.local_run ...`. It is not
+`pyri-cli procedure run`, which runs a stored procedure in the running sandbox service.
 
-Exit codes: 0 when the procedure completed, 1 when it failed (the traceback is printed), 3 with `--fail-on-result`
-when the result isn't `SUCCESS`, 130 when interrupted.
+Exit codes, the same as `pyri-cli`'s: 0 when the procedure completed, 1 when it failed (the traceback is printed), 2
+for a usage error or a missing `--allow-motion`, 3 when the device manager (or the variable storage, for
+`--with-stored`) can't be reached, 5 with `--fail-on-result` when the result isn't `SUCCESS`, 130 when interrupted.
 
 **Ctrl+C** stops the procedure and the device actions it started (robot motions), as the Stop button does in the
-WebUI.
+WebUI. The procedure runs in the `pyri-run` process, not in the sandbox, so `pyri-cli stop` and the WebUI's Stop
+button don't stop it: only its Ctrl+C does.
 
 ## Restricted or plain Python
 
@@ -125,7 +132,7 @@ In VS Code (with the Python extension), add to `.vscode/launch.json`:
       "type": "debugpy",
       "request": "launch",
       "module": "pyri.sandbox.local_run",
-      "args": ["-p", "${workspaceFolder}", "pick", "3"],
+      "args": ["-p", "${workspaceFolder}", "--allow-motion", "pick", "3"],
       "justMyCode": true
     }
   ]
@@ -151,8 +158,8 @@ def test_pick():
         assert r.context_vars["parts_picked"] == 1
 ```
 
-Its arguments are the options above: `path`, `device_manager_url` (`None` for no devices), `with_stored`,
-`restricted`, `strict`, `timeout`, and `print_func` and `warning_func` to collect the output. Each `call` is a run of its
+Its arguments are the options above: `path`, `device_manager_url`, `device_manager_identifier`, `no_devices`,
+`with_stored`, `restricted`, `strict`, `timeout`, and `print_func` and `warning_func` to collect the output. Each `call` is a run of its
 own (its device actions end with it), and returns the result code; the context variables are shared by the session's
 calls. `printed` has the output of the procedures' `print()`, one entry per call of `print()`. Call it from the thread
 that entered the `with` block. Only one session can be open at a time in a process.
@@ -182,7 +189,7 @@ and `pyri_strict`. The command line options `--pyri-path` (repeatable), `--pyri-
 can run without devices on a laptop and against a cell with `--pyri-device-manager-url`.
 
 One test can change the settings with a marker, which takes the arguments of `PyriLocalRun` (`path`,
-`device_manager_url`, `with_stored`, `restricted`, `strict`, `timeout`):
+`device_manager_url`, `device_manager_identifier`, `no_devices`, `with_stored`, `restricted`, `strict`, `timeout`):
 
 ```python
 import pytest

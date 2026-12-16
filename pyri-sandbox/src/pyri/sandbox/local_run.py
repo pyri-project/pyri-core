@@ -42,6 +42,7 @@ import traceback
 from pathlib import Path
 from typing import Callable, List, Optional, Sequence
 
+from pyri.client.connection import DEFAULT_DEVICE_MANAGER_URL, IDENTIFIER_ENV, URL_ENV, resolve_device_manager
 from pyri.sandbox_context import (
     PyriSandboxActionRunner,
     PyriSandboxContext,
@@ -50,7 +51,7 @@ from pyri.sandbox_context import (
 )
 
 from .execution_state import RUN_STATE_PAUSED, RUN_STATE_RUNNING
-from .procedure_run import ProcedureRun
+from .procedure_namespace import ProcedureNamespace
 from .sources import (
     BLOCKLY_SUFFIX,
     PROCEDURES_DIR,
@@ -61,18 +62,23 @@ from .sources import (
 )
 from .user_modules import UserModuleRegistry, get_wheel_user_modules
 
-DEFAULT_DEVICE_MANAGER_URL = "rr+tcp://localhost:59902?service=device_manager"
 PATH_ENV = "PYRI_PATH"
 
-# Exit codes of pyri-run
+# Exit codes of pyri-run (the same as pyri-cli's live commands)
 EXIT_OK = 0
 EXIT_ERROR = 1
-EXIT_RESULT = 3
+EXIT_USAGE = 2
+EXIT_UNREACHABLE = 3
+EXIT_RESULT = 5
 EXIT_INTERRUPTED = 130
 
 
 class PyriRunError(Exception):
     """A problem with the command or the folders, such as a procedure that isn't found"""
+
+
+class DeviceManagerUnreachable(PyriRunError):
+    """The device manager, or a service the session needs, could not be reached"""
 
 
 class PyriRunWarning(UserWarning):
@@ -110,8 +116,10 @@ class PyriLocalRun:
     that entered it: the procedure context is per thread.
 
     * path: the folder roots (see search_path); None for PYRI_PATH or the current directory
-    * device_manager_url: the device manager of a running PyRI, or None to run without devices (sandbox functions
-      that use a device or a global variable then fail)
+    * device_manager_url, device_manager_identifier: the device manager of a running PyRI (its URL, or its identifier
+      to find it by discovery); with neither, the environment variables PYRI_DEVICE_MANAGER_URL and
+      PYRI_DEVICE_MANAGER_IDENTIFIER, then rr+tcp://localhost:59902?service=device_manager
+    * no_devices: run without a PyRI (sandbox functions that use a device or a global variable then fail)
     * with_stored: also use the procedures and user modules stored in the variable storage, for names the folders
       don't have (needs the device manager)
     * restricted: run procedures with the sandbox's RestrictedPython rules, as the sandbox does
@@ -128,7 +136,9 @@ class PyriLocalRun:
         self,
         path: Optional[Sequence] = None,
         *,
-        device_manager_url: Optional[str] = DEFAULT_DEVICE_MANAGER_URL,
+        device_manager_url: Optional[str] = None,
+        device_manager_identifier: Optional[str] = None,
+        no_devices: bool = False,
         with_stored: bool = False,
         restricted: bool = False,
         strict: bool = False,
@@ -137,10 +147,16 @@ class PyriLocalRun:
         timeout: float = 10,
         _first: Optional[Sequence] = None,
     ):
-        if with_stored and device_manager_url is None:
+        if with_stored and no_devices:
             raise PyriRunError("with_stored needs the device manager")
         self.roots = search_path(path, _first)
-        self.device_manager_url = device_manager_url
+        self.no_devices = no_devices
+        if no_devices:
+            self.device_manager_url = self.device_manager_identifier = None
+        else:
+            self.device_manager_url, self.device_manager_identifier = resolve_device_manager(
+                device_manager_url, device_manager_identifier
+            )
         self.with_stored = with_stored
         self.restricted = restricted
         self.strict = strict
@@ -153,7 +169,7 @@ class PyriLocalRun:
         self.device_manager = None
         self.source = None
         self.registry = None
-        self.run = None
+        self.namespace = None
         self._scope = None
         self._compiler = None
         self._warned = set()
@@ -170,7 +186,10 @@ class PyriLocalRun:
             self._connect()
             sources = [FolderSource(r) for r in self.roots]
             if self.with_stored:
-                var_storage = self.device_manager.get_device_client("variable_storage", self._timeout)
+                try:
+                    var_storage = self.device_manager.get_device_client("variable_storage", self._timeout)
+                except Exception as e:
+                    raise DeviceManagerUnreachable(f"Could not connect to the variable storage: {e}") from e
                 sources.append(VariableStorageSource(var_storage))
             self.source = ChainedSource(sources)
 
@@ -184,7 +203,7 @@ class PyriLocalRun:
 
             self.registry = UserModuleRegistry.from_source(self.source, wheel_modules=wheel_modules)
             self.registry.__enter__()
-            self.run = ProcedureRun(
+            self.namespace = ProcedureNamespace(
                 self.source,
                 self.registry,
                 blockly_blocks=self._blockly_blocks,
@@ -193,7 +212,7 @@ class PyriLocalRun:
                 strict=self.strict,
                 on_warning=self._warning,
             )
-            for d in self.run.diagnostics:
+            for d in self.namespace.diagnostics:
                 self._warning(str(d))
             self._flush_source_warnings()
 
@@ -211,7 +230,7 @@ class PyriLocalRun:
         import RobotRaconteurCompanion as RRC
         from pyri.plugins import robdef as robdef_plugins
 
-        if self.device_manager_url is None:
+        if self.no_devices:
             # No network: a node of its own, for the types the sandbox functions use (such as geometry)
             self._node = RR.RobotRaconteurNode()
             self._node.Init(1)
@@ -221,10 +240,25 @@ class PyriLocalRun:
         RRC.RegisterStdRobDefServiceTypes(self._node)
         robdef_plugins.register_all_plugin_robdefs(self._node)
 
-        if self.device_manager_url is not None:
+        if not self.no_devices:
             from pyri.device_manager_client import DeviceManagerClient
 
-            self.device_manager = DeviceManagerClient(self.device_manager_url, node=self._node, autoconnect=True)
+            where = self.device_manager_url or f"found by discovery ({self.device_manager_identifier})"
+            try:
+                self.device_manager = DeviceManagerClient(
+                    self.device_manager_url,
+                    self.device_manager_identifier,
+                    node=self._node,
+                    autoconnect=True,
+                )
+                # refresh_devices only prints when it can't connect: check first
+                connected, _ = self.device_manager.device_manager.TryGetDefaultClientWait(self._timeout)
+            except Exception as e:
+                raise DeviceManagerUnreachable(f"Could not connect to the device manager {where}: {e}") from e
+            if not connected:
+                raise DeviceManagerUnreachable(
+                    f"Could not connect to the device manager {where}. Is PyRI running? (--no-devices runs without it)"
+                )
             self.device_manager.refresh_devices(self._timeout)
             self._warn_if_sandbox_running()
 
@@ -313,7 +347,7 @@ class PyriLocalRun:
         if self._scope is None:
             raise PyriRunError("Use PyriLocalRun as a context manager: with PyriLocalRun(...) as r: r.call(...)")
         try:
-            fn, call_args = self.run.resolve(procedure_name, list(args))
+            fn, call_args = self.namespace.resolve(procedure_name, list(args))
         except KeyError as e:
             raise PyriRunError(str(e.args[0])) from None
         finally:
@@ -390,9 +424,12 @@ def make_parser(prog="pyri-run", target=True) -> argparse.ArgumentParser:
         prog=prog,
         description="Run PyRI procedures and user module procedures from folders, as plain Python",
         epilog=f"Folders have the layout of pyri-cli procedure export ({PROCEDURES_DIR}/, {USER_MODULES_DIR}/). "
-        f"Without -p, the folders come from {PATH_ENV}, else the current directory. Exit codes: {EXIT_OK} the "
-        f"procedure completed, {EXIT_ERROR} it failed, {EXIT_RESULT} --fail-on-result and its result is not "
-        f"SUCCESS, {EXIT_INTERRUPTED} interrupted.",
+        f"Without -p, the folders come from {PATH_ENV}, else the current directory. The procedures run in this "
+        "process, not in the PyRI sandbox: pyri-cli stop and the WebUI's stop don't stop them, Ctrl-C does. The "
+        f"device manager: the options, else {URL_ENV} or {IDENTIFIER_ENV}, else {DEFAULT_DEVICE_MANAGER_URL}. "
+        f"Exit codes: {EXIT_OK} the procedure completed, {EXIT_ERROR} it failed, {EXIT_USAGE} usage error or "
+        f"--allow-motion missing, {EXIT_UNREACHABLE} the device manager could not be reached, {EXIT_RESULT} "
+        f"--fail-on-result and the result is not SUCCESS, {EXIT_INTERRUPTED} interrupted.",
     )
     parser.add_argument(
         "-p",
@@ -403,11 +440,8 @@ def make_parser(prog="pyri-run", target=True) -> argparse.ArgumentParser:
         help="A folder with procedures/ and user_modules/ (repeatable, the first one with a name wins)",
     )
     devices = parser.add_mutually_exclusive_group()
-    devices.add_argument(
-        "--device-manager-url",
-        default=DEFAULT_DEVICE_MANAGER_URL,
-        help=f"Robot Raconteur URL of the device manager (default {DEFAULT_DEVICE_MANAGER_URL})",
-    )
+    devices.add_argument("--device-manager-url", help="Robot Raconteur URL of the device manager")
+    devices.add_argument("--device-manager-identifier", help="Find the device manager by discovery, by its identifier")
     devices.add_argument(
         "--no-devices", action="store_true", help="Run without a PyRI: sandbox functions that use devices fail"
     )
@@ -425,7 +459,18 @@ def make_parser(prog="pyri-run", target=True) -> argparse.ArgumentParser:
     parser.add_argument(
         "--fail-on-result", action="store_true", help=f"Exit with {EXIT_RESULT} if the result is not SUCCESS"
     )
-    parser.add_argument("--timeout", type=float, default=10, help="Device manager timeout in seconds (default 10)")
+    parser.add_argument(
+        "--allow-motion",
+        action="store_true",
+        help="Needed to run with devices: the procedure commands them through the device manager and can move hardware",
+    )
+    parser.add_argument(
+        "--connect-timeout",
+        dest="timeout",
+        type=float,
+        default=10,
+        help="Device manager timeout in seconds (default 10)",
+    )
     if target:
         parser.add_argument("--list", action="store_true", help="List the procedures on the path and exit")
         parser.add_argument(
@@ -441,7 +486,9 @@ def make_parser(prog="pyri-run", target=True) -> argparse.ArgumentParser:
 def _session(args, first=None) -> PyriLocalRun:
     return PyriLocalRun(
         args.path,
-        device_manager_url=None if args.no_devices else args.device_manager_url,
+        device_manager_url=args.device_manager_url,
+        device_manager_identifier=args.device_manager_identifier,
+        no_devices=args.no_devices,
         with_stored=args.with_stored,
         restricted=args.restricted,
         strict=args.strict,
@@ -451,6 +498,12 @@ def _session(args, first=None) -> PyriLocalRun:
 
 
 def _run(args, name, first) -> int:
+    if name is not None and not args.no_devices and not args.allow_motion:
+        _stderr(
+            "pyri-run: the procedure runs with the devices of PyRI and can move hardware: add --allow-motion, or run "
+            "with --no-devices"
+        )
+        return EXIT_USAGE
     try:
         with _session(args, first) as r:
             if name is None:
@@ -461,6 +514,9 @@ def _run(args, name, first) -> int:
     except KeyboardInterrupt:
         _stderr("Interrupted: device actions stopped")
         return EXIT_INTERRUPTED
+    except DeviceManagerUnreachable as e:
+        _stderr(f"pyri-run: {e}")
+        return EXIT_UNREACHABLE
     except PyriRunError as e:
         _stderr(f"pyri-run: {e}")
         return EXIT_ERROR
